@@ -7,7 +7,7 @@ alwaysApply: true
 
 ## Single Source of Truth (SDD)
 - Product rules, MVP scope, validation, ordering math, and Russian UI strings live strictly in `openspec/project.md` and `openspec/specs/`. Read the relevant spec before writing code.
-- Technical architecture, DDD layers, contracts, and stage plan live in `trello_flutter.md`. If a conflict appears, `openspec/` wins.
+- Technical architecture, DDD layers, contracts, and stage plan live in `trello_flutter.md`; atomic step-by-step execution plan lives in `openspec/tasks.md`. If a conflict appears, `openspec/` wins.
 
 ## Platform & Stack Discipline
 - Target: Ubuntu 22.04/24.04 LTS x64 Flutter Linux desktop only (no Android/iOS/Web).

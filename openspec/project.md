@@ -75,3 +75,4 @@ Secure storage используется только для идентифика
 * `specs/kanban/boards.md` — доски.
 * `specs/kanban/lists.md` — колонки.
 * `specs/kanban/cards.md` — карточки и перетаскивание.
+* `tasks.md` — разбивка Этапов 0–4 на 18 атомарных шагов с командами проверки.

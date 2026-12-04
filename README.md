@@ -12,6 +12,7 @@
 * [openspec/specs/kanban/boards.md](openspec/specs/kanban/boards.md) — доски, палитра, диалоги, удаление.
 * [openspec/specs/kanban/lists.md](openspec/specs/kanban/lists.md) — колонки, перестановка, правила владения.
 * [openspec/specs/kanban/cards.md](openspec/specs/kanban/cards.md) — карточки, превью описаний, перетаскивание.
+* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–4 на 18 атомарных задач с точными командами проверки и шпаргалкой по сложным узлам.
 * [trello_flutter.md](trello_flutter.md) — архитектура (DDD), контракты слоёв, схема БД, Style Guide, стратегия TDD и поэтапный план реализации (Этапы 0–4).
 
 ## Системные зависимости Ubuntu
