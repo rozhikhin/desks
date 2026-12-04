@@ -8,6 +8,26 @@
 build/
 coverage/
 doc/api/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+
+# Standard Flutter template
+*.class
+*.log
+*.pyc
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+app.*.symbols
+app.*.map.json
+/android/app/debug
+/android/app/profile
+/android/app/release
+.widget_preview/
 
 # Linux desktop Flutter build
 linux/flutter/ephemeral/
@@ -22,6 +42,8 @@ linux/flutter/ephemeral/
 # IDE & OS
 .idea/
 *.iml
+*.ipr
+*.iws
 .vscode/
 *.swp
 *~
