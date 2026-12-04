@@ -19,7 +19,8 @@ alwaysApply: true
 - Layers: `domain` (pure Dart, `fpdart`/`freezed` only) -> `application` (3 services: `AuthService`, `BoardsService`, `BoardDetailService`) -> `infrastructure` -> `presentation`.
 - Imports must always use `package:trello_clone/...`. Format with `dart format --line-length 80` and satisfy `very_good_analysis` + strict analyzer flags.
 - Presentation maps typed `Failure` values 1-to-1 to Russian strings from `openspec/specs/`; never parse exception messages in UI and never set `TextField.maxLength` (domain validates `String.length`).
-- Follow Red -> Green -> Refactor; cover every OpenSpec scenario with tests.
+- Follow Red -> Green -> Refactor; cover every OpenSpec `Scenario:` with a test whose `group`/`test` name traces back to that `Requirement`/`Scenario`, and mark completed steps `[x]` in `openspec/tasks.md`.
+- Never silently deviate from `openspec/`; if a contract change is needed, document it in `openspec/changes/` first.
 
 ## Data Safety Invariants
 - Never delete or recreate `app.db` on corruption or migration failure; run `PRAGMA quick_check` and pre-migration SQLite backup before Drift `onUpgrade` (never overwrite an existing valid `pre-migration-v<N>`).

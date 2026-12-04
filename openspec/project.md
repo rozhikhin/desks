@@ -8,7 +8,7 @@
 * Android, iOS и Web не собираются и не описываются в спецификациях.
 * Имя пакета Dart: `trello_clone`.
 * Организация: `com.example`.
-* Linux-идентификаторы: `APPLICATION_ID = com.example.trello_clone` (валидный rDNS с точкой, обязателен для `GtkApplication` / `g_application_id_is_valid`), `BINARY_NAME = trello_clone` (используется `path_provider_linux` для каталога данных `~/.local/share/trello_clone`; фактический путь проверяется на Этапе 0).
+* Linux-идентификаторы: `APPLICATION_ID = com.example.trello_clone` (валидный rDNS с точкой, обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` для каталога данных `~/.local/share/com.example.trello_clone`), `BINARY_NAME = trello_clone` (имя исполняемого файла).
 * Окно одно. Заголовок окна: «Доски».
 
 ## Стек
@@ -18,7 +18,7 @@
 * `flutter_localizations` (SDK) с `Locale('ru')` и делегатами локализации Material/Widgets/Cupertino в `MaterialApp.router`, чтобы системные контекстные меню и тултипы были на русском.
 * `drift` и `sqlite3_flutter_libs`.
 * `path_provider`: файл базы `<applicationSupportDirectory>/app.db`.
-* На стандартном XDG каталог приложения — `~/.local/share/trello_clone`.
+* На стандартном XDG каталог приложения — `~/.local/share/com.example.trello_clone` (подтверждено для `path_provider_linux` 2.2.2 по `APPLICATION_ID`).
 * `flutter_secure_storage` через libsecret / GNOME Keyring.
 * `cryptography` для PBKDF2-HMAC-SHA256; вычисление и проверка хеша выносятся вне главного UI-изолята через `Isolate.run(...)`.
 * `go_router`, `fpdart`, `freezed`, `get_it`, `uuid`.

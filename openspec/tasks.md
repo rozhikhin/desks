@@ -6,11 +6,33 @@
 
 1. **Один шаг — один чистый чат.** Не копите контекст между шагами.
 2. **Читайте только нужные спеки**, указанные в карточке шага, и `openspec/project.md`.
-3. **Цикл TDD:** сначала падающий тест по сценарию OpenSpec → затем минимальная реализация → рефакторинг.
-4. **Не переходите к следующему шагу**, пока не пройдёт команда проверки текущего шага без ошибок и предупреждений `dart analyze`.
+3. **Цикл TDD и трассировка OpenSpec:** сначала падающий тест по `Scenario:` из `openspec/specs/` → затем минимальная реализация → рефакторинг. Названия `group`/`test` должны явно ссылаться на соответствующие `Requirement` и `Scenario` из спецификации.
+4. **Не переходите к следующему шагу**, пока не пройдёт команда проверки текущего шага без ошибок и предупреждений `dart analyze`. После успешной проверки отметьте шаг `[x]` в трекере ниже.
 5. **Не редактируйте `*.g.dart` и `*.freezed.dart` вручную.** После изменений в `freezed`/`drift`-классах запускайте:
    `dart run build_runner build --delete-conflicting-outputs`
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
+7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
+
+## Прогресс (2 / 18)
+
+- [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
+- [x] `T-02` — Базовая структура папок, DI, тема и локализация
+- [ ] `T-03` — Core Domain (`UniqueId`, `ValueObject`, базовые ошибки)
+- [ ] `T-04` — `DatabaseBootstrap` (integrity check + атомарный SQLite backup)
+- [ ] `T-05` — `AppDatabase` (Drift), фатальный экран и каркас `GoRouter`
+- [ ] `T-06` — Auth Domain
+- [ ] `T-07` — Auth Infrastructure (`PasswordHasher`, `UsersDao`, `SqliteAuthRepository`)
+- [ ] `T-08` — Auth Application (`AuthService`)
+- [ ] `T-09` — Auth Presentation (`AuthBloc`, формы, `/splash`, `/login`, `/register`)
+- [ ] `T-10` — Kanban Domain и алгоритм позиций
+- [ ] `T-11` — Вертикальный срез: Kanban Infrastructure (чтение и создание)
+- [ ] `T-12` — Вертикальный срез: Kanban Application + базовый UI (`/boards`, `/boards/:boardId`)
+- [ ] `T-13` — Kanban CRUD (rename / update / delete) в Infrastructure и Application
+- [ ] `T-14` — Kanban UI для CRUD, диалогов и превью описаний
+- [ ] `T-15` — Транзакции `reorderLists` и `moveCard` по `targetIndex`
+- [ ] `T-16` — Техпрототип и интеграция DnD на `/boards/:boardId`
+- [ ] `T-17` — Сквозные `integration_test` на Linux
+- [ ] `T-18` — Финальный аудит качества и ручная проверка на Ubuntu
 
 ---
 
@@ -63,7 +85,7 @@
 * **Сделать:**
   * Создать каркас каталогов `lib/core/{di,database,domain,router,theme}` и `lib/features/{auth,kanban}/{domain,application,infrastructure,presentation}`.
   * Настроить `lib/core/di/injection.dart` (ручной `get_it`), базовую светлую тему с русским заголовком окна «Доски» и `MaterialApp.router` с `Locale('ru')` и `GlobalMaterialLocalizations`/`GlobalWidgetsLocalizations`/`GlobalCupertinoLocalizations`.
-  * Добавить smoke-тест проверки `Locale('ru')` и задокументировать/проверить, что `getApplicationSupportDirectory()` на Ubuntu указывает на `~/.local/share/trello_clone`.
+  * Добавить smoke-тест проверки `Locale('ru')` и задокументировать/проверить фактический путь `getApplicationSupportDirectory()` на Ubuntu (`~/.local/share/com.example.trello_clone`).
 * **Проверка:**
   `dart format --set-exit-if-changed --line-length 80 lib test && dart analyze && flutter test`
 
@@ -219,6 +241,6 @@
 * **Сделать:**
   * Проверить отсутствие замечаний `dart format` и `dart analyze`.
   * Прогнать `flutter test --coverage`, проверить, что каждый сценарий из `openspec/specs/` покрыт минимум одним тестом.
-  * Выполнить ручную проверку на Ubuntu Desktop: GNOME Keyring, путь `~/.local/share/trello_clone/app.db`, русские контекстные меню, перетаскивание мышью с автопрокруткой, неизменность `app.db` при сбое backup.
+  * Выполнить ручную проверку на Ubuntu Desktop: GNOME Keyring, путь `~/.local/share/com.example.trello_clone/app.db`, русские контекстные меню, перетаскивание мышью с автопрокруткой, неизменность `app.db` при сбое backup.
 * **Проверка:**
   `dart format --set-exit-if-changed --line-length 80 lib test integration_test && dart analyze && flutter test --coverage`
