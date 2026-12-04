@@ -1,0 +1,32 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+coverage/
+doc/api/
+
+# Linux desktop Flutter build
+linux/flutter/ephemeral/
+
+# Generated / temporary test databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.db.pre-migration-*
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+*.swp
+*~
+.DS_Store
+
+# Environment / secrets
+.env
+.env.*

@@ -1,0 +1,319 @@
+# Архитектура и пошаговая реализация аналога Trello на Flutter
+
+Локальное десктопное приложение-канбан для **Ubuntu Desktop**. Проект строится на пересечении четырёх методологий:
+
+1. **SDD (Specification-Driven Development / OpenSpec)** — спецификации в `openspec/` являются единственным источником правды (SSOT) для продуктовых правил, валидации, алгоритмов и текстов UI.
+2. **DDD (Domain-Driven Design)** — разделение бизнес-логики и инфраструктуры.
+3. **TDD (Test-Driven Development)** — цикл Red-Green-Refactor.
+4. **Style Guide (Effective Dart)** — стандарты кодирования и статический анализ.
+
+Этот документ фиксирует техническую архитектуру, стек, контракты слоёв, схему БД, Style Guide, стратегию TDD и поэтапный план реализации. Продуктовые правила, границы MVP, палитра цветов, формулы валидации, сценарии и дословные русские тексты задаются только в `openspec/project.md` и `openspec/specs/` без дублирования здесь.
+
+---
+
+## 1. SDD (OpenSpec) как единый источник правды
+
+Код фичи пишется после спецификации в `openspec/`:
+
+```text
+openspec/
+├── project.md                 # Устав проекта, платформа, стек, границы MVP, надёжность БД, угрозы
+└── specs/
+    ├── auth/
+    │   └── spec.md            # Регистрация, вход, сессия, выход, редиректы, тексты и ошибки Auth
+    └── kanban/
+        ├── ordering.md        # Инвариант position > 0, формулы позиций, перенумерация
+        ├── boards.md          # Доски, палитра, диалоги, удаление на /boards и /boards/:boardId
+        ├── lists.md           # Колонки, перестановка, правила владения, диалоги
+        └── cards.md           # Карточки, превью описания, диалоги, перетаскивание
+```
+
+`openspec/changes/` появляется, когда меняется уже принятый контракт. Для стартового MVP решения зафиксированы непосредственно в `specs/`.
+
+---
+
+## 2. Технологический стек
+
+* **Фреймворк:** Flutter (последняя стабильная версия с поддержкой Linux desktop), Dart 3, Null Safety.
+* **Локализация:** SDK-зависимость `flutter_localizations` с `Locale('ru')` и делегатами Material/Widgets/Cupertino в `MaterialApp.router`.
+* **Linux-идентификаторы:** `APPLICATION_ID = com.example.trello_clone` (валидный rDNS с точкой — обязателен для `GtkApplication` / `g_application_id_is_valid`), `BINARY_NAME = trello_clone` (используется `path_provider_linux` для каталога `~/.local/share/trello_clone`; фактический путь `getApplicationSupportDirectory()` проверяется на Этапе 0).
+* **База данных:** `drift`, `sqlite3_flutter_libs`, путь через `path_provider` (`<applicationSupport>/app.db`) и `path`.
+* **State management:** `flutter_bloc` + `bloc_concurrency` (`sequential()` для последовательной обработки перемещений в `BoardDetailBloc`) + `bloc_test`.
+* **Ошибки:** `fpdart` (`Either<Failure, Success>`, `Option`, `Unit`).
+* **Иммутабельность:** `freezed` (`json_serializable` не используется).
+* **DI:** `get_it` с ручной регистрацией зависимостей (`injectable` не используется).
+* **Пароли:** `cryptography` (`Pbkdf2` + `Hmac.sha256()`, 100 000 итераций, соль 16 байт, хеш 32 байта, сравнение за постоянное время). Вычисление и проверка выполняются вне UI-изолята через `Isolate.run(...)`.
+* **Сессия:** `flutter_secure_storage` (`libsecret` / GNOME Keyring).
+* **Навигация:** `go_router` с редиректом по `AuthBloc` и fallback для неизвестных маршрутов.
+* **Идентификаторы:** `uuid` (UUID v4).
+* **Тесты:** `flutter_test`, `mocktail`, `bloc_test`, `integration_test`.
+* **Линтинг:** `very_good_analysis`.
+
+Системные пакеты для сборки на Ubuntu, помимо обычного Flutter desktop toolchain: `libsecret-1-dev`, `libjsoncpp-dev`.
+
+---
+
+## 3. Архитектура по DDD
+
+Проект разделён на ограниченные контексты, внутри каждого — четыре слоя.
+
+### Контексты
+
+1. **`auth`** — регистрация, вход, выход, восстановление сессии при старте.
+2. **`kanban`** — доски, колонки, карточки, порядок, перетаскивание.
+3. **`core`** — `UniqueId`, базовые ошибки, bootstrap/база, роутер, тема.
+
+### Слои
+
+1. **Domain.** Не зависит от Flutter и SQLite. Допустимы `fpdart` и `freezed`.
+   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`). Длины строк считаются по `String.length`. Фабрика возвращает `Either<ValueFailure, VO>`.
+   * Сущности и агрегаты: `User`, `Board`, `BoardList`, `KanbanCard`, а также агрегат/проекция чтения `BoardDetail` (`Board board`, `List<BoardListWithCards> lists`, где `BoardListWithCards` содержит `BoardList list` и упорядоченный `List<KanbanCard> cards`).
+   * Репозитории: `IAuthRepository`, `IKanbanRepository`, результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
+   * Ошибки: `AuthFailure`, `KanbanFailure`.
+2. **Application.** Три связных сервиса собирают value objects и вызывают репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся.
+3. **Infrastructure.** Drift DAO, `DatabaseBootstrap`, `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
+4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики. Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются.
+
+### Контракты Application-слоя и `IKanbanRepository`
+
+`AuthService`:
+
+* `register({required String email, required String password, required String confirmPassword})` -> `Future<Either<AuthFailure, User>>`
+* `login({required String email, required String password})` -> `Future<Either<AuthFailure, User>>`
+* `getCurrentUser()` -> `Future<Either<AuthFailure, Option<User>>>`
+* `logout()` -> `Future<Either<AuthFailure, Unit>>`
+
+`BoardsService`:
+
+* `watchBoards(UniqueId ownerId)` -> `Stream<Either<KanbanFailure, List<Board>>>`
+* `createBoard({required UniqueId ownerId, required String title, required String colorHex})` -> `Future<Either<KanbanFailure, Board>>`
+* `renameBoard({required UniqueId ownerId, required UniqueId boardId, required String title})` -> `Future<Either<KanbanFailure, Unit>>`
+* `deleteBoard({required UniqueId ownerId, required UniqueId boardId})` -> `Future<Either<KanbanFailure, Unit>>`
+
+`BoardDetailService` и соответствующие транзакционные методы `IKanbanRepository`:
+
+* `watchBoard({required UniqueId ownerId, required UniqueId boardId})` -> `Stream<Either<KanbanFailure, BoardDetail>>` (если доска отсутствует или чужая — эмитит `Left(KanbanFailure.boardNotFound)`; при сбое БД — `Left(KanbanFailure.databaseFailure)`)
+* `createList({required UniqueId ownerId, required UniqueId boardId, required String title})` -> `Future<Either<KanbanFailure, BoardList>>`
+* `renameList({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId, required String title})` -> `Future<Either<KanbanFailure, Unit>>`
+* `deleteList({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId})` -> `Future<Either<KanbanFailure, Unit>>`
+* `reorderLists({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId, required int targetIndex})` -> `Future<Either<KanbanFailure, Unit>>`
+* `createCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId, required String title, required String description})` -> `Future<Either<KanbanFailure, KanbanCard>>`
+* `updateCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required String title, required String description})` -> `Future<Either<KanbanFailure, Unit>>`
+* `deleteCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId})` -> `Future<Either<KanbanFailure, Unit>>`
+* `moveCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required UniqueId targetListId, required int targetIndex})` -> `Future<Either<KanbanFailure, Unit>>`
+
+Инварианты `IKanbanRepository`:
+
+* `reorderLists` и `moveCard` принимают `targetIndex` (не предвычисленный `position` из UI): чтение актуальных соседей без переносимого элемента, проверка зазора `< 0.001`, перенумерация (всех элементов контейнера, **кроме переносимого**, с последующим пересчётом позиции переносимого) и запись выполняются в одной SQLite-транзакции (детали — в `openspec/specs/kanban/ordering.md`).
+* Матрица ошибок владения единая во всех операциях: чужая или отсутствующая доска (`boardId`) -> `boardNotFound`; отсутствующая или принадлежащая другой доске колонка (`listId` / `targetListId`) -> `listNotFound`; отсутствующая или не принадлежащая доске карточка (`cardId`) -> `cardNotFound`.
+
+### Структура папок
+
+```text
+lib/
+├── main.dart
+├── core/
+│   ├── di/
+│   ├── database/              # DatabaseBootstrap, AppDatabase (Drift), таблицы, миграции
+│   ├── domain/                # ValueObject, UniqueId, Failure
+│   ├── router/                # GoRouter, редирект по AuthBloc, fallback неизвестных маршрутов
+│   └── theme/
+├── features/
+│   ├── auth/
+│   │   ├── domain/
+│   │   ├── application/
+│   │   ├── infrastructure/    # UsersDao, PasswordHasher (Isolate.run), SqliteAuthRepository
+│   │   └── presentation/      # AuthBloc, LoginFormCubit, RegisterFormCubit, pages
+│   └── kanban/
+│       ├── domain/            # Board, BoardList, KanbanCard, BoardDetail, IKanbanRepository
+│       ├── application/       # BoardsService, BoardDetailService
+│       ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
+│       └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), диалоги, доска
+test/
+├── core/
+└── features/
+    ├── auth/
+    └── kanban/
+```
+
+Импорты только вида `package:trello_clone/...`.
+
+### Сессия, `AuthBloc` и роутер
+
+`AuthBloc` имеет три `freezed`-состояния:
+
+* `unknown` — стартовая проверка сессии;
+* `authenticated(User user, {bool isLoggingOut = false, AuthFailure? failure})` — при нажатии «Выйти» блок переходит в `isLoggingOut: true, failure: null` (кнопка блокируется), а при сбое удаления ключа возвращается в `isLoggingOut: false, failure: AuthFailure.storageFailure` (гарантирует доставку повторной ошибки без дедупликации `freezed`);
+* `unauthenticated({AuthFailure? failure})` — используется для стартовых ошибок (`storageReadFailure`, `databaseFailure`, `storageFailure` при сбое удаления осиротевшего ключа) и для `registrationSessionFailure`.
+
+При частичном успехе регистрации (пользователь сохранён в SQLite, но запись `current_user_id` в Keyring упала) `AuthService.register` возвращает `Left(AuthFailure.registrationSessionFailure)`, `AuthBloc` переходит в `unauthenticated(failure: AuthFailure.registrationSessionFailure)`, а presentation на `/register` явно вызывает `context.go('/login')` (так как оба маршрута гостевые и автоматический redirect `GoRouter` не сработает). Экран `/login` показывает сообщение и сбрасывает его при следующей попытке входа или переходе на `/register`.
+
+| Маршрут | Экран | Кто попадает / основные действия |
+| --- | --- | --- |
+| `/splash` | ожидание проверки сессии | состояние `unknown` |
+| `/login` | вход | неавторизованный; email, пароль, переход на `/register` |
+| `/register` | регистрация | неавторизованный; email, пароль, повтор пароля |
+| `/boards` | список досок | авторизованный; сетка досок, создание/переименование/удаление досок, «Выйти» |
+| `/boards/:boardId` | канбан-доска | авторизованный; переименование/удаление открытой доски в `AppBar`, горизонтальные колонки, CRUD и DnD колонок и карточек |
+
+Редиректы (включая неизвестные маршруты) и все сценарии Auth заданы в `openspec/specs/auth/spec.md`. Чужая или отсутствующая доска на `/boards/:boardId` (или удаление открытой доски) возвращает пользователя на `/boards`.
+
+---
+
+## 4. Схема базы данных и bootstrap
+
+Drift, внешние ключи включены (`PRAGMA foreign_keys = ON`).
+
+```sql
+CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE boards (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    color_hex TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE board_lists (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    position REAL NOT NULL,
+    FOREIGN KEY (board_id) REFERENCES boards(id) ON DELETE CASCADE
+);
+
+CREATE TABLE cards (
+    id TEXT PRIMARY KEY,
+    list_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    position REAL NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (list_id) REFERENCES board_lists(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_boards_owner_created ON boards(owner_id, created_at DESC);
+CREATE INDEX idx_lists_board_pos ON board_lists(board_id, position);
+CREATE INDEX idx_cards_list_pos ON cards(list_id, position);
+```
+
+Сортировки: списки и карточки — `ORDER BY position ASC, id ASC`; доски — `WHERE owner_id = ? ORDER BY created_at DESC, id ASC`. Ограничения `UNIQUE` на `position` нет.
+
+### Bootstrap-фаза `AppDatabase` (до монтирования `GoRouter`)
+
+Поскольку SQLite обнаруживает повреждение страниц лениво, а Drift запускает `onUpgrade` внутри транзакции, инициализация выделена в `DatabaseBootstrap` и выполняется до `runApp` / монтирования `GoRouter`:
+
+1. **Проверка целостности:** если файл `app.db` существует, выполняется пробное открытие и `PRAGMA quick_check`. При любой ошибке — показ экрана «Не удалось открыть данные. Файл базы не изменён.» без изменения `app.db`.
+2. **Проверка версии схемы:** чтение `PRAGMA user_version` до запуска транзакции Drift.
+3. **Атомарный pre-migration backup:** если `0 < user_version < targetSchemaVersion`:
+   * если валидный непустой файл `app.db.pre-migration-v<user_version>` уже существует (после прошлой неудачной попытки), он сохраняется без перезаписи;
+   * иначе через SQLite backup API создаётся `app.db.pre-migration-v<user_version>.tmp` и атомарно переименовывается в `app.db.pre-migration-v<user_version>`;
+   * при сбое копирования `.tmp` удаляется, миграция не запускается, показывается фатальный экран.
+4. **Открытие Drift и миграция:** открывается `AppDatabase` с `PRAGMA foreign_keys = ON`, выполняется транзакционная `onUpgrade`. При откате миграции показывается фатальный экран, `app.db` не сбрасывается.
+5. **Тестируемость миграций:** `DatabaseBootstrap` принимает целевую `schemaVersion` и обработчик миграции через инъекцию, чтобы файловые тесты могли проверять миграции и сбой backup при стартовой `schemaVersion = 1`.
+
+Политика безопасности данных и модель угроз зафиксированы в `openspec/project.md`.
+
+---
+
+## 5. Desktop UX и DnD-архитектура
+
+Продуктовые требования к диалогам, пустым состояниям, превью описаний (2 строки с ellipsis) и текстам ошибок находятся в `openspec/specs/kanban/*.md`. Архитектурные требования к UI на Linux Desktop:
+
+* **Последовательность DnD:** `BoardDetailBloc` обрабатывает события `reorderLists` и `moveCard` с трансформером `sequential()` из `bloc_concurrency`.
+* **Прокрутка и мышь:** явный горизонтальный `Scrollbar` для ряда колонок и вертикальные `Scrollbar` внутри колонок, настроенные без конфликта с `Draggable` / `DragTarget` (левая кнопка мыши без long-press).
+* **Клавиатура в диалогах:** `Escape` закрывает диалог без сохранения; `Enter` отправляет однострочные диалоги и не отправляет преждевременно многострочное поле описания карточки.
+* **Блокировка повторной отправки:** все формы Auth и диалоги Kanban отключают кнопку подтверждения и игнорируют повторные клики/Enter на время асинхронной операции.
+
+---
+
+## 6. Style Guide
+
+`analysis_options.yaml`:
+
+```yaml
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    public_member_api_docs: false
+    prefer_const_constructors: true
+    prefer_final_locals: true
+    avoid_print: true
+    always_use_package_imports: true
+```
+
+* Файлы: `snake_case.dart`.
+* Импорты: `package:trello_clone/...`.
+* Сущности, состояния BLoC и value objects — через `freezed`.
+* Форматирование: `dart format --line-length 80`.
+
+---
+
+## 7. Стратегия TDD
+
+Каждая задача идёт циклом Red → Green → Refactor. Падающий тест выводится из сценария OpenSpec. Каждый сценарий OpenSpec получает хотя бы один тест на наиболее подходящем уровне; отчёт покрытия используется для поиска пропущенных ветвей.
+
+* **Domain.** Валидация value objects (`String.length`, `Position > 0`), расчёт позиции, перенумерация (без переносимого элемента) и граничные зазоры (`< 0.001`, включая вставку в начало при `first < 0.002`).
+* **Application.** Методы `AuthService`, `BoardsService`, `BoardDetailService` с `mocktail`, включая отказы репозиториев и проверку владения (`boardNotFound` / `listNotFound` / `cardNotFound`).
+* **Infrastructure.** Drift на `NativeDatabase.memory()`: уникальность email `COLLATE NOCASE`, каскадное удаление, транзакции `reorderLists` и `moveCard` с перенумерацией по `targetIndex`. Файловые тесты `DatabaseBootstrap`: `PRAGMA quick_check` на повреждённом файле, миграции со всех выпущенных версий, защита существующего `pre-migration-v<N>` и неизменность `app.db` при сбое backup или миграции. `PasswordHasher` в `Isolate.run`. Фейк secure storage с ошибками чтения, записи и удаления.
+* **Presentation.** `bloc_test` для `AuthBloc` (включая `registrationSessionFailure`, `isLoggingOut`, повторный сбой выхода, ошибки старта `getCurrentUser`), форм, `BoardsBloc` и `BoardDetailBloc` (`sequential()`). Widget-тесты на пустые состояния, диалоги, блокировку повторной отправки, превью описания (2 строки), русские тексты ошибок, отмену и no-op перетаскивания, редиректы (включая `/register` -> `/login` и неизвестные маршруты).
+* **Сквозной тест (`integration_test`).** Регистрация → доска → колонка → карточка → перезапуск с сохранённым `current_user_id` → данные на месте. Выход и повторный вход. Частичный успех регистрации (SQLite ok, Keyring error) → переход на `/login` с пояснением → успешный вход теми же данными.
+
+---
+
+## 8. Порядок реализации
+
+Спецификации MVP готовы в `openspec/specs/`. Дальше код.
+
+### Этап 0. Каркас
+
+1. `flutter create --org com.example --platforms=linux --project-name trello_clone .` (из корня репозитория, рядом с `openspec/`).
+2. Проверить в `linux/CMakeLists.txt`: `APPLICATION_ID` остаётся валидным rDNS `com.example.trello_clone`, `BINARY_NAME` — `trello_clone`; убедиться, что `getApplicationSupportDirectory()` возвращает `~/.local/share/trello_clone`.
+3. Зависимости: `flutter_localizations` (SDK), `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`, `flutter_bloc`, `bloc_concurrency`, `fpdart`, `freezed_annotation`, `get_it`, `flutter_secure_storage`, `cryptography`, `go_router`, `uuid`.
+4. Dev-зависимости: `build_runner`, `drift_dev`, `freezed`, `very_good_analysis`, `mocktail`, `bloc_test`, `integration_test`.
+5. `analysis_options.yaml` и проверка, что Linux-сборка видит `libsecret`.
+
+### Этап 1. Core
+
+1. `UniqueId` (UUID v4) и `ValueObject`.
+2. `DatabaseBootstrap` (`PRAGMA quick_check`, чтение `user_version`, атомарный SQLite backup без перезаписи существующей копии) и `AppDatabase` с внешними ключами и фатальным экраном ошибки открытия.
+3. Каркас `AuthBloc` в состоянии `unknown`, `GoRouter` с редиректом на `/splash` и fallback неизвестных маршрутов, `MaterialApp.router` с `Locale('ru')` и `flutter_localizations`.
+
+### Этап 2. Auth
+
+1. Domain: `EmailAddress`, `Password`, `User`, `AuthFailure` (включая `registrationSessionFailure`), `IAuthRepository`.
+2. Infrastructure: `PasswordHasher` (`Isolate.run`), таблица `users`, `SqliteAuthRepository`, ключ `current_user_id`.
+3. Application: `AuthService` (регистрация, вход, восстановление сессии со всеми сбоями старта, выход).
+4. Presentation: `/login`, `/register` (с loading-состоянием и явным переходом на `/login` при `registrationSessionFailure`), связка со `/splash` и `/boards` (с `isLoggingOut` на кнопке «Выйти»).
+
+### Этап 3. Kanban
+
+1. Domain: value objects, сущности, `BoardDetail` / `BoardListWithCards`, `KanbanFailure`, `IKanbanRepository` с `targetIndex`.
+2. Первый вертикальный срез: создание и отображение доски → колонки → карточки → перезапуск с сохранёнными данными. Только после него добавляются редактирование, удаление и перестановки.
+3. Infrastructure: таблицы, DAO, транзакции `reorderLists` и `moveCard` (по `targetIndex`), единая проверка владения.
+4. Application: `BoardsService` и `BoardDetailService`.
+5. До окончательной отделки доски — технологический прототип `Draggable` / `DragTarget`: индикатор вставки, пустая колонка, автопрокрутка, горизонтальный и вертикальный `Scrollbar`, отмена и no-op. Затем presentation для `/boards` и `/boards/:boardId` (включая переименование и удаление открытой доски из `AppBar`).
+
+### Этап 4. Проверка
+
+1. `dart analyze` — без замечаний.
+2. `flutter test --coverage` — все сценарии спецификаций покрыты тестами; отчёт покрытия используется для поиска пропущенных ветвей.
+3. Сквозные `integration_test` на Linux, включая сбой записи сессии после регистрации.
+4. Ручная проверка на Ubuntu: Keyring доступен, файл базы лежит в `~/.local/share/trello_clone/app.db`, системные контекстные меню на русском, перетаскивание мышью с автопрокруткой сохраняется после перезапуска, сбой backup не меняет исходную базу.
