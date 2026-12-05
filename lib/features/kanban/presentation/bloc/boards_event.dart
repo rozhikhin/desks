@@ -17,4 +17,20 @@ sealed class BoardsEvent with _$BoardsEvent {
 
   /// Clears a stale create-dialog failure when the dialog opens or closes.
   const factory submitFailureCleared() = BoardsSubmitFailureCleared;
+
+  /// Asks to rename [boardId]. Ignored while a rename is already running.
+  const factory renameBoardRequested({
+    required UniqueId boardId,
+    required String title,
+  }) = BoardsRenameBoardRequested;
+
+  /// Clears a stale rename-dialog failure when the dialog opens or closes.
+  const factory renameFailureCleared() = BoardsRenameFailureCleared;
+
+  /// Asks to delete [boardId]. Ignored while a delete is already running.
+  const factory deleteBoardRequested({required UniqueId boardId}) =
+      BoardsDeleteBoardRequested;
+
+  /// Clears a stale delete-dialog failure when the dialog opens or closes.
+  const factory deleteFailureCleared() = BoardsDeleteFailureCleared;
 }

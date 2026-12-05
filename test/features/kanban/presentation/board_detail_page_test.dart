@@ -592,6 +592,1063 @@ void main() {
       },
     );
   });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Переименование', () {
+    testWidgets('Scenario: Успешное переименование — действие в AppBar, '
+        'предзаполнение, Enter, без maxLength', (tester) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      when(
+        () => harness.boardsService.renameBoard(
+          ownerId: _user.id,
+          boardId: _board(),
+          title: 'Дом',
+        ),
+      ).thenAnswer((_) async {
+        harness.details.add(Right(_detail(title: 'Дом')));
+        return const Right(unit);
+      });
+      await harness.pump(tester);
+      await harness.show(tester, _detail());
+
+      await tester.tap(find.byTooltip('Переименовать доску'));
+      await _frames(tester);
+
+      expect(find.text('Переименовать доску'), findsOneWidget);
+      final field = tester.widget<TextField>(fieldLabeled('Название'));
+      expect(field.controller?.text, 'Работа');
+      expect(field.autofocus, isTrue);
+      _expectNoMaxLength(tester);
+
+      await tester.enterText(fieldLabeled('Название'), 'Дом');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _frames(tester);
+
+      expect(find.text('Переименовать доску'), findsNothing);
+      expect(find.text('Дом'), findsOneWidget);
+      verify(
+        () => harness.boardsService.renameBoard(
+          ownerId: _user.id,
+          boardId: _board(),
+          title: 'Дом',
+        ),
+      ).called(1);
+    });
+
+    testWidgets(
+      'AppBar: Escape закрывает «Переименовать доску» без сохранения',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _detail());
+
+        await tester.tap(find.byTooltip('Переименовать доску'));
+        await _frames(tester);
+        await tester.enterText(fieldLabeled('Название'), 'Другое');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+
+        expect(find.text('Переименовать доску'), findsNothing);
+        verifyNever(
+          () => harness.boardsService.renameBoard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            title: any(named: 'title'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'AppBar: «Сохранить» и Enter игнорируются, пока доска переименовывается',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(
+          () => harness.boardsService.renameBoard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((_) => gate.future);
+        await harness.pump(tester);
+        await harness.show(tester, _detail());
+
+        await tester.tap(find.byTooltip('Переименовать доску'));
+        await _frames(tester);
+        await tester.enterText(fieldLabeled('Название'), 'Дом');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(_dialogButton(tester).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(_dialogSubmit(), warnIfMissed: false);
+        await tester.showKeyboard(fieldLabeled('Название'));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+
+        verify(
+          () => harness.boardsService.renameBoard(
+            ownerId: _user.id,
+            boardId: _board(),
+            title: 'Дом',
+          ),
+        ).called(1);
+
+        gate.complete(const Left(KanbanFailure.emptyTitle()));
+        await tester.pump();
+        expect(find.text('Название не может быть пустым'), findsOneWidget);
+        expect(find.text('Переименовать доску'), findsOneWidget);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+        await tester.tap(find.byTooltip('Переименовать доску'));
+        await _frames(tester);
+        expect(find.text('Название не может быть пустым'), findsNothing);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Удаление', () {
+    testWidgets('Scenario: Отмена — действие в AppBar, точный текст, '
+        'Отмена и Escape не удаляют доску', (tester) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _detail());
+
+      await tester.tap(find.byTooltip('Удалить доску'));
+      await _frames(tester);
+
+      expect(find.text('Удалить доску?'), findsOneWidget);
+      expect(
+        find.text(
+          'Доска и все её колонки и карточки будут удалены без возможности '
+          'восстановления.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Отмена'));
+      await _frames(tester);
+      expect(find.text('Удалить доску?'), findsNothing);
+      expect(find.byType(BoardDetailPage), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Удалить доску'));
+      await _frames(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+      expect(find.text('Удалить доску?'), findsNothing);
+      expect(find.byType(BoardDetailPage), findsOneWidget);
+
+      verifyNever(
+        () => harness.boardsService.deleteBoard(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+        ),
+      );
+    });
+
+    testWidgets(
+      'Scenario: Подтверждение — удаление открытой доски возвращает на /boards '
+      'без зависшего диалога',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.deleteBoard(
+            ownerId: _user.id,
+            boardId: _board(),
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+        await harness.pump(tester);
+        await harness.show(tester, _detail());
+
+        await tester.tap(find.byTooltip('Удалить доску'));
+        await _frames(tester);
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Удалить доску?'), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(BoardDetailPage), findsNothing);
+        expect(find.byType(BoardsPage), findsOneWidget);
+        expect(
+          GoRouterState.of(tester.element(find.byType(BoardsPage))).uri.path,
+          '/boards',
+        );
+      },
+    );
+
+    testWidgets(
+      'watchBoard boardNotFound закрывает открытый диалог перед уходом на '
+      '/boards',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _detail());
+
+        await tester.tap(find.byTooltip('Переименовать доску'));
+        await _frames(tester);
+        expect(find.text('Переименовать доску'), findsOneWidget);
+
+        harness.details.add(
+          const Left<KanbanFailure, BoardDetail>(KanbanFailure.boardNotFound()),
+        );
+        await _frames(tester);
+
+        expect(find.text('Переименовать доску'), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(BoardsPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AppBar: «Удалить» блокируется с индикатором и показывает ошибку без '
+      'ухода на /boards',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(
+          () => harness.boardsService.deleteBoard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+          ),
+        ).thenAnswer((_) => gate.future);
+        await harness.pump(tester);
+        await harness.show(tester, _detail());
+
+        await tester.tap(find.byTooltip('Удалить доску'));
+        await _frames(tester);
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(_dialogButton(tester).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(_dialogSubmit(), warnIfMissed: false);
+        await tester.pump();
+
+        verify(
+          () => harness.boardsService.deleteBoard(
+            ownerId: _user.id,
+            boardId: _board(),
+          ),
+        ).called(1);
+
+        gate.complete(const Left(KanbanFailure.databaseFailure()));
+        await tester.pump();
+
+        expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+        expect(find.text('Удалить доску?'), findsOneWidget);
+        expect(find.byType(BoardDetailPage), findsOneWidget);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Переименование', () {
+    testWidgets(
+      'Scenario: Успешное переименование — меню колонки, предзаполнение, '
+      'Enter, без maxLength',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.renameList(
+            ownerId: _user.id,
+            boardId: _board(),
+            listId: const UniqueId.fromTrustedString(_listId),
+            title: 'В работе',
+          ),
+        ).thenAnswer((_) async {
+          harness.details.add(
+            Right(
+              _detail(
+                lists: [
+                  BoardListWithCards(
+                    list: _column(
+                      id: _listId,
+                      title: 'В работе',
+                      position: 1024,
+                    ),
+                    cards: const [],
+                  ),
+                ],
+              ),
+            ),
+          );
+          return const Right(unit);
+        });
+        await harness.pump(tester);
+        await harness.show(tester, _oneColumn());
+
+        await _openColumnMenuAction(tester, _listId, 'Переименовать');
+
+        expect(find.text('Переименовать колонку'), findsOneWidget);
+        final field = tester.widget<TextField>(fieldLabeled('Название'));
+        expect(field.controller?.text, 'Сделать');
+        expect(field.autofocus, isTrue);
+        _expectNoMaxLength(tester);
+
+        await tester.enterText(fieldLabeled('Название'), 'В работе');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _frames(tester);
+
+        expect(find.text('Переименовать колонку'), findsNothing);
+        expect(find.text('В работе'), findsOneWidget);
+        verify(
+          () => harness.detailService.renameList(
+            ownerId: _user.id,
+            boardId: _board(),
+            listId: const UniqueId.fromTrustedString(_listId),
+            title: 'В работе',
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets('Escape закрывает «Переименовать колонку» без сохранения', (
+      tester,
+    ) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _oneColumn());
+
+      await _openColumnMenuAction(tester, _listId, 'Переименовать');
+      await tester.enterText(fieldLabeled('Название'), 'Другое');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+
+      expect(find.text('Переименовать колонку'), findsNothing);
+      verifyNever(
+        () => harness.detailService.renameList(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          listId: any(named: 'listId'),
+          title: any(named: 'title'),
+        ),
+      );
+    });
+
+    testWidgets(
+      '«Сохранить» и Enter игнорируются, пока колонка переименовывается',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(
+          () => harness.detailService.renameList(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            listId: any(named: 'listId'),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((_) => gate.future);
+        await harness.pump(tester);
+        await harness.show(tester, _oneColumn());
+
+        await _openColumnMenuAction(tester, _listId, 'Переименовать');
+        await tester.enterText(fieldLabeled('Название'), 'В работе');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(_dialogButton(tester).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(_dialogSubmit(), warnIfMissed: false);
+        await tester.showKeyboard(fieldLabeled('Название'));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+
+        verify(
+          () => harness.detailService.renameList(
+            ownerId: _user.id,
+            boardId: _board(),
+            listId: const UniqueId.fromTrustedString(_listId),
+            title: 'В работе',
+          ),
+        ).called(1);
+
+        gate.complete(const Left(KanbanFailure.listNotFound()));
+        await tester.pump();
+        expect(find.text('Колонка не найдена'), findsOneWidget);
+        expect(find.text('Переименовать колонку'), findsOneWidget);
+      },
+    );
+
+    for (final entry in <KanbanFailure, String>{
+      const KanbanFailure.emptyTitle(): 'Название не может быть пустым',
+      const KanbanFailure.titleTooLong():
+          'Название не может быть длиннее 100 символов',
+      const KanbanFailure.listNotFound(): 'Колонка не найдена',
+      const KanbanFailure.boardNotFound(): 'Доска не найдена',
+      const KanbanFailure.databaseFailure(): 'Не удалось сохранить изменения',
+    }.entries) {
+      testWidgets('«Переименовать колонку» показывает: ${entry.value}', (
+        tester,
+      ) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.renameList(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            listId: any(named: 'listId'),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((_) async => Left(entry.key));
+        await harness.pump(tester);
+        await harness.show(tester, _oneColumn());
+
+        await _openColumnMenuAction(tester, _listId, 'Переименовать');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(find.text(entry.value), findsOneWidget);
+        expect(find.text('Переименовать колонку'), findsOneWidget);
+        _expectNoMaxLength(tester);
+      });
+    }
+
+    testWidgets(
+      'ошибка в «Переименовать колонку» очищается при повторном открытии',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.renameList(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            listId: any(named: 'listId'),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.emptyTitle()));
+        await harness.pump(tester);
+        await harness.show(tester, _oneColumn());
+
+        await _openColumnMenuAction(tester, _listId, 'Переименовать');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+        expect(find.text('Название не может быть пустым'), findsOneWidget);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+
+        await _openColumnMenuAction(tester, _listId, 'Переименовать');
+        expect(find.text('Название не может быть пустым'), findsNothing);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Удаление', () {
+    testWidgets(
+      'Scenario: Отмена — точный текст, «Отмена» и Escape оставляют колонку',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _oneColumn());
+
+        await _openColumnMenuAction(tester, _listId, 'Удалить');
+
+        expect(find.text('Удалить колонку?'), findsOneWidget);
+        expect(
+          find.text(
+            'Колонка и все карточки внутри неё будут удалены без возможности '
+            'восстановления.',
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+        expect(find.text('Удалить колонку?'), findsNothing);
+
+        await _openColumnMenuAction(tester, _listId, 'Удалить');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+        expect(find.text('Удалить колонку?'), findsNothing);
+
+        verifyNever(
+          () => harness.detailService.deleteList(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            listId: any(named: 'listId'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'Scenario: Подтверждение удаляет карточки — вызывает deleteList и '
+      'закрывает диалог',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.deleteList(
+            ownerId: _user.id,
+            boardId: _board(),
+            listId: const UniqueId.fromTrustedString(_listId),
+          ),
+        ).thenAnswer((_) async {
+          harness.details.add(Right(_detail()));
+          return const Right(unit);
+        });
+        await harness.pump(tester);
+        await harness.show(tester, _oneColumn());
+
+        await _openColumnMenuAction(tester, _listId, 'Удалить');
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Удалить колонку?'), findsNothing);
+        expect(find.text('На доске пока нет колонок'), findsOneWidget);
+        verify(
+          () => harness.detailService.deleteList(
+            ownerId: _user.id,
+            boardId: _board(),
+            listId: const UniqueId.fromTrustedString(_listId),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      '«Удалить» в «Удалить колонку?» блокируется с индикатором, показывает '
+      'ошибку и очищает её',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(
+          () => harness.detailService.deleteList(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            listId: any(named: 'listId'),
+          ),
+        ).thenAnswer((_) => gate.future);
+        await harness.pump(tester);
+        await harness.show(tester, _oneColumn());
+
+        await _openColumnMenuAction(tester, _listId, 'Удалить');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(_dialogButton(tester).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(_dialogSubmit(), warnIfMissed: false);
+        await tester.pump();
+        verify(
+          () => harness.detailService.deleteList(
+            ownerId: _user.id,
+            boardId: _board(),
+            listId: const UniqueId.fromTrustedString(_listId),
+          ),
+        ).called(1);
+
+        gate.complete(const Left(KanbanFailure.databaseFailure()));
+        await tester.pump();
+        expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+        await _openColumnMenuAction(tester, _listId, 'Удалить');
+        expect(find.text('Не удалось сохранить изменения'), findsNothing);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Редактирование', () {
+    testWidgets(
+      'превью описания: отсутствует при пустом описании, при непустом '
+      'maxLines == 2 и TextOverflow.ellipsis',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        final emptyCardTexts = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.byKey(const ValueKey<String>(_cardId)),
+                matching: find.byType(Text),
+              ),
+            )
+            .toList();
+        expect(emptyCardTexts, hasLength(1));
+        expect(emptyCardTexts.single.data, 'Позвонить');
+
+        await harness.show(
+          tester,
+          _withCard(description: 'Первая строка\nВторая строка\nТретья строка'),
+        );
+
+        final preview = tester.widget<Text>(
+          find.text('Первая строка\nВторая строка\nТретья строка'),
+        );
+        expect(preview.maxLines, 2);
+        expect(preview.overflow, TextOverflow.ellipsis);
+      },
+    );
+
+    testWidgets(
+      'Scenario: Успешное сохранение — Dialog «Редактировать карточку», '
+      'предзаполнение, Enter в описании не отправляет, без maxLength',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.updateCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: 'Позвонить клиенту',
+            description: 'До пятницы',
+          ),
+        ).thenAnswer((_) async {
+          harness.details.add(
+            Right(
+              _detail(
+                lists: [
+                  BoardListWithCards(
+                    list: _column(
+                      id: _listId,
+                      title: 'Сделать',
+                      position: 1024,
+                    ),
+                    cards: [
+                      _card(
+                        title: 'Позвонить клиенту',
+                        description: 'До пятницы',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+          return const Right(unit);
+        });
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: 'Исходное описание'));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+
+        expect(find.byType(Dialog), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+        expect(find.text('Удалить'), findsOneWidget);
+        expect(find.text('Отмена'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Сохранить'), findsOneWidget);
+
+        final title = tester.widget<TextField>(fieldLabeled('Название'));
+        final description = tester.widget<TextField>(fieldLabeled('Описание'));
+        expect(title.controller?.text, 'Позвонить');
+        expect(description.controller?.text, 'Исходное описание');
+        expect(title.maxLength, isNull);
+        expect(description.maxLength, isNull);
+        expect(description.keyboardType, TextInputType.multiline);
+        expect(description.textInputAction, TextInputAction.newline);
+
+        await tester.showKeyboard(fieldLabeled('Описание'));
+        await tester.testTextInput.receiveAction(TextInputAction.newline);
+        await tester.pump();
+        verifyNever(
+          () => harness.detailService.updateCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+            title: any(named: 'title'),
+            description: any(named: 'description'),
+          ),
+        );
+
+        await tester.enterText(fieldLabeled('Название'), 'Позвонить клиенту');
+        await tester.enterText(fieldLabeled('Описание'), 'До пятницы');
+        await tester.tap(_editDialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Редактировать карточку'), findsNothing);
+        expect(find.text('Позвонить клиенту'), findsOneWidget);
+        expect(find.text('До пятницы'), findsOneWidget);
+        verify(
+          () => harness.detailService.updateCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: 'Позвонить клиенту',
+            description: 'До пятницы',
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'Отмена и Escape закрывают «Редактировать карточку» без сохранения',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: 'Старое'));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.enterText(fieldLabeled('Название'), 'Изменено');
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+
+        expect(find.text('Редактировать карточку'), findsNothing);
+        expect(find.text('Позвонить'), findsOneWidget);
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.enterText(fieldLabeled('Название'), 'Ещё раз');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+
+        expect(find.text('Редактировать карточку'), findsNothing);
+        expect(find.text('Позвонить'), findsOneWidget);
+        verifyNever(
+          () => harness.detailService.updateCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+            title: any(named: 'title'),
+            description: any(named: 'description'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      '«Сохранить» и «Удалить» блокируются во время сохранения карточки',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(
+          () => harness.detailService.updateCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+            title: any(named: 'title'),
+            description: any(named: 'description'),
+          ),
+        ).thenAnswer((_) => gate.future);
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.enterText(fieldLabeled('Название'), 'Новое');
+        await tester.tap(_editDialogSubmit());
+        await tester.pump();
+
+        expect(
+          tester.widget<FilledButton>(_editDialogSubmit()).onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, 'Удалить'))
+              .onPressed,
+          isNull,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(Dialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(_editDialogSubmit(), warnIfMissed: false);
+        await tester.pump();
+        verify(
+          () => harness.detailService.updateCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: 'Новое',
+            description: '',
+          ),
+        ).called(1);
+
+        gate.complete(const Left(KanbanFailure.emptyTitle()));
+        await tester.pump();
+        expect(find.text('Название не может быть пустым'), findsOneWidget);
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+      },
+    );
+
+    for (final entry in <KanbanFailure, String>{
+      const KanbanFailure.emptyTitle(): 'Название не может быть пустым',
+      const KanbanFailure.titleTooLong():
+          'Название не может быть длиннее 100 символов',
+      const KanbanFailure.descriptionTooLong():
+          'Описание не может быть длиннее 2000 символов',
+      const KanbanFailure.cardNotFound(): 'Карточка не найдена',
+      const KanbanFailure.boardNotFound(): 'Доска не найдена',
+      const KanbanFailure.databaseFailure(): 'Не удалось сохранить изменения',
+    }.entries) {
+      testWidgets('«Редактировать карточку» показывает: ${entry.value}', (
+        tester,
+      ) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.updateCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+            title: any(named: 'title'),
+            description: any(named: 'description'),
+          ),
+        ).thenAnswer((_) async => Left(entry.key));
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.tap(_editDialogSubmit());
+        await tester.pump();
+
+        expect(find.text(entry.value), findsOneWidget);
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+        _expectNoMaxLength(tester);
+      });
+    }
+
+    testWidgets(
+      'ошибка в «Редактировать карточку» очищается при повторном открытии',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.updateCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+            title: any(named: 'title'),
+            description: any(named: 'description'),
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.emptyTitle()));
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.tap(_editDialogSubmit());
+        await tester.pump();
+        expect(find.text('Название не может быть пустым'), findsOneWidget);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        expect(find.text('Название не может быть пустым'), findsNothing);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Удаление', () {
+    testWidgets(
+      'Scenario: Отмена — вложенный AlertDialog «Удалить карточку?», точный '
+      'текст, Отмена и Escape оставляют Dialog редактирования открытым',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: 'Заметка'));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.tap(find.widgetWithText(TextButton, 'Удалить'));
+        await _frames(tester);
+
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('Удалить карточку?'), findsOneWidget);
+        expect(
+          find.text('Карточка будет удалена без возможности восстановления.'),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Отмена'),
+          ),
+        );
+        await _frames(tester);
+
+        expect(find.text('Удалить карточку?'), findsNothing);
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+
+        await tester.tap(find.widgetWithText(TextButton, 'Удалить'));
+        await _frames(tester);
+        expect(find.text('Удалить карточку?'), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+
+        expect(find.text('Удалить карточку?'), findsNothing);
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+        expect(find.text('Редактировать карточку'), findsNothing);
+        expect(find.text('Позвонить'), findsOneWidget);
+
+        verifyNever(
+          () => harness.detailService.deleteCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'Scenario: Подтверждение — закрывает оба диалога (подтверждение и '
+      'редактирование)',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.deleteCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+          ),
+        ).thenAnswer((_) async {
+          harness.details.add(Right(_oneColumn()));
+          return const Right(unit);
+        });
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: 'Заметка'));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.tap(find.widgetWithText(TextButton, 'Удалить'));
+        await _frames(tester);
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Удалить карточку?'), findsNothing);
+        expect(find.text('Редактировать карточку'), findsNothing);
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('Позвонить'), findsNothing);
+        verify(
+          () => harness.detailService.deleteCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      '«Удалить» в «Удалить карточку?» блокируется с индикатором, ошибка '
+      'остаётся в подтверждении и очищается при повторном открытии',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(
+          () => harness.detailService.deleteCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+          ),
+        ).thenAnswer((_) => gate.future);
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.tap(find.widgetWithText(TextButton, 'Удалить'));
+        await _frames(tester);
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(_dialogButton(tester).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(_dialogSubmit(), warnIfMissed: false);
+        await tester.pump();
+        verify(
+          () => harness.detailService.deleteCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+          ),
+        ).called(1);
+
+        gate.complete(const Left(KanbanFailure.cardNotFound()));
+        await tester.pump();
+        expect(find.text('Карточка не найдена'), findsOneWidget);
+        expect(find.text('Удалить карточку?'), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Отмена'),
+          ),
+        );
+        await _frames(tester);
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+        expect(find.text('Карточка не найдена'), findsNothing);
+
+        await tester.tap(find.widgetWithText(TextButton, 'Удалить'));
+        await _frames(tester);
+        expect(find.text('Удалить карточку?'), findsOneWidget);
+        expect(find.text('Карточка не найдена'), findsNothing);
+      },
+    );
+  });
 }
 
 Future<void> _frames(WidgetTester tester) async {
@@ -617,6 +1674,31 @@ void _expectNoMaxLength(WidgetTester tester) {
   }
 }
 
+Finder _columnMenuButton(String listId) {
+  return find.descendant(
+    of: find.byKey(ValueKey<String>(listId)),
+    matching: find.byTooltip('Действия с колонкой'),
+  );
+}
+
+Future<void> _openColumnMenuAction(
+  WidgetTester tester,
+  String listId,
+  String itemLabel,
+) async {
+  await tester.tap(_columnMenuButton(listId));
+  await _frames(tester);
+  await tester.tap(find.text(itemLabel));
+  await _frames(tester);
+}
+
+Finder _editDialogSubmit() {
+  return find.descendant(
+    of: find.byType(Dialog),
+    matching: find.byType(FilledButton),
+  );
+}
+
 Finder _dialogSubmit() {
   return find.descendant(
     of: find.byType(AlertDialog),
@@ -630,12 +1712,15 @@ FilledButton _dialogButton(WidgetTester tester) {
 
 UniqueId _board() => const UniqueId.fromTrustedString(_boardId);
 
-BoardDetail _detail({List<BoardListWithCards> lists = const []}) {
+BoardDetail _detail({
+  String title = 'Работа',
+  List<BoardListWithCards> lists = const [],
+}) {
   return BoardDetail(
     board: Board(
       id: _board(),
       ownerId: _user.id,
-      title: BoardTitle.fromTrustedString('Работа'),
+      title: BoardTitle.fromTrustedString(title),
       color: BoardColor.fromTrustedString('#0079BF'),
       createdAt: DateTime.utc(2026, 12, 5, 12),
     ),

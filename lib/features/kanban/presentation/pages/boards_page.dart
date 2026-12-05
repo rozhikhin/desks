@@ -14,6 +14,8 @@ import 'package:trello_clone/features/kanban/presentation/bloc/boards_event.dart
 import 'package:trello_clone/features/kanban/presentation/bloc/boards_state.dart';
 import 'package:trello_clone/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:trello_clone/features/kanban/presentation/widgets/create_board_dialog.dart';
+import 'package:trello_clone/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
+import 'package:trello_clone/features/kanban/presentation/widgets/rename_board_dialog.dart';
 
 /// Board list for `/boards`.
 class BoardsPage extends StatelessWidget {
@@ -124,6 +126,8 @@ class _BoardsBody extends StatelessWidget {
   }
 }
 
+enum _BoardAction { rename, delete }
+
 class _BoardTile extends StatelessWidget {
   const new({required this.board});
 
@@ -141,10 +145,42 @@ class _BoardTile extends StatelessWidget {
       child: InkWell(
         onTap: () => context.go('/boards/${board.id.getOrCrash()}'),
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            board.title.getOrCrash(),
-            style: TextStyle(color: foreground, fontSize: 18),
+          padding: const EdgeInsets.fromLTRB(16, 12, 4, 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    board.title.getOrCrash(),
+                    style: TextStyle(color: foreground, fontSize: 18),
+                  ),
+                ),
+              ),
+              PopupMenuButton<_BoardAction>(
+                tooltip: 'Действия с доской',
+                iconColor: foreground,
+                onSelected: (action) {
+                  switch (action) {
+                    case _BoardAction.rename:
+                      _openRenameBoardDialog(context, board);
+                    case _BoardAction.delete:
+                      _openDeleteBoardDialog(context, board);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: _BoardAction.rename,
+                    child: Text('Переименовать'),
+                  ),
+                  PopupMenuItem(
+                    value: _BoardAction.delete,
+                    child: Text('Удалить'),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -218,6 +254,82 @@ void _openCreateBoardDialog(BuildContext context) {
     ).whenComplete(() {
       if (!bloc.isClosed) {
         bloc.add(const BoardsEvent.submitFailureCleared());
+      }
+    }),
+  );
+}
+
+void _openRenameBoardDialog(BuildContext context, Board board) {
+  final bloc = context.read<BoardsBloc>()
+    ..add(const BoardsEvent.renameFailureCleared());
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return BlocProvider<BoardsBloc>.value(
+          value: bloc,
+          child: BlocConsumer<BoardsBloc, BoardsState>(
+            listenWhen: (previous, current) =>
+                previous.renamedNonce != current.renamedNonce,
+            listener: (context, state) => Navigator.of(context).pop(),
+            builder: (context, state) {
+              return RenameBoardDialog(
+                initialTitle: board.title.getOrCrash(),
+                isSubmitting: state.isRenaming,
+                failure: state.renameFailure,
+                onSubmit: (title) {
+                  bloc.add(
+                    BoardsEvent.renameBoardRequested(
+                      boardId: board.id,
+                      title: title,
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        );
+      },
+    ).whenComplete(() {
+      if (!bloc.isClosed) {
+        bloc.add(const BoardsEvent.renameFailureCleared());
+      }
+    }),
+  );
+}
+
+void _openDeleteBoardDialog(BuildContext context, Board board) {
+  final bloc = context.read<BoardsBloc>()
+    ..add(const BoardsEvent.deleteFailureCleared());
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return BlocProvider<BoardsBloc>.value(
+          value: bloc,
+          child: BlocConsumer<BoardsBloc, BoardsState>(
+            listenWhen: (previous, current) =>
+                previous.deletedNonce != current.deletedNonce,
+            listener: (context, state) => Navigator.of(context).pop(),
+            builder: (context, state) {
+              return DeleteConfirmDialog(
+                title: 'Удалить доску?',
+                message:
+                    'Доска и все её колонки и карточки будут удалены без '
+                    'возможности восстановления.',
+                isDeleting: state.isDeleting,
+                failure: state.deleteFailure,
+                onConfirm: () {
+                  bloc.add(BoardsEvent.deleteBoardRequested(boardId: board.id));
+                },
+              );
+            },
+          ),
+        );
+      },
+    ).whenComplete(() {
+      if (!bloc.isClosed) {
+        bloc.add(const BoardsEvent.deleteFailureCleared());
       }
     }),
   );

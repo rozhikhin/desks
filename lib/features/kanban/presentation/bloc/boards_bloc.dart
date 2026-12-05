@@ -16,12 +16,18 @@ final class BoardsBloc extends Bloc<BoardsEvent, BoardsState> {
     on<BoardsStarted>(_onStarted);
     on<BoardsCreateBoardRequested>(_onCreateBoard);
     on<BoardsSubmitFailureCleared>(_onSubmitFailureCleared);
+    on<BoardsRenameBoardRequested>(_onRenameBoard);
+    on<BoardsRenameFailureCleared>(_onRenameFailureCleared);
+    on<BoardsDeleteBoardRequested>(_onDeleteBoard);
+    on<BoardsDeleteFailureCleared>(_onDeleteFailureCleared);
   }
 
   final BoardsService _service;
   UniqueId? _ownerId;
   var _watching = false;
   var _createInFlight = false;
+  var _renameInFlight = false;
+  var _deleteInFlight = false;
 
   Future<void> _onStarted(BoardsStarted event, Emitter<BoardsState> emit) {
     if (_watching) {
@@ -82,6 +88,97 @@ final class BoardsBloc extends Bloc<BoardsEvent, BoardsState> {
   ) {
     if (state.submitFailure != null) {
       emit(state.copyWith(submitFailure: null));
+    }
+  }
+
+  Future<void> _onRenameBoard(
+    BoardsRenameBoardRequested event,
+    Emitter<BoardsState> emit,
+  ) async {
+    if (_renameInFlight) {
+      return;
+    }
+    final ownerId = _ownerId;
+    if (ownerId == null) {
+      return;
+    }
+    _renameInFlight = true;
+    emit(state.copyWith(isRenaming: true, renameFailure: null));
+    try {
+      final result = await _service.renameBoard(
+        ownerId: ownerId,
+        boardId: event.boardId,
+        title: event.title,
+      );
+      if (emit.isDone) {
+        return;
+      }
+      result.match(
+        (failure) =>
+            emit(state.copyWith(isRenaming: false, renameFailure: failure)),
+        (_) => emit(
+          state.copyWith(
+            isRenaming: false,
+            renamedNonce: state.renamedNonce + 1,
+          ),
+        ),
+      );
+    } finally {
+      _renameInFlight = false;
+    }
+  }
+
+  void _onRenameFailureCleared(
+    BoardsRenameFailureCleared event,
+    Emitter<BoardsState> emit,
+  ) {
+    if (state.renameFailure != null) {
+      emit(state.copyWith(renameFailure: null));
+    }
+  }
+
+  Future<void> _onDeleteBoard(
+    BoardsDeleteBoardRequested event,
+    Emitter<BoardsState> emit,
+  ) async {
+    if (_deleteInFlight) {
+      return;
+    }
+    final ownerId = _ownerId;
+    if (ownerId == null) {
+      return;
+    }
+    _deleteInFlight = true;
+    emit(state.copyWith(isDeleting: true, deleteFailure: null));
+    try {
+      final result = await _service.deleteBoard(
+        ownerId: ownerId,
+        boardId: event.boardId,
+      );
+      if (emit.isDone) {
+        return;
+      }
+      result.match(
+        (failure) =>
+            emit(state.copyWith(isDeleting: false, deleteFailure: failure)),
+        (_) => emit(
+          state.copyWith(
+            isDeleting: false,
+            deletedNonce: state.deletedNonce + 1,
+          ),
+        ),
+      );
+    } finally {
+      _deleteInFlight = false;
+    }
+  }
+
+  void _onDeleteFailureCleared(
+    BoardsDeleteFailureCleared event,
+    Emitter<BoardsState> emit,
+  ) {
+    if (state.deleteFailure != null) {
+      emit(state.copyWith(deleteFailure: null));
     }
   }
 }

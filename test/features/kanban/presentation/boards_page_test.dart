@@ -381,6 +381,360 @@ void main() {
     );
   });
 
+  group('openspec/specs/kanban/boards.md — Requirement: Переименование', () {
+    testWidgets('нажатие на меню плитки доски не открывает доску', (
+      tester,
+    ) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.showBoards(tester, [_sampleBoard()]);
+
+      await tester.tap(_boardMenuButton(_oldBoardId));
+      await _frames(tester);
+
+      expect(find.text('Переименовать'), findsOneWidget);
+      expect(find.text('Удалить'), findsOneWidget);
+      expect(find.text('opened:$_oldBoardId'), findsNothing);
+      expect(find.byType(BoardsPage), findsOneWidget);
+    });
+
+    testWidgets('Scenario: Успешное переименование — предзаполнение, '
+        'Enter, без maxLength', (tester) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      final original = _board(
+        id: _oldBoardId,
+        title: 'Работа',
+        colorHex: '#0079BF',
+        createdAt: DateTime.utc(2026, 12, 5, 8),
+      );
+      final renamed = _board(
+        id: _oldBoardId,
+        title: 'Дом',
+        colorHex: '#0079BF',
+        createdAt: DateTime.utc(2026, 12, 5, 8),
+      );
+      when(
+        () => harness.boardsService.renameBoard(
+          ownerId: _user.id,
+          boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          title: 'Дом',
+        ),
+      ).thenAnswer((_) async {
+        harness.boards.add(Right([renamed]));
+        return const Right(unit);
+      });
+      await harness.pump(tester);
+      await harness.showBoards(tester, [original]);
+
+      await _openBoardMenuAction(tester, _oldBoardId, 'Переименовать');
+
+      expect(find.text('Переименовать доску'), findsOneWidget);
+      expect(find.text('Отмена'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Сохранить'), findsOneWidget);
+      final field = tester.widget<TextField>(fieldLabeled('Название'));
+      expect(field.controller?.text, 'Работа');
+      expect(field.autofocus, isTrue);
+      _expectNoMaxLength(tester);
+
+      await tester.enterText(fieldLabeled('Название'), 'Дом');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _frames(tester);
+
+      expect(find.text('Переименовать доску'), findsNothing);
+      expect(find.text('Дом'), findsOneWidget);
+      verify(
+        () => harness.boardsService.renameBoard(
+          ownerId: _user.id,
+          boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          title: 'Дом',
+        ),
+      ).called(1);
+    });
+
+    testWidgets('Escape закрывает «Переименовать доску» без сохранения', (
+      tester,
+    ) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.showBoards(tester, [_sampleBoard()]);
+
+      await _openBoardMenuAction(tester, _oldBoardId, 'Переименовать');
+      await tester.enterText(fieldLabeled('Название'), 'Новое');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+
+      expect(find.text('Переименовать доску'), findsNothing);
+      verifyNever(
+        () => harness.boardsService.renameBoard(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          title: any(named: 'title'),
+        ),
+      );
+    });
+
+    testWidgets('«Сохранить» и Enter игнорируются, пока переименование идёт', (
+      tester,
+    ) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      final gate = Completer<Either<KanbanFailure, Unit>>();
+      when(
+        () => harness.boardsService.renameBoard(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) => gate.future);
+      await harness.pump(tester);
+      await harness.showBoards(tester, [_sampleBoard()]);
+
+      await _openBoardMenuAction(tester, _oldBoardId, 'Переименовать');
+      await tester.enterText(fieldLabeled('Название'), 'Дом');
+      await tester.tap(_dialogSubmit());
+      await tester.pump();
+
+      expect(_dialogButton(tester).onPressed, isNull);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(_dialogSubmit(), warnIfMissed: false);
+      await tester.showKeyboard(fieldLabeled('Название'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      verify(
+        () => harness.boardsService.renameBoard(
+          ownerId: _user.id,
+          boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          title: 'Дом',
+        ),
+      ).called(1);
+
+      gate.complete(const Left(KanbanFailure.emptyTitle()));
+      await tester.pump();
+
+      expect(find.text('Название не может быть пустым'), findsOneWidget);
+      expect(find.text('Переименовать доску'), findsOneWidget);
+    });
+
+    for (final entry in <KanbanFailure, String>{
+      const KanbanFailure.emptyTitle(): 'Название не может быть пустым',
+      const KanbanFailure.titleTooLong():
+          'Название не может быть длиннее 100 символов',
+      const KanbanFailure.boardNotFound(): 'Доска не найдена',
+      const KanbanFailure.databaseFailure(): 'Не удалось сохранить изменения',
+    }.entries) {
+      testWidgets('«Переименовать доску» показывает: ${entry.value}', (
+        tester,
+      ) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.renameBoard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((_) async => Left(entry.key));
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Переименовать');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(find.text(entry.value), findsOneWidget);
+        expect(find.text('Переименовать доску'), findsOneWidget);
+        _expectNoMaxLength(tester);
+      });
+    }
+
+    testWidgets(
+      'после отмены «Переименовать доску» с ошибкой повторное открытие без '
+      'старой ошибки',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.renameBoard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.emptyTitle()));
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Переименовать');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+        expect(find.text('Название не может быть пустым'), findsOneWidget);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Переименовать');
+        expect(find.text('Переименовать доску'), findsOneWidget);
+        expect(find.text('Название не может быть пустым'), findsNothing);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Удаление', () {
+    testWidgets(
+      'Scenario: Отмена — точный текст, «Отмена» и Escape не удаляют доску',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Удалить');
+
+        expect(find.text('Удалить доску?'), findsOneWidget);
+        expect(
+          find.text(
+            'Доска и все её колонки и карточки будут удалены без возможности '
+            'восстановления.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Отмена'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Удалить'), findsOneWidget);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+        expect(find.text('Удалить доску?'), findsNothing);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Удалить');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+        expect(find.text('Удалить доску?'), findsNothing);
+
+        verifyNever(
+          () => harness.boardsService.deleteBoard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'Scenario: Подтверждение — вызывает deleteBoard и закрывает диалог',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.deleteBoard(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          ),
+        ).thenAnswer((_) async {
+          harness.boards.add(const Right<KanbanFailure, List<Board>>([]));
+          return const Right(unit);
+        });
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Удалить');
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Удалить доску?'), findsNothing);
+        expect(find.text('У вас пока нет досок'), findsOneWidget);
+        verify(
+          () => harness.boardsService.deleteBoard(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      '«Удалить» блокируется с индикатором, повторный клик игнорируется',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(
+          () => harness.boardsService.deleteBoard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+          ),
+        ).thenAnswer((_) => gate.future);
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Удалить');
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(_dialogButton(tester).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(_dialogSubmit(), warnIfMissed: false);
+        await tester.pump();
+
+        verify(
+          () => harness.boardsService.deleteBoard(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          ),
+        ).called(1);
+
+        gate.complete(const Left(KanbanFailure.databaseFailure()));
+        await tester.pump();
+
+        expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+        expect(find.text('Удалить доску?'), findsOneWidget);
+      },
+    );
+
+    testWidgets('ошибка в «Удалить доску?» очищается при повторном открытии', (
+      tester,
+    ) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      when(
+        () => harness.boardsService.deleteBoard(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+      await harness.pump(tester);
+      await harness.showBoards(tester, [_sampleBoard()]);
+
+      await _openBoardMenuAction(tester, _oldBoardId, 'Удалить');
+      await tester.tap(_dialogSubmit());
+      await tester.pump();
+      expect(find.text('Доска не найдена'), findsOneWidget);
+
+      await tester.tap(find.text('Отмена'));
+      await _frames(tester);
+
+      await _openBoardMenuAction(tester, _oldBoardId, 'Удалить');
+      expect(find.text('Удалить доску?'), findsOneWidget);
+      expect(find.text('Доска не найдена'), findsNothing);
+    });
+  });
+
   group('openspec/specs/auth/spec.md — Requirement: Выход', () {
     testWidgets('Scenario: Сессию не удалось удалить — '
         'кнопка блокируется, сообщение скрывается и показывается снова', (
@@ -454,6 +808,24 @@ void _expectNoMaxLength(WidgetTester tester) {
   for (final field in fields) {
     expect(field.maxLength, isNull);
   }
+}
+
+Finder _boardMenuButton(String boardId) {
+  return find.descendant(
+    of: find.byKey(ValueKey<String>(boardId)),
+    matching: find.byTooltip('Действия с доской'),
+  );
+}
+
+Future<void> _openBoardMenuAction(
+  WidgetTester tester,
+  String boardId,
+  String itemLabel,
+) async {
+  await tester.tap(_boardMenuButton(boardId));
+  await _frames(tester);
+  await tester.tap(find.text(itemLabel));
+  await _frames(tester);
 }
 
 Finder _dialogSubmit() {
