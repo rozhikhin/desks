@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (6 / 18)
+## Прогресс (7 / 18)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -21,7 +21,7 @@
 - [x] `T-04` — `DatabaseBootstrap` (integrity check + атомарный SQLite backup)
 - [x] `T-05` — `AppDatabase` (Drift), фатальный экран и каркас `GoRouter`
 - [x] `T-06` — Auth Domain
-- [ ] `T-07` — Auth Infrastructure (`PasswordHasher`, `UsersDao`, `SqliteAuthRepository`)
+- [x] `T-07` — Auth Infrastructure (`PasswordHasher`, `UsersDao`, `SqliteAuthRepository`)
 - [ ] `T-08` — Auth Application (`AuthService`)
 - [ ] `T-09` — Auth Presentation (`AuthBloc`, формы, `/splash`, `/login`, `/register`)
 - [ ] `T-10` — Kanban Domain и алгоритм позиций
