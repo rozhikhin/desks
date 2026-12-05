@@ -1,0 +1,120 @@
+import 'package:fpdart/fpdart.dart';
+import 'package:trello_clone/core/domain/unique_id.dart';
+import 'package:trello_clone/features/kanban/domain/board.dart';
+import 'package:trello_clone/features/kanban/domain/board_color.dart';
+import 'package:trello_clone/features/kanban/domain/board_detail.dart';
+import 'package:trello_clone/features/kanban/domain/board_list.dart';
+import 'package:trello_clone/features/kanban/domain/board_title.dart';
+import 'package:trello_clone/features/kanban/domain/card_description.dart';
+import 'package:trello_clone/features/kanban/domain/card_title.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
+import 'package:trello_clone/features/kanban/domain/list_title.dart';
+
+/// Persistence for boards, columns, and cards.
+///
+/// Methods take domain value objects. [reorderLists] and [moveCard] take
+/// `targetIndex` in the container without the dragged item: the
+/// implementation reads neighbors, renumbers when the gap is below
+/// `0.001`, and writes in one SQLite transaction.
+///
+/// Ownership: a missing or foreign board is [KanbanFailure.boardNotFound];
+/// a missing column or a column from another board is
+/// [KanbanFailure.listNotFound]; a missing card or a card from another
+/// board is [KanbanFailure.cardNotFound].
+abstract interface class IKanbanRepository {
+  /// Boards of [ownerId], newest first (`created_at DESC, id ASC`).
+  Stream<Either<KanbanFailure, List<Board>>> watchBoards(UniqueId ownerId);
+
+  /// Creates a board for [ownerId].
+  Future<Either<KanbanFailure, Board>> createBoard({
+    required UniqueId ownerId,
+    required BoardTitle title,
+    required BoardColor color,
+  });
+
+  /// Changes only the title of a board owned by [ownerId].
+  Future<Either<KanbanFailure, Unit>> renameBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required BoardTitle title,
+  });
+
+  /// Deletes a board and, by cascade, its columns and cards.
+  Future<Either<KanbanFailure, Unit>> deleteBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+  });
+
+  /// Board, columns, and cards for the board screen.
+  ///
+  /// A missing or foreign board emits [KanbanFailure.boardNotFound].
+  Stream<Either<KanbanFailure, BoardDetail>> watchBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+  });
+
+  /// Appends a column to the board owned by [ownerId].
+  Future<Either<KanbanFailure, BoardList>> createList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required ListTitle title,
+  });
+
+  /// Changes only the title of a column on this board.
+  Future<Either<KanbanFailure, Unit>> renameList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required ListTitle title,
+  });
+
+  /// Deletes a column and, by cascade, its cards.
+  Future<Either<KanbanFailure, Unit>> deleteList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+  });
+
+  /// Moves [listId] to [targetIndex] among the other columns of the board.
+  Future<Either<KanbanFailure, Unit>> reorderLists({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required int targetIndex,
+  });
+
+  /// Appends a card to [listId] on the board owned by [ownerId].
+  Future<Either<KanbanFailure, KanbanCard>> createCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required CardTitle title,
+    required CardDescription description,
+  });
+
+  /// Changes the title and description. Position, column, and time stay.
+  Future<Either<KanbanFailure, Unit>> updateCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required CardTitle title,
+    required CardDescription description,
+  });
+
+  /// Deletes one card. Neighbor positions are not recalculated.
+  Future<Either<KanbanFailure, Unit>> deleteCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+  });
+
+  /// Moves [cardId] to [targetIndex] in [targetListId] on the same board.
+  Future<Either<KanbanFailure, Unit>> moveCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId targetListId,
+    required int targetIndex,
+  });
+}
