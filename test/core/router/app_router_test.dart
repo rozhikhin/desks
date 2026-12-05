@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:trello_clone/core/domain/unique_id.dart';
 import 'package:trello_clone/core/router/app_router.dart';
+import 'package:trello_clone/features/auth/application/auth_service.dart';
+import 'package:trello_clone/features/auth/domain/email_address.dart';
+import 'package:trello_clone/features/auth/domain/user.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
 
@@ -28,7 +34,8 @@ void main() {
     required Type page,
     String? boardId,
   }) async {
-    final authBloc = AuthBloc();
+    final authService = _MockAuthService();
+    final authBloc = AuthBloc(authService);
     blocs.add(authBloc);
     if (state != const AuthState.unknown()) {
       authBloc.emit(state);
@@ -36,7 +43,15 @@ void main() {
     final router = createAppRouter(authBloc, initialLocation: requested);
     routers.add(router);
 
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(
+      RepositoryProvider<AuthService>.value(
+        value: authService,
+        child: BlocProvider<AuthBloc>.value(
+          value: authBloc,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      ),
+    );
     await tester.pump();
 
     expect(find.byType(page), findsOneWidget);
@@ -92,35 +107,35 @@ void main() {
     testWidgets('Scenario: Гостевой маршрут с сессией', (tester) async {
       await show(
         tester,
-        state: const AuthState.authenticated(),
+        state: AuthState.authenticated(_sessionUser),
         requested: '/login',
         settled: '/boards',
         page: BoardsPage,
       );
       await show(
         tester,
-        state: const AuthState.authenticated(),
+        state: AuthState.authenticated(_sessionUser),
         requested: '/register',
         settled: '/boards',
         page: BoardsPage,
       );
       await show(
         tester,
-        state: const AuthState.authenticated(),
+        state: AuthState.authenticated(_sessionUser),
         requested: '/splash',
         settled: '/boards',
         page: BoardsPage,
       );
       await show(
         tester,
-        state: const AuthState.authenticated(),
+        state: AuthState.authenticated(_sessionUser),
         requested: '/boards',
         settled: '/boards',
         page: BoardsPage,
       );
       await show(
         tester,
-        state: const AuthState.authenticated(),
+        state: AuthState.authenticated(_sessionUser),
         requested: '/boards/board-1',
         settled: '/boards/board-1',
         page: BoardDetailPage,
@@ -169,7 +184,7 @@ void main() {
     testWidgets('Scenario: Неизвестный маршрут', (tester) async {
       await show(
         tester,
-        state: const AuthState.authenticated(),
+        state: AuthState.authenticated(_sessionUser),
         requested: '/does-not-exist',
         settled: '/boards',
         page: BoardsPage,
@@ -193,12 +208,21 @@ void main() {
     testWidgets('реактивный редирект при смене состояния AuthBloc', (
       tester,
     ) async {
-      final authBloc = AuthBloc();
+      final authService = _MockAuthService();
+      final authBloc = AuthBloc(authService);
       blocs.add(authBloc);
       final router = createAppRouter(authBloc);
       routers.add(router);
 
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpWidget(
+        RepositoryProvider<AuthService>.value(
+          value: authService,
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        ),
+      );
       await tester.pump();
       expect(find.byType(SplashPage), findsOneWidget);
       expect(
@@ -206,7 +230,7 @@ void main() {
         '/splash',
       );
 
-      authBloc.emit(const AuthState.authenticated());
+      authBloc.emit(AuthState.authenticated(_sessionUser));
       await tester.pump();
       await tester.pump();
       expect(find.byType(BoardsPage), findsOneWidget);
@@ -235,3 +259,13 @@ void main() {
     });
   });
 }
+
+const _sessionUserId = '550e8400-e29b-41d4-a716-446655440000';
+
+final _sessionUser = User(
+  id: const UniqueId.fromTrustedString(_sessionUserId),
+  email: EmailAddress.fromTrustedString('user@example.com'),
+  createdAt: DateTime.utc(2026, 12, 5, 9),
+);
+
+final class _MockAuthService extends Mock implements AuthService;

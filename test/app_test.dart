@@ -7,11 +7,17 @@ import 'package:trello_clone/app.dart';
 import 'package:trello_clone/core/database/app_database.dart';
 import 'package:trello_clone/core/di/injection.dart';
 import 'package:trello_clone/core/router/app_router.dart';
+import 'package:trello_clone/features/auth/infrastructure/session_storage.dart';
+import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
 
 void main() {
   setUp(() async {
     await sl.reset();
-    configureDependencies(database: AppDatabase(NativeDatabase.memory()));
+    configureDependencies(
+      database: AppDatabase(NativeDatabase.memory()),
+      sessionStorage: _MemorySessionStorage(),
+    );
   });
 
   tearDown(() async {
@@ -22,6 +28,7 @@ void main() {
     await tester.pumpWidget(const TrelloApp());
 
     expect(find.byType(SplashPage), findsOneWidget);
+    expect(sl<AuthBloc>().state, const AuthState.unknown());
 
     final context = tester.element(find.byType(SplashPage));
     expect(GoRouterState.of(context).uri.path, '/splash');
@@ -36,4 +43,21 @@ void main() {
       contains(GlobalMaterialLocalizations.delegate),
     );
   });
+}
+
+final class _MemorySessionStorage implements ISessionStorage {
+  String? _userId;
+
+  @override
+  Future<void> deleteCurrentUserId() async {
+    _userId = null;
+  }
+
+  @override
+  Future<String?> readCurrentUserId() async => _userId;
+
+  @override
+  Future<void> writeCurrentUserId(String userId) async {
+    _userId = userId;
+  }
 }

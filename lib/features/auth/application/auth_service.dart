@@ -8,7 +8,9 @@ import 'package:trello_clone/features/auth/domain/user.dart';
 /// Registration, sign-in, session restore, and sign-out.
 ///
 /// The only collaborator is [IAuthRepository].
-final class AuthService {
+///
+/// Not `final`: presentation tests implement it with mocktail.
+class AuthService {
   new(this._repository);
 
   final IAuthRepository _repository;

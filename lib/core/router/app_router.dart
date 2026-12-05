@@ -4,6 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
+import 'package:trello_clone/features/auth/presentation/pages/login_page.dart';
+import 'package:trello_clone/features/auth/presentation/pages/register_page.dart';
+import 'package:trello_clone/features/auth/presentation/pages/splash_page.dart';
+
+export 'package:trello_clone/features/auth/presentation/pages/login_page.dart';
+export 'package:trello_clone/features/auth/presentation/pages/register_page.dart';
+export 'package:trello_clone/features/auth/presentation/pages/splash_page.dart';
 
 /// Builds the router bound to [authBloc].
 ///
@@ -98,39 +105,6 @@ final class _AuthRouterRefresh extends ChangeNotifier {
   void dispose() {
     _release();
     super.dispose();
-  }
-}
-
-/// Session check placeholder.
-class SplashPage extends StatelessWidget {
-  /// Waiting screen for [AuthState.unknown].
-  const new({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
-  }
-}
-
-/// Sign-in placeholder.
-class LoginPage extends StatelessWidget {
-  /// Guest screen. The form arrives with the auth feature.
-  const new({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: SizedBox.shrink());
-  }
-}
-
-/// Registration placeholder.
-class RegisterPage extends StatelessWidget {
-  /// Guest screen. The form arrives with the auth feature.
-  const new({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: SizedBox.shrink());
   }
 }
 

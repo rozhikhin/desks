@@ -1,12 +1,25 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:trello_clone/features/auth/domain/user.dart';
 
 part 'auth_event.freezed.dart';
 
 /// Inputs for the session bloc.
 ///
-/// Sign-in, registration, and logout events arrive with the auth screens.
+/// `started` is dispatched from `main`, not from the bloc constructor.
 @freezed
 sealed class AuthEvent with _$AuthEvent {
-  /// Placeholder until the session check is wired.
+  /// Reads the saved session via `AuthService.getCurrentUser`.
   const factory started() = AuthStarted;
+
+  /// Opens a session after login or registration returned [user].
+  const factory signedIn(User user) = AuthSignedIn;
+
+  /// Account row exists, but the session key was not stored.
+  const factory registrationSessionFailed() = AuthRegistrationSessionFailed;
+
+  /// Asks to delete `current_user_id`.
+  const factory logoutRequested() = AuthLogoutRequested;
+
+  /// Drops a transient auth failure without changing the session.
+  const factory failureCleared() = AuthFailureCleared;
 }
