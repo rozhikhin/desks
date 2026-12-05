@@ -1,0 +1,232 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:trello_clone/core/domain/unique_id.dart';
+import 'package:trello_clone/features/kanban/application/boards_service.dart';
+import 'package:trello_clone/features/kanban/domain/board.dart';
+import 'package:trello_clone/features/kanban/domain/board_color.dart';
+import 'package:trello_clone/features/kanban/domain/board_title.dart';
+import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
+
+const _ownerId = UniqueId.fromTrustedString(
+  '550e8400-e29b-41d4-a716-446655440000',
+);
+
+void main() {
+  late _MockKanbanRepository repository;
+  late BoardsService service;
+
+  setUpAll(() {
+    registerFallbackValue(BoardTitle.fromTrustedString('fallback'));
+    registerFallbackValue(BoardColor.fromTrustedString('#0079BF'));
+  });
+
+  setUp(() {
+    repository = _MockKanbanRepository();
+    service = BoardsService(repository);
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Список досок', () {
+    test('watchBoards делегирует поток репозитория', () async {
+      final boards = [_board(title: 'Работа')];
+      final stream = Stream<Either<KanbanFailure, List<Board>>>.value(
+        Right(boards),
+      );
+      when(() => repository.watchBoards(_ownerId)).thenAnswer((_) => stream);
+
+      expect(service.watchBoards(_ownerId), same(stream));
+
+      expect(await stream.first, Right<KanbanFailure, List<Board>>(boards));
+      verify(() => repository.watchBoards(_ownerId)).called(1);
+      verifyNoMoreInteractions(repository);
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Название', () {
+    test(
+      'Scenario: Пустое название — пробелы, репозиторий не вызывается',
+      () async {
+        final result = await service.createBoard(
+          ownerId: _ownerId,
+          title: '   ',
+          colorHex: '#FFFFFF',
+        );
+
+        expect(
+          result,
+          const Left<KanbanFailure, Board>(KanbanFailure.emptyTitle()),
+        );
+        verifyZeroInteractions(repository);
+      },
+    );
+
+    test('Scenario: Пустое название — пустая строка, '
+        'репозиторий не вызывается', () async {
+      final result = await service.createBoard(
+        ownerId: _ownerId,
+        title: '',
+        colorHex: '#0079BF',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Board>(KanbanFailure.emptyTitle()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test('Scenario: Слишком длинное название — '
+        'длиннее 100 после trim, репозиторий не вызывается', () async {
+      final result = await service.createBoard(
+        ownerId: _ownerId,
+        title: '  ${'а' * 101}  ',
+        colorHex: '#0079BF',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Board>(KanbanFailure.titleTooLong()),
+      );
+      verifyZeroInteractions(repository);
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Цвет', () {
+    test(
+      'Scenario: Цвет вне палитры — #FFFFFF, репозиторий не вызывается',
+      () async {
+        final result = await service.createBoard(
+          ownerId: _ownerId,
+          title: 'Работа',
+          colorHex: '#FFFFFF',
+        );
+
+        expect(
+          result,
+          const Left<KanbanFailure, Board>(KanbanFailure.invalidColor()),
+        );
+        verifyZeroInteractions(repository);
+      },
+    );
+
+    test('Scenario: Цвет вне палитры — нижний регистр, '
+        'репозиторий не вызывается', () async {
+      final result = await service.createBoard(
+        ownerId: _ownerId,
+        title: 'Работа',
+        colorHex: '#0079bf',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Board>(KanbanFailure.invalidColor()),
+      );
+      verifyZeroInteractions(repository);
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Создание', () {
+    test('Scenario: Успешное создание — «Работа» и «Зелёный»', () async {
+      final board = _board(title: 'Работа', colorHex: '#519839');
+      when(
+        () => repository.createBoard(
+          ownerId: _ownerId,
+          title: any(named: 'title'),
+          color: any(named: 'color'),
+        ),
+      ).thenAnswer((_) async => Right(board));
+
+      final result = await service.createBoard(
+        ownerId: _ownerId,
+        title: '  Работа  ',
+        colorHex: '#519839',
+      );
+
+      expect(result, Right<KanbanFailure, Board>(board));
+      final captured = verify(
+        () => repository.createBoard(
+          ownerId: _ownerId,
+          title: captureAny(named: 'title'),
+          color: captureAny(named: 'color'),
+        ),
+      ).captured;
+      expect((captured[0] as BoardTitle).getOrCrash(), 'Работа');
+      expect((captured[1] as BoardColor).getOrCrash(), '#519839');
+      verifyNoMoreInteractions(repository);
+    });
+
+    test('название из 100 символов доходит до репозитория', () async {
+      final title = 'а' * 100;
+      final board = _board(title: title);
+      when(
+        () => repository.createBoard(
+          ownerId: _ownerId,
+          title: any(named: 'title'),
+          color: any(named: 'color'),
+        ),
+      ).thenAnswer((_) async => Right(board));
+
+      final result = await service.createBoard(
+        ownerId: _ownerId,
+        title: title,
+        colorHex: '#0079BF',
+      );
+
+      expect(result.isRight(), isTrue);
+      final captured = verify(
+        () => repository.createBoard(
+          ownerId: _ownerId,
+          title: captureAny(named: 'title'),
+          color: captureAny(named: 'color'),
+        ),
+      ).captured;
+      expect((captured[0] as BoardTitle).getOrCrash(), title);
+      expect((captured[1] as BoardColor).getOrCrash(), '#0079BF');
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Тексты ошибок', () {
+    test('databaseFailure пробрасывается из репозитория', () async {
+      when(
+        () => repository.createBoard(
+          ownerId: _ownerId,
+          title: any(named: 'title'),
+          color: any(named: 'color'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.createBoard(
+        ownerId: _ownerId,
+        title: 'Работа',
+        colorHex: '#0079BF',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Board>(KanbanFailure.databaseFailure()),
+      );
+      verify(
+        () => repository.createBoard(
+          ownerId: _ownerId,
+          title: any(named: 'title'),
+          color: any(named: 'color'),
+        ),
+      ).called(1);
+    });
+  });
+}
+
+Board _board({required String title, String colorHex = '#0079BF'}) {
+  return Board(
+    id: const UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174000',
+    ),
+    ownerId: _ownerId,
+    title: BoardTitle.fromTrustedString(title),
+    color: BoardColor.fromTrustedString(colorHex),
+    createdAt: DateTime.utc(2026, 12, 5, 12),
+  );
+}
+
+final class _MockKanbanRepository extends Mock implements IKanbanRepository;

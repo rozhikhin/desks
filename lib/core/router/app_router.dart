@@ -7,10 +7,14 @@ import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
 import 'package:trello_clone/features/auth/presentation/pages/login_page.dart';
 import 'package:trello_clone/features/auth/presentation/pages/register_page.dart';
 import 'package:trello_clone/features/auth/presentation/pages/splash_page.dart';
+import 'package:trello_clone/features/kanban/presentation/pages/board_detail_page.dart';
+import 'package:trello_clone/features/kanban/presentation/pages/boards_page.dart';
 
 export 'package:trello_clone/features/auth/presentation/pages/login_page.dart';
 export 'package:trello_clone/features/auth/presentation/pages/register_page.dart';
 export 'package:trello_clone/features/auth/presentation/pages/splash_page.dart';
+export 'package:trello_clone/features/kanban/presentation/pages/board_detail_page.dart';
+export 'package:trello_clone/features/kanban/presentation/pages/boards_page.dart';
 
 /// Builds the router bound to [authBloc].
 ///
@@ -105,30 +109,5 @@ final class _AuthRouterRefresh extends ChangeNotifier {
   void dispose() {
     _release();
     super.dispose();
-  }
-}
-
-/// Board list placeholder.
-class BoardsPage extends StatelessWidget {
-  /// Protected screen for an authenticated session.
-  const new({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: SizedBox.shrink());
-  }
-}
-
-/// Open-board placeholder.
-class BoardDetailPage extends StatelessWidget {
-  /// [boardId] is the path segment of `/boards/:boardId`.
-  const new({required this.boardId, super.key});
-
-  /// Identifier from the route.
-  final String boardId;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(body: Text(boardId));
   }
 }

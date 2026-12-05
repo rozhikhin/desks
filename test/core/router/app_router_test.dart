@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:trello_clone/core/domain/unique_id.dart';
@@ -10,8 +11,19 @@ import 'package:trello_clone/features/auth/domain/email_address.dart';
 import 'package:trello_clone/features/auth/domain/user.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
+import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
+import 'package:trello_clone/features/kanban/application/boards_service.dart';
+import 'package:trello_clone/features/kanban/domain/board.dart';
+import 'package:trello_clone/features/kanban/domain/board_detail.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
 void main() {
+  setUpAll(() {
+    registerFallbackValue(
+      const UniqueId.fromTrustedString('00000000-0000-4000-8000-000000000000'),
+    );
+  });
+
   final blocs = <AuthBloc>[];
   final routers = <GoRouter>[];
 
@@ -35,6 +47,9 @@ void main() {
     String? boardId,
   }) async {
     final authService = _MockAuthService();
+    final boardsService = _MockBoardsService();
+    final boardDetailService = _MockBoardDetailService();
+    _stubKanban(boardsService, boardDetailService);
     final authBloc = AuthBloc(authService);
     blocs.add(authBloc);
     if (state != const AuthState.unknown()) {
@@ -44,12 +59,12 @@ void main() {
     routers.add(router);
 
     await tester.pumpWidget(
-      RepositoryProvider<AuthService>.value(
-        value: authService,
-        child: BlocProvider<AuthBloc>.value(
-          value: authBloc,
-          child: MaterialApp.router(routerConfig: router),
-        ),
+      _routerApp(
+        authService: authService,
+        boardsService: boardsService,
+        boardDetailService: boardDetailService,
+        authBloc: authBloc,
+        router: router,
       ),
     );
     await tester.pump();
@@ -209,18 +224,21 @@ void main() {
       tester,
     ) async {
       final authService = _MockAuthService();
+      final boardsService = _MockBoardsService();
+      final boardDetailService = _MockBoardDetailService();
+      _stubKanban(boardsService, boardDetailService);
       final authBloc = AuthBloc(authService);
       blocs.add(authBloc);
       final router = createAppRouter(authBloc);
       routers.add(router);
 
       await tester.pumpWidget(
-        RepositoryProvider<AuthService>.value(
-          value: authService,
-          child: BlocProvider<AuthBloc>.value(
-            value: authBloc,
-            child: MaterialApp.router(routerConfig: router),
-          ),
+        _routerApp(
+          authService: authService,
+          boardsService: boardsService,
+          boardDetailService: boardDetailService,
+          authBloc: authBloc,
+          router: router,
         ),
       );
       await tester.pump();
@@ -269,3 +287,39 @@ final _sessionUser = User(
 );
 
 final class _MockAuthService extends Mock implements AuthService;
+
+final class _MockBoardsService extends Mock implements BoardsService;
+
+final class _MockBoardDetailService extends Mock implements BoardDetailService;
+
+void _stubKanban(BoardsService boards, BoardDetailService detail) {
+  when(
+    () => boards.watchBoards(any()),
+  ).thenAnswer((_) => const Stream<Either<KanbanFailure, List<Board>>>.empty());
+  when(
+    () => detail.watchBoard(
+      ownerId: any(named: 'ownerId'),
+      boardId: any(named: 'boardId'),
+    ),
+  ).thenAnswer((_) => const Stream<Either<KanbanFailure, BoardDetail>>.empty());
+}
+
+Widget _routerApp({
+  required AuthService authService,
+  required BoardsService boardsService,
+  required BoardDetailService boardDetailService,
+  required AuthBloc authBloc,
+  required GoRouter router,
+}) {
+  return MultiRepositoryProvider(
+    providers: [
+      RepositoryProvider<AuthService>.value(value: authService),
+      RepositoryProvider<BoardsService>.value(value: boardsService),
+      RepositoryProvider<BoardDetailService>.value(value: boardDetailService),
+    ],
+    child: BlocProvider<AuthBloc>.value(
+      value: authBloc,
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+}

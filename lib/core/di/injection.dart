@@ -9,11 +9,16 @@ import 'package:trello_clone/features/auth/infrastructure/session_storage.dart';
 import 'package:trello_clone/features/auth/infrastructure/sqlite_auth_repository.dart';
 import 'package:trello_clone/features/auth/infrastructure/users_dao.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
+import 'package:trello_clone/features/kanban/application/boards_service.dart';
+import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
+import 'package:trello_clone/features/kanban/infrastructure/kanban_dao.dart';
+import 'package:trello_clone/features/kanban/infrastructure/sqlite_kanban_repository.dart';
 
 /// Service locator filled by [configureDependencies].
 final GetIt sl = GetIt.instance;
 
-/// Registers the open [database], the auth stack, and the router.
+/// Registers the open [database], auth, kanban services, and the router.
 ///
 /// Call this only after bootstrap returned success and [database] opened.
 /// A fatal database screen does not call this.
@@ -40,6 +45,14 @@ void configureDependencies({
       ),
     )
     ..registerSingleton<AuthService>(AuthService(sl<IAuthRepository>()))
+    ..registerSingleton<KanbanDao>(database.kanbanDao)
+    ..registerSingleton<IKanbanRepository>(
+      SqliteKanbanRepository(kanbanDao: sl<KanbanDao>()),
+    )
+    ..registerSingleton<BoardsService>(BoardsService(sl<IKanbanRepository>()))
+    ..registerSingleton<BoardDetailService>(
+      BoardDetailService(sl<IKanbanRepository>()),
+    )
     ..registerSingleton<AuthBloc>(
       AuthBloc(sl<AuthService>()),
       dispose: (bloc) => bloc.close(),

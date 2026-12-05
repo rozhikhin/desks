@@ -1,0 +1,81 @@
+import 'package:fpdart/fpdart.dart';
+import 'package:trello_clone/core/domain/unique_id.dart';
+import 'package:trello_clone/core/domain/value_failure.dart';
+import 'package:trello_clone/core/domain/value_object.dart';
+import 'package:trello_clone/features/kanban/domain/board.dart';
+import 'package:trello_clone/features/kanban/domain/board_color.dart';
+import 'package:trello_clone/features/kanban/domain/board_title.dart';
+import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
+
+/// Board list and creation for the signed-in user.
+///
+/// Not `final`: presentation tests implement it with mocktail.
+class BoardsService {
+  /// The only collaborator is [IKanbanRepository].
+  new(this._repository);
+
+  final IKanbanRepository _repository;
+
+  /// Forwards [IKanbanRepository.watchBoards].
+  Stream<Either<KanbanFailure, List<Board>>> watchBoards(UniqueId ownerId) {
+    return _repository.watchBoards(ownerId);
+  }
+
+  /// Validates [title] and [colorHex], then [IKanbanRepository.createBoard].
+  ///
+  /// [BoardTitle] is first: [ValueFailure.empty] is
+  /// [KanbanFailure.emptyTitle], [ValueFailure.exceedingLength] is
+  /// [KanbanFailure.titleTooLong]. [BoardColor] is second:
+  /// [ValueFailure.invalidValue] is [KanbanFailure.invalidColor].
+  /// Either failure returns without calling the repository.
+  Future<Either<KanbanFailure, Board>> createBoard({
+    required UniqueId ownerId,
+    required String title,
+    required String colorHex,
+  }) {
+    final boardTitle = BoardTitle(title);
+    final titleFailure = _failureForTitle(boardTitle.value);
+    if (titleFailure != null) {
+      return Future<Either<KanbanFailure, Board>>.syncValue(Left(titleFailure));
+    }
+
+    final boardColor = BoardColor(colorHex);
+    final colorFailure = _failureForColor(boardColor.value);
+    if (colorFailure != null) {
+      return Future<Either<KanbanFailure, Board>>.syncValue(Left(colorFailure));
+    }
+
+    return _repository.createBoard(
+      ownerId: ownerId,
+      title: boardTitle,
+      color: boardColor,
+    );
+  }
+}
+
+KanbanFailure? _failureForTitle(Either<ValueFailure, String> value) {
+  return value.match((failure) {
+    return switch (failure) {
+      EmptyValue() => const KanbanFailure.emptyTitle(),
+      ExceedingLength() => const KanbanFailure.titleTooLong(),
+      InvalidUniqueId() ||
+      TooShort() ||
+      InvalidFormat() ||
+      InvalidValue() => throw UnexpectedValueError<String>(failure),
+    };
+  }, (_) => null);
+}
+
+KanbanFailure? _failureForColor(Either<ValueFailure, String> value) {
+  return value.match((failure) {
+    return switch (failure) {
+      InvalidValue() => const KanbanFailure.invalidColor(),
+      EmptyValue() ||
+      ExceedingLength() ||
+      InvalidUniqueId() ||
+      TooShort() ||
+      InvalidFormat() => throw UnexpectedValueError<String>(failure),
+    };
+  }, (_) => null);
+}

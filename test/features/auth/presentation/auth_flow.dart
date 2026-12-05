@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:trello_clone/core/domain/unique_id.dart';
@@ -10,6 +11,11 @@ import 'package:trello_clone/features/auth/domain/email_address.dart';
 import 'package:trello_clone/features/auth/domain/user.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
+import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
+import 'package:trello_clone/features/kanban/application/boards_service.dart';
+import 'package:trello_clone/features/kanban/domain/board.dart';
+import 'package:trello_clone/features/kanban/domain/board_detail.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
 const _userId = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -25,12 +31,34 @@ User sampleAuthUser() {
 /// Mocktail stand-in for [AuthService].
 final class MockAuthService extends Mock implements AuthService;
 
+/// Mocktail stand-in for [BoardsService].
+final class MockBoardsService extends Mock implements BoardsService;
+
+/// Mocktail stand-in for [BoardDetailService].
+final class MockBoardDetailService extends Mock implements BoardDetailService;
+
 /// Router plus the providers the auth pages read.
 final class AuthFlow {
   /// [location] is the first route. [state] defaults to unauthenticated.
   /// Pass [AuthState.unknown] to stay on the session check.
   new({this.location = '/login', AuthState? state}) {
     service = MockAuthService();
+    boardsService = MockBoardsService();
+    boardDetailService = MockBoardDetailService();
+    registerFallbackValue(
+      const UniqueId.fromTrustedString('00000000-0000-4000-8000-000000000000'),
+    );
+    when(() => boardsService.watchBoards(any())).thenAnswer(
+      (_) => const Stream<Either<KanbanFailure, List<Board>>>.empty(),
+    );
+    when(
+      () => boardDetailService.watchBoard(
+        ownerId: any(named: 'ownerId'),
+        boardId: any(named: 'boardId'),
+      ),
+    ).thenAnswer(
+      (_) => const Stream<Either<KanbanFailure, BoardDetail>>.empty(),
+    );
     bloc = AuthBloc(service);
     final initial = state ?? const AuthState.unauthenticated();
     if (initial is! AuthUnknown) {
@@ -45,6 +73,12 @@ final class AuthFlow {
   /// Collaborator of the form cubits.
   late final MockAuthService service;
 
+  /// Board list collaborator. `watchBoards` stays empty in auth tests.
+  late final MockBoardsService boardsService;
+
+  /// Open-board collaborator. `watchBoard` stays empty in auth tests.
+  late final MockBoardDetailService boardDetailService;
+
   /// Session gate bound to [router].
   late final AuthBloc bloc;
 
@@ -54,8 +88,14 @@ final class AuthFlow {
   /// Mounts the router under [AuthService] and [AuthBloc].
   Future<void> pump(WidgetTester tester) {
     return tester.pumpWidget(
-      RepositoryProvider<AuthService>.value(
-        value: service,
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<AuthService>.value(value: service),
+          RepositoryProvider<BoardsService>.value(value: boardsService),
+          RepositoryProvider<BoardDetailService>.value(
+            value: boardDetailService,
+          ),
+        ],
         child: BlocProvider<AuthBloc>.value(
           value: bloc,
           child: MaterialApp.router(routerConfig: router),

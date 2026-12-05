@@ -6,6 +6,8 @@ import 'package:trello_clone/core/di/injection.dart';
 import 'package:trello_clone/core/theme/app_theme.dart';
 import 'package:trello_clone/features/auth/application/auth_service.dart';
 import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
+import 'package:trello_clone/features/kanban/application/boards_service.dart';
 
 /// Root widget mounted after the database opens.
 class TrelloApp extends StatelessWidget {
@@ -14,8 +16,14 @@ class TrelloApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return RepositoryProvider<AuthService>.value(
-      value: sl<AuthService>(),
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<AuthService>.value(value: sl<AuthService>()),
+        RepositoryProvider<BoardsService>.value(value: sl<BoardsService>()),
+        RepositoryProvider<BoardDetailService>.value(
+          value: sl<BoardDetailService>(),
+        ),
+      ],
       child: BlocProvider<AuthBloc>.value(
         value: sl<AuthBloc>(),
         child: MaterialApp.router(
