@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (10 / 18)
+## Прогресс (11 / 18)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -25,7 +25,7 @@
 - [x] `T-08` — Auth Application (`AuthService`)
 - [x] `T-09` — Auth Presentation (`AuthBloc`, формы, `/splash`, `/login`, `/register`)
 - [x] `T-10` — Kanban Domain и алгоритм позиций
-- [ ] `T-11` — Вертикальный срез: Kanban Infrastructure (чтение и создание)
+- [x] `T-11` — Вертикальный срез: Kanban Infrastructure (чтение и создание)
 - [ ] `T-12` — Вертикальный срез: Kanban Application + базовый UI (`/boards`, `/boards/:boardId`)
 - [ ] `T-13` — Kanban CRUD (rename / update / delete) в Infrastructure и Application
 - [ ] `T-14` — Kanban UI для CRUD, диалогов и превью описаний

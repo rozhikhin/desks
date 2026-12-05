@@ -1,0 +1,357 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:trello_clone/core/database/app_database.dart' as db;
+import 'package:trello_clone/core/domain/unique_id.dart';
+import 'package:trello_clone/features/kanban/domain/board.dart';
+import 'package:trello_clone/features/kanban/domain/board_color.dart';
+import 'package:trello_clone/features/kanban/domain/board_detail.dart';
+import 'package:trello_clone/features/kanban/domain/board_list.dart';
+import 'package:trello_clone/features/kanban/domain/board_title.dart';
+import 'package:trello_clone/features/kanban/domain/card_description.dart';
+import 'package:trello_clone/features/kanban/domain/card_title.dart';
+import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
+import 'package:trello_clone/features/kanban/domain/list_title.dart';
+import 'package:trello_clone/features/kanban/domain/position.dart';
+import 'package:trello_clone/features/kanban/domain/position_calculator.dart';
+import 'package:trello_clone/features/kanban/infrastructure/kanban_dao.dart';
+import 'package:trello_clone/features/kanban/infrastructure/kanban_mappers.dart';
+
+/// SQLite boards, columns, and cards.
+///
+/// Rename, delete, reorder, and move stay unimplemented until later tasks.
+final class SqliteKanbanRepository implements IKanbanRepository {
+  /// [clock] supplies the UTC instant stored as `created_at` milliseconds.
+  /// Tests pass a fixed clock. The default is [DateTime.now], then converted
+  /// to UTC. [positionCalculator] places new columns and cards.
+  new({
+    required this._kanbanDao,
+    PositionCalculator? positionCalculator,
+    DateTime Function()? clock,
+  }) : _positions = positionCalculator ?? const PositionCalculator(),
+       _clock = clock ?? DateTime.now;
+
+  final KanbanDao _kanbanDao;
+  final PositionCalculator _positions;
+  final DateTime Function() _clock;
+
+  @override
+  Stream<Either<KanbanFailure, List<Board>>> watchBoards(UniqueId ownerId) {
+    return _guardStream(
+      _kanbanDao
+          .watchBoardsByOwner(ownerId.getOrCrash())
+          .map(
+            (rows) => Right<KanbanFailure, List<Board>>([
+              for (final row in rows) toDomainBoard(row),
+            ]),
+          ),
+    );
+  }
+
+  @override
+  Future<Either<KanbanFailure, Board>> createBoard({
+    required UniqueId ownerId,
+    required BoardTitle title,
+    required BoardColor color,
+  }) {
+    return _guard(() async {
+      final id = UniqueId();
+      final createdAt = _nowUtc();
+      await _kanbanDao.insertBoard(
+        db.BoardsCompanion.insert(
+          id: id.getOrCrash(),
+          ownerId: ownerId.getOrCrash(),
+          title: title.getOrCrash(),
+          colorHex: color.getOrCrash(),
+          createdAt: createdAt.millisecondsSinceEpoch,
+        ),
+      );
+      return Right(
+        Board(
+          id: id,
+          ownerId: ownerId,
+          title: title,
+          color: color,
+          createdAt: createdAt,
+        ),
+      );
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> renameBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required BoardTitle title,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> deleteBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Stream<Either<KanbanFailure, BoardDetail>> watchBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+  }) {
+    return _guardStream(
+      _kanbanDao
+          .watchBoardSnapshot(
+            ownerId: ownerId.getOrCrash(),
+            boardId: boardId.getOrCrash(),
+          )
+          .map((snapshot) {
+            if (snapshot == null) {
+              return const Left<KanbanFailure, BoardDetail>(
+                KanbanFailure.boardNotFound(),
+              );
+            }
+            return Right(_toDetail(snapshot));
+          }),
+    );
+  }
+
+  @override
+  Future<Either<KanbanFailure, BoardList>> createList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required ListTitle title,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, BoardList>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final existing = await _kanbanDao.findListsByBoard(
+          boardId.getOrCrash(),
+        );
+        final placement = _positions.appendPosition([
+          for (final row in existing) Position.fromTrustedDouble(row.position),
+        ]);
+        final renumbered = placement.renumberedNeighborPositions;
+        if (renumbered != null) {
+          for (final (index, row) in existing.indexed) {
+            await _kanbanDao.updateListPosition(
+              listId: row.id,
+              position: renumbered[index].getOrCrash(),
+            );
+          }
+        }
+
+        final id = UniqueId();
+        final position = placement.targetPosition;
+        await _kanbanDao.insertList(
+          db.BoardListsCompanion.insert(
+            id: id.getOrCrash(),
+            boardId: boardId.getOrCrash(),
+            title: title.getOrCrash(),
+            position: position.getOrCrash(),
+          ),
+        );
+        return Right(
+          BoardList(id: id, boardId: boardId, title: title, position: position),
+        );
+      });
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> renameList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required ListTitle title,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> deleteList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> reorderLists({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required int targetIndex,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Either<KanbanFailure, KanbanCard>> createCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required CardTitle title,
+    required CardDescription description,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, KanbanCard>>(
+        () async {
+          final owned = await _kanbanDao.findBoardForOwner(
+            ownerId: ownerId.getOrCrash(),
+            boardId: boardId.getOrCrash(),
+          );
+          if (owned == null) {
+            return const Left(KanbanFailure.boardNotFound());
+          }
+
+          final list = await _kanbanDao.findListOnBoard(
+            boardId: boardId.getOrCrash(),
+            listId: listId.getOrCrash(),
+          );
+          if (list == null) {
+            return const Left(KanbanFailure.listNotFound());
+          }
+
+          final existing = await _kanbanDao.findCardsByList(
+            listId.getOrCrash(),
+          );
+          final placement = _positions.appendPosition([
+            for (final row in existing)
+              Position.fromTrustedDouble(row.position),
+          ]);
+          final renumbered = placement.renumberedNeighborPositions;
+          if (renumbered != null) {
+            for (final (index, row) in existing.indexed) {
+              await _kanbanDao.updateCardPosition(
+                cardId: row.id,
+                position: renumbered[index].getOrCrash(),
+              );
+            }
+          }
+
+          final id = UniqueId();
+          final createdAt = _nowUtc();
+          final position = placement.targetPosition;
+          await _kanbanDao.insertCard(
+            db.CardsCompanion.insert(
+              id: id.getOrCrash(),
+              listId: listId.getOrCrash(),
+              title: title.getOrCrash(),
+              description: Value(description.getOrCrash()),
+              position: position.getOrCrash(),
+              createdAt: createdAt.millisecondsSinceEpoch,
+            ),
+          );
+          return Right(
+            KanbanCard(
+              id: id,
+              listId: listId,
+              title: title,
+              description: description,
+              position: position,
+              createdAt: createdAt,
+            ),
+          );
+        },
+      );
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> updateCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required CardTitle title,
+    required CardDescription description,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> deleteCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> moveCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId targetListId,
+    required int targetIndex,
+  }) {
+    throw UnimplementedError();
+  }
+
+  BoardDetail _toDetail(KanbanBoardSnapshot snapshot) {
+    final cardsByListId = <String, List<KanbanCard>>{};
+    for (final row in snapshot.cards) {
+      cardsByListId
+          .putIfAbsent(row.listId, () => <KanbanCard>[])
+          .add(toDomainKanbanCard(row));
+    }
+
+    return BoardDetail(
+      board: toDomainBoard(snapshot.board),
+      lists: [
+        for (final row in snapshot.lists)
+          BoardListWithCards(
+            list: toDomainBoardList(row),
+            cards: cardsByListId[row.id] ?? const <KanbanCard>[],
+          ),
+      ],
+    );
+  }
+
+  DateTime _nowUtc() {
+    return DateTime.fromMillisecondsSinceEpoch(
+      _clock().toUtc().millisecondsSinceEpoch,
+      isUtc: true,
+    );
+  }
+
+  Future<Either<KanbanFailure, T>> _guard<T>(
+    Future<Either<KanbanFailure, T>> Function() action,
+  ) async {
+    try {
+      return await action();
+    } on Object {
+      return Left<KanbanFailure, T>(const KanbanFailure.databaseFailure());
+    }
+  }
+
+  Stream<Either<KanbanFailure, T>> _guardStream<T>(
+    Stream<Either<KanbanFailure, T>> source,
+  ) {
+    return source.transform(
+      StreamTransformer<
+        Either<KanbanFailure, T>,
+        Either<KanbanFailure, T>
+      >.fromHandlers(
+        handleError: (_, _, sink) {
+          sink.add(
+            Left<KanbanFailure, T>(const KanbanFailure.databaseFailure()),
+          );
+        },
+      ),
+    );
+  }
+}

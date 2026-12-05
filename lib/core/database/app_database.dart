@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:trello_clone/core/database/tables.dart';
 import 'package:trello_clone/features/auth/infrastructure/users_dao.dart';
+import 'package:trello_clone/features/kanban/infrastructure/kanban_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -8,7 +9,10 @@ part 'app_database.g.dart';
 ///
 /// Production passes `NativeDatabase(File(dbPath))`. Tests pass
 /// `NativeDatabase.memory()`. Migrations never delete user tables.
-@DriftDatabase(tables: [Users, Boards, BoardLists, Cards], daos: [UsersDao])
+@DriftDatabase(
+  tables: [Users, Boards, BoardLists, Cards],
+  daos: [UsersDao, KanbanDao],
+)
 class AppDatabase extends _$AppDatabase {
   /// [e] is the already chosen SQLite connection.
   new(super.e);

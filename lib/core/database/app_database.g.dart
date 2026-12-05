@@ -1408,6 +1408,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BoardListsTable boardLists = $BoardListsTable(this);
   late final $CardsTable cards = $CardsTable(this);
   late final UsersDao usersDao = UsersDao(this as AppDatabase);
+  late final KanbanDao kanbanDao = KanbanDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
