@@ -1,0 +1,193 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:trello_clone/core/database/app_database.dart';
+
+void main() {
+  group('openspec/project.md — Надёжность данных', () {
+    test('schemaVersion == 1 и PRAGMA foreign_keys = ON', () async {
+      final database = _memory();
+
+      expect(database.schemaVersion, 1);
+
+      final userVersion = await database
+          .customSelect('PRAGMA user_version')
+          .getSingle();
+      expect(userVersion.data.values.single, 1);
+
+      final foreignKeys = await database
+          .customSelect('PRAGMA foreign_keys')
+          .getSingle();
+      expect(foreignKeys.data.values.single, 1);
+
+      await expectLater(
+        database.customStatement(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b-missing', 'missing-user', 'Доска', '#1565C0', 1)",
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+    });
+
+    test(
+      'индексы idx_boards_owner_created (created_at DESC), '
+      'idx_lists_board_pos и idx_cards_list_pos есть в sqlite_master',
+      () async {
+        final database = _memory();
+        final rows = await database
+            .customSelect(
+              'SELECT name, sql FROM sqlite_master '
+              "WHERE type = 'index' AND name NOT LIKE 'sqlite_%'",
+            )
+            .get();
+        final byName = <String, String>{
+          for (final row in rows)
+            row.read<String>('name'): row.read<String>('sql'),
+        };
+
+        expect(
+          byName.keys,
+          containsAll(<String>[
+            'idx_boards_owner_created',
+            'idx_lists_board_pos',
+            'idx_cards_list_pos',
+          ]),
+        );
+        expect(
+          byName['idx_boards_owner_created']!.toUpperCase(),
+          contains('CREATED_AT DESC'),
+        );
+        expect(
+          byName['idx_lists_board_pos']!.toUpperCase(),
+          contains('BOARD_ID'),
+        );
+        expect(
+          byName['idx_cards_list_pos']!.toUpperCase(),
+          contains('LIST_ID'),
+        );
+      },
+    );
+
+    test(
+      'ON DELETE CASCADE удаляет boards, board_lists и cards вместе с users',
+      () async {
+        final database = _memory();
+        final boardsSql = await _tableSql(database, 'boards');
+        final listsSql = await _tableSql(database, 'board_lists');
+        final cardsSql = await _tableSql(database, 'cards');
+        expect(boardsSql.toUpperCase(), contains('ON DELETE CASCADE'));
+        expect(listsSql.toUpperCase(), contains('ON DELETE CASCADE'));
+        expect(cardsSql.toUpperCase(), contains('ON DELETE CASCADE'));
+
+        await database.customStatement(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 1)",
+        );
+        await database.customStatement(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b1', 'u1', 'Доска', '#1565C0', 2)",
+        );
+        await database.customStatement(
+          'INSERT INTO board_lists (id, board_id, title, position) '
+          "VALUES ('l1', 'b1', 'Колонка', 1024.0)",
+        );
+        await database.customStatement(
+          'INSERT INTO cards (id, list_id, title, position, created_at) '
+          "VALUES ('c1', 'l1', 'Карточка', 2048.0, 3)",
+        );
+
+        final description = await database
+            .customSelect("SELECT description FROM cards WHERE id = 'c1'")
+            .getSingle();
+        expect(description.read<String>('description'), '');
+
+        await database.customStatement("DELETE FROM users WHERE id = 'u1'");
+
+        expect(await _count(database, 'users'), 0);
+        expect(await _count(database, 'boards'), 0);
+        expect(await _count(database, 'board_lists'), 0);
+        expect(await _count(database, 'cards'), 0);
+      },
+    );
+
+    test('повторное открытие не пересоздаёт строки users', () async {
+      final tempDir = Directory.systemTemp.createTempSync('app_database_');
+      addTearDown(() {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+      final dbPath = '${tempDir.path}/app.db';
+
+      final first = AppDatabase(NativeDatabase(File(dbPath)));
+      await first.customStatement(
+        'INSERT INTO users (id, email, password_hash, created_at) '
+        "VALUES ('u1', 'user@example.com', 'hash', 1)",
+      );
+      await first.close();
+
+      final second = AppDatabase(NativeDatabase(File(dbPath)));
+      addTearDown(second.close);
+      expect(await _count(second, 'users'), 1);
+    });
+  });
+
+  group('openspec/specs/auth/spec.md — Requirement: Регистрация', () {
+    test('Scenario: Дубликат email — '
+        'UNIQUE COLLATE NOCASE конфликтует для разного регистра', () async {
+      final database = _memory();
+      final usersSql = await _tableSql(database, 'users');
+      expect(usersSql.toUpperCase(), contains('COLLATE NOCASE'));
+      expect(usersSql.toUpperCase(), contains('UNIQUE'));
+
+      await database.customStatement(
+        'INSERT INTO users (id, email, password_hash, created_at) '
+        "VALUES ('u1', 'user@example.com', 'hash', 1)",
+      );
+      await database.customStatement(
+        'INSERT INTO users (id, email, password_hash, created_at) '
+        "VALUES ('u2', 'other@example.com', 'hash', 2)",
+      );
+
+      await expectLater(
+        database.customStatement(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u3', 'USER@EXAMPLE.COM', 'hash', 3)",
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+      expect(await _count(database, 'users'), 2);
+    });
+  });
+}
+
+AppDatabase _memory() {
+  final database = AppDatabase(NativeDatabase.memory());
+  addTearDown(database.close);
+  return database;
+}
+
+Future<int> _count(AppDatabase database, String table) async {
+  final sql = switch (table) {
+    'users' => 'SELECT COUNT(*) AS c FROM users',
+    'boards' => 'SELECT COUNT(*) AS c FROM boards',
+    'board_lists' => 'SELECT COUNT(*) AS c FROM board_lists',
+    'cards' => 'SELECT COUNT(*) AS c FROM cards',
+    _ => throw ArgumentError.value(table, 'table'),
+  };
+  final row = await database.customSelect(sql).getSingle();
+  return row.read<int>('c');
+}
+
+Future<String> _tableSql(AppDatabase database, String table) async {
+  final row = await database
+      .customSelect(
+        'SELECT sql FROM sqlite_master '
+        "WHERE type = 'table' AND name = ?",
+        variables: [Variable<String>(table)],
+      )
+      .getSingle();
+  return row.read<String>('sql');
+}
