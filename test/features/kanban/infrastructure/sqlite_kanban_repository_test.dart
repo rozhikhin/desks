@@ -936,7 +936,833 @@ void main() {
       expect(await _count('board_lists'), 1);
     });
   });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Переименование', () {
+    test('Scenario: Успешное переименование', () async {
+      await _insertBoard(
+        id: _board1,
+        ownerId: _ownerId,
+        title: 'Старее',
+        colorHex: '#0079BF',
+        createdAt: 1000,
+      );
+      currentTime = DateTime.utc(2026, 6, 1, 12);
+      final board = await _createBoard();
+      final createdAt = board.createdAt;
+      final list = await _createList(boardId: board.id);
+      final card = await _createCard(boardId: board.id, listId: list.id);
+      currentTime = DateTime.utc(2026, 12, 1, 12);
+      final newer = await _createBoard(title: 'Новее', colorHex: '#D29034');
+
+      final boardEvents = _Events(repository.watchBoards(_owner));
+      addTearDown(boardEvents.close);
+      final detailEvents = _Events(
+        repository.watchBoard(ownerId: _owner, boardId: board.id),
+      );
+      addTearDown(detailEvents.close);
+      expect(_boardIds(_requireRight(await boardEvents.next())), [
+        newer.id.getOrCrash(),
+        board.id.getOrCrash(),
+        _board1,
+      ]);
+      expect(
+        _requireRight(await detailEvents.next()).board.title.getOrCrash(),
+        'Работа',
+      );
+
+      currentTime = DateTime.utc(2027);
+      final result = await repository.renameBoard(
+        ownerId: _owner,
+        boardId: board.id,
+        title: BoardTitle('Дом'),
+      );
+      final row = await _boardRow(board.id.getOrCrash());
+      final older = await _boardRow(_board1);
+      final listRow = await _listRow(list.id.getOrCrash());
+      final cardRow = await _cardRow(card.id.getOrCrash());
+
+      _expectUnit(result);
+      expect(row.title, 'Дом');
+      expect(row.ownerId, _ownerId);
+      expect(row.colorHex, '#519839');
+      expect(row.createdAt, createdAt.millisecondsSinceEpoch);
+      expect(older.title, 'Старее');
+      expect(older.colorHex, '#0079BF');
+      expect(older.createdAt, 1000);
+      expect(listRow.title, 'Сделать');
+      expect(listRow.boardId, board.id.getOrCrash());
+      expect(cardRow.title, 'Позвонить');
+      expect(cardRow.listId, list.id.getOrCrash());
+
+      final boards = _requireRight(await boardEvents.next());
+      expect(_boardIds(boards), [
+        newer.id.getOrCrash(),
+        board.id.getOrCrash(),
+        _board1,
+      ]);
+      expect(boards.map((item) => item.title.getOrCrash()).toList(), [
+        'Новее',
+        'Дом',
+        'Старее',
+      ]);
+      expect(boards[1].color.getOrCrash(), '#519839');
+      expect(boards[1].ownerId, _owner);
+      expect(boards[1].createdAt, createdAt);
+      expect(boards[0].color.getOrCrash(), '#D29034');
+      expect(boards[2].createdAt.millisecondsSinceEpoch, 1000);
+
+      final detail = _requireRight(await detailEvents.next());
+      expect(detail.board.title.getOrCrash(), 'Дом');
+      expect(detail.board.color.getOrCrash(), '#519839');
+      expect(detail.board.ownerId, _owner);
+      expect(detail.board.createdAt, createdAt);
+      expect(detail.lists.single.list.id, list.id);
+      expect(detail.lists.single.cards.single.id, card.id);
+    });
+
+    test('отсутствующая или чужая доска -> boardNotFound, '
+        'чужая строка не меняется', () async {
+      await _insertUser(_otherOwnerId);
+      await _insertBoard(
+        id: _boardForeign,
+        ownerId: _otherOwnerId,
+        title: 'Чужая',
+        colorHex: '#0079BF',
+        createdAt: 50,
+      );
+      await _createBoard(title: 'Своя');
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+
+      await _expectUnchanged(
+        () => repository.renameBoard(
+          ownerId: _owner,
+          boardId: missing,
+          title: BoardTitle('Дом'),
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.renameBoard(
+          ownerId: _owner,
+          boardId: foreign,
+          title: BoardTitle('Дом'),
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Удаление', () {
+    test('Scenario: Подтверждение — каскад удаляет доску, колонки и карточки, '
+        'другая доска не затронута', () async {
+      final doomed = await _createBoard();
+      final first = await _createList(boardId: doomed.id);
+      final second = await _createList(boardId: doomed.id, title: 'Готово');
+      await _createCard(boardId: doomed.id, listId: first.id, title: 'Первая');
+      await _createCard(
+        boardId: doomed.id,
+        listId: second.id,
+        title: 'Вторая',
+        description: 'текст',
+      );
+      final kept = await _createBoard(title: 'Дом', colorHex: '#0079BF');
+      final keptList = await _createList(boardId: kept.id, title: 'Идеи');
+      final keptCard = await _createCard(
+        boardId: kept.id,
+        listId: keptList.id,
+        title: 'Оставить',
+        description: 'рядом',
+      );
+
+      final events = _Events(
+        repository.watchBoard(ownerId: _owner, boardId: doomed.id),
+      );
+      addTearDown(events.close);
+      expect(_requireRight(await events.next()).lists, hasLength(2));
+
+      final result = await repository.deleteBoard(
+        ownerId: _owner,
+        boardId: doomed.id,
+      );
+      final keptBoard = await _boardRow(kept.id.getOrCrash());
+      final keptListRow = await _listRow(keptList.id.getOrCrash());
+      final keptCardRow = await _cardRow(keptCard.id.getOrCrash());
+
+      _expectUnit(result);
+      expect(await _rawIds('boards'), [kept.id.getOrCrash()]);
+      expect(await _rawIds('board_lists'), [keptList.id.getOrCrash()]);
+      expect(await _rawIds('cards'), [keptCard.id.getOrCrash()]);
+      expect(keptBoard.ownerId, _ownerId);
+      expect(keptBoard.title, 'Дом');
+      expect(keptBoard.colorHex, '#0079BF');
+      expect(keptBoard.createdAt, kept.createdAt.millisecondsSinceEpoch);
+      expect(keptListRow.boardId, kept.id.getOrCrash());
+      expect(keptListRow.title, 'Идеи');
+      expect(keptListRow.position, keptList.position.getOrCrash());
+      expect(keptCardRow.listId, keptList.id.getOrCrash());
+      expect(keptCardRow.title, 'Оставить');
+      expect(keptCardRow.description, 'рядом');
+      expect(keptCardRow.position, keptCard.position.getOrCrash());
+      expect(keptCardRow.createdAt, keptCard.createdAt.millisecondsSinceEpoch);
+      _expectLeft(await events.next(), const KanbanFailure.boardNotFound());
+    });
+
+    test('отсутствующая или чужая доска -> boardNotFound, '
+        'чужая доска и её колонки и карточки остаются', () async {
+      await _insertUser(_otherOwnerId);
+      await _insertBoard(
+        id: _boardForeign,
+        ownerId: _otherOwnerId,
+        title: 'Чужая',
+        colorHex: '#0079BF',
+        createdAt: 40,
+      );
+      await _insertList(
+        id: _listA,
+        boardId: _boardForeign,
+        title: 'Чужая колонка',
+        position: 1024,
+      );
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'Чужая',
+        description: 'stay',
+        position: 1024,
+        createdAt: 5,
+      );
+      await _createBoard(title: 'Своя');
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+
+      await _expectUnchanged(
+        () => repository.deleteBoard(ownerId: _owner, boardId: missing),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.deleteBoard(ownerId: _owner, boardId: foreign),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Тексты ошибок', () {
+    test('renameBoard — databaseFailure при закрытой базе', () async {
+      final board = await _createBoard();
+      await _closeDatabase();
+
+      final result = await repository.renameBoard(
+        ownerId: _owner,
+        boardId: board.id,
+        title: BoardTitle('Дом'),
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+
+    test('deleteBoard — databaseFailure при закрытой базе', () async {
+      final board = await _createBoard();
+      await _closeDatabase();
+
+      final result = await repository.deleteBoard(
+        ownerId: _owner,
+        boardId: board.id,
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+  });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Переименование', () {
+    test('Scenario: Успешное переименование', () async {
+      final board = await _createBoard();
+      final kept = await _createList(boardId: board.id, title: 'Готово');
+      final list = await _createList(boardId: board.id);
+      final card = await _createCard(
+        boardId: board.id,
+        listId: list.id,
+        description: 'До пятницы',
+      );
+
+      final result = await repository.renameList(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: list.id,
+        title: ListTitle('В работе'),
+      );
+      final renamed = await _listRow(list.id.getOrCrash());
+      final untouched = await _listRow(kept.id.getOrCrash());
+      final cardRow = await _cardRow(card.id.getOrCrash());
+      final detail = await _readDetail(board.id);
+      final column = detail.lists.singleWhere(
+        (item) => item.list.id == list.id,
+      );
+
+      _expectUnit(result);
+      expect(renamed.title, 'В работе');
+      expect(renamed.boardId, board.id.getOrCrash());
+      expect(renamed.position, list.position.getOrCrash());
+      expect(untouched.title, 'Готово');
+      expect(untouched.boardId, board.id.getOrCrash());
+      expect(untouched.position, kept.position.getOrCrash());
+      expect(cardRow.listId, list.id.getOrCrash());
+      expect(cardRow.title, 'Позвонить');
+      expect(cardRow.description, 'До пятницы');
+      expect(cardRow.position, card.position.getOrCrash());
+      expect(column.list.title.getOrCrash(), 'В работе');
+      expect(column.list.position.getOrCrash(), list.position.getOrCrash());
+      expect(column.cards.single.id, card.id);
+    });
+
+    test('отсутствующая или чужая доска -> boardNotFound, '
+        'база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+      const foreignList = UniqueId.fromTrustedString(_listA);
+
+      await _expectUnchanged(
+        () => repository.renameList(
+          ownerId: _owner,
+          boardId: missing,
+          listId: graph.ownList.id,
+          title: ListTitle('В работе'),
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.renameList(
+          ownerId: _owner,
+          boardId: foreign,
+          listId: foreignList,
+          title: ListTitle('В работе'),
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+
+    test('Scenario: Колонка другой доски — база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingList);
+      const foreignList = UniqueId.fromTrustedString(_listA);
+
+      await _expectUnchanged(
+        () => repository.renameList(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: missing,
+          title: ListTitle('В работе'),
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'missing list',
+      );
+      await _expectUnchanged(
+        () => repository.renameList(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: graph.secondList.id,
+          title: ListTitle('В работе'),
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'list on another board of the same user',
+      );
+      await _expectUnchanged(
+        () => repository.renameList(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: foreignList,
+          title: ListTitle('В работе'),
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'list on a foreign board',
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Удаление', () {
+    test('Scenario: Подтверждение удаляет карточки — '
+        'позиции соседних колонок не пересчитываются', () async {
+      final board = await _createBoard();
+      final left = await _createList(boardId: board.id, title: 'Слева');
+      final middle = await _createList(boardId: board.id, title: 'Середина');
+      final right = await _createList(boardId: board.id, title: 'Справа');
+      await _createCard(boardId: board.id, listId: middle.id, title: 'Первая');
+      await _createCard(boardId: board.id, listId: middle.id, title: 'Вторая');
+      final keptCard = await _createCard(
+        boardId: board.id,
+        listId: left.id,
+        title: 'Оставить',
+      );
+
+      expect(left.position.getOrCrash(), 1024);
+      expect(middle.position.getOrCrash(), 2048);
+      expect(right.position.getOrCrash(), 3072);
+
+      final result = await repository.deleteList(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: middle.id,
+      );
+      final lists = await _listsOn(board.id.getOrCrash());
+      final leftCards = await _cardsIn(left.id.getOrCrash());
+
+      _expectUnit(result);
+      expect(await _count('boards'), 1);
+      expect(await _count('board_lists'), 2);
+      expect(await _count('cards'), 1);
+      expect(
+        await _rawIds('board_lists'),
+        unorderedEquals([left.id.getOrCrash(), right.id.getOrCrash()]),
+      );
+      expect(await _rawIds('cards'), [keptCard.id.getOrCrash()]);
+      expect(
+        [for (final row in lists) (row.id, row.position, row.title)],
+        [
+          (left.id.getOrCrash(), 1024.0, 'Слева'),
+          (right.id.getOrCrash(), 3072.0, 'Справа'),
+        ],
+      );
+      expect(leftCards.single.position, keptCard.position.getOrCrash());
+      expect(leftCards.single.title, 'Оставить');
+    });
+
+    test('отсутствующая или чужая доска -> boardNotFound, '
+        'база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+      const foreignList = UniqueId.fromTrustedString(_listA);
+
+      await _expectUnchanged(
+        () => repository.deleteList(
+          ownerId: _owner,
+          boardId: missing,
+          listId: graph.ownList.id,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.deleteList(
+          ownerId: _owner,
+          boardId: foreign,
+          listId: foreignList,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+
+    test('Scenario: Колонка другой доски — чужая колонка и её карточки '
+        'целы', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingList);
+      const foreignList = UniqueId.fromTrustedString(_listA);
+
+      await _expectUnchanged(
+        () => repository.deleteList(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: missing,
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'missing list',
+      );
+      await _expectUnchanged(
+        () => repository.deleteList(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: graph.secondList.id,
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'list on another board of the same user',
+      );
+      await _expectUnchanged(
+        () => repository.deleteList(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: foreignList,
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'list on a foreign board',
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Тексты ошибок', () {
+    test('renameList — databaseFailure при закрытой базе', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      await _closeDatabase();
+
+      final result = await repository.renameList(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: list.id,
+        title: ListTitle('В работе'),
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+
+    test('deleteList — databaseFailure при закрытой базе', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      await _closeDatabase();
+
+      final result = await repository.deleteList(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: list.id,
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+  });
+
+  group(
+    'openspec/specs/kanban/cards.md — Requirement: Название и описание',
+    () {
+      test('внутренние переводы строк описания сохраняются через updateCard, '
+          'list_id, position и created_at прежние', () async {
+        final board = await _createBoard();
+        final list = await _createList(boardId: board.id);
+        currentTime = DateTime.utc(2026, 8);
+        final card = await _createCard(
+          boardId: board.id,
+          listId: list.id,
+          description: 'было',
+        );
+        final createdAt = card.createdAt.millisecondsSinceEpoch;
+        currentTime = DateTime.utc(2027);
+
+        final result = await repository.updateCard(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          title: CardTitle('  Заголовок  '),
+          description: CardDescription('  первая\nвторая  '),
+        );
+        final row = await _cardRow(card.id.getOrCrash());
+
+        _expectUnit(result);
+        expect(row.title, 'Заголовок');
+        expect(row.description, 'первая\nвторая');
+        expect(row.listId, list.id.getOrCrash());
+        expect(row.position, card.position.getOrCrash());
+        expect(row.createdAt, createdAt);
+      });
+
+      test('Scenario: Пустое описание — очистка через updateCard, '
+          'list_id, position и created_at прежние', () async {
+        final board = await _createBoard();
+        final list = await _createList(boardId: board.id);
+        currentTime = DateTime.utc(2026, 8, 2);
+        final card = await _createCard(
+          boardId: board.id,
+          listId: list.id,
+          description: 'До пятницы',
+        );
+        final createdAt = card.createdAt.millisecondsSinceEpoch;
+        currentTime = DateTime.utc(2027, 2, 2);
+
+        final result = await repository.updateCard(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          title: CardTitle('Позвонить'),
+          description: CardDescription('   '),
+        );
+        final row = await _cardRow(card.id.getOrCrash());
+
+        _expectUnit(result);
+        expect(row.title, 'Позвонить');
+        expect(row.description, '');
+        expect(row.listId, list.id.getOrCrash());
+        expect(row.position, card.position.getOrCrash());
+        expect(row.createdAt, createdAt);
+      });
+    },
+  );
+
+  group('openspec/specs/kanban/cards.md — Requirement: Редактирование', () {
+    test('Scenario: Успешное сохранение', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      currentTime = DateTime.utc(2026, 12, 5, 18, 46, 2);
+      final card = await _createCard(boardId: board.id, listId: list.id);
+      final other = await _createCard(
+        boardId: board.id,
+        listId: list.id,
+        title: 'Рядом',
+        description: 'рядом',
+      );
+      final createdAt = card.createdAt.millisecondsSinceEpoch;
+      currentTime = DateTime.utc(2027, 3, 3);
+
+      final result = await repository.updateCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: card.id,
+        title: CardTitle('Позвонить клиенту'),
+        description: CardDescription('До пятницы'),
+      );
+      final row = await _cardRow(card.id.getOrCrash());
+      final otherRow = await _cardRow(other.id.getOrCrash());
+      final detail = await _readDetail(board.id);
+
+      _expectUnit(result);
+      expect(row.title, 'Позвонить клиенту');
+      expect(row.description, 'До пятницы');
+      expect(row.listId, list.id.getOrCrash());
+      expect(row.position, 1024);
+      expect(row.createdAt, createdAt);
+      expect(row.createdAt, isNot(currentTime.millisecondsSinceEpoch));
+      expect(otherRow.title, 'Рядом');
+      expect(otherRow.description, 'рядом');
+      expect(otherRow.listId, list.id.getOrCrash());
+      expect(otherRow.position, 2048);
+      expect(otherRow.createdAt, other.createdAt.millisecondsSinceEpoch);
+      expect(
+        detail.lists.single.cards[0].title.getOrCrash(),
+        'Позвонить клиенту',
+      );
+      expect(
+        detail.lists.single.cards[0].description.getOrCrash(),
+        'До пятницы',
+      );
+      expect(detail.lists.single.cards[0].position.getOrCrash(), 1024);
+      expect(detail.lists.single.cards[1].title.getOrCrash(), 'Рядом');
+    });
+
+    test('отсутствующая или чужая доска -> boardNotFound, '
+        'база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+      const foreignCard = UniqueId.fromTrustedString(_cardA);
+
+      await _expectUnchanged(
+        () => repository.updateCard(
+          ownerId: _owner,
+          boardId: missing,
+          cardId: graph.ownCard.id,
+          title: CardTitle('Новое'),
+          description: CardDescription('x'),
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.updateCard(
+          ownerId: _owner,
+          boardId: foreign,
+          cardId: foreignCard,
+          title: CardTitle('Новое'),
+          description: CardDescription('x'),
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+
+    test('отсутствующая карточка или карточка другой доски того же '
+        'владельца -> cardNotFound, та карточка не изменена', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingCard);
+      const foreignCard = UniqueId.fromTrustedString(_cardA);
+
+      await _expectUnchanged(
+        () => repository.updateCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: missing,
+          title: CardTitle('Новое'),
+          description: CardDescription('x'),
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'missing card',
+      );
+      await _expectUnchanged(
+        () => repository.updateCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.secondCard.id,
+          title: CardTitle('Новое'),
+          description: CardDescription('x'),
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'card on another board of the same user',
+      );
+      await _expectUnchanged(
+        () => repository.updateCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: foreignCard,
+          title: CardTitle('Новое'),
+          description: CardDescription('x'),
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'card on a foreign board',
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Удаление', () {
+    test('Scenario: Подтверждение — позиции оставшихся карточек '
+        'не пересчитываются', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      final top = await _createCard(
+        boardId: board.id,
+        listId: list.id,
+        title: 'Верх',
+      );
+      final middle = await _createCard(
+        boardId: board.id,
+        listId: list.id,
+        title: 'Середина',
+      );
+      final bottom = await _createCard(
+        boardId: board.id,
+        listId: list.id,
+        title: 'Низ',
+      );
+
+      expect(top.position.getOrCrash(), 1024);
+      expect(middle.position.getOrCrash(), 2048);
+      expect(bottom.position.getOrCrash(), 3072);
+
+      final result = await repository.deleteCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: middle.id,
+      );
+      final rows = await _cardsIn(list.id.getOrCrash());
+
+      _expectUnit(result);
+      expect(await _count('boards'), 1);
+      expect(await _count('board_lists'), 1);
+      expect(await _count('cards'), 2);
+      expect(
+        await _rawIds('cards'),
+        unorderedEquals([top.id.getOrCrash(), bottom.id.getOrCrash()]),
+      );
+      expect(
+        [for (final row in rows) (row.id, row.position, row.title)],
+        [
+          (top.id.getOrCrash(), 1024.0, 'Верх'),
+          (bottom.id.getOrCrash(), 3072.0, 'Низ'),
+        ],
+      );
+    });
+
+    test('отсутствующая или чужая доска -> boardNotFound, '
+        'база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+      const foreignCard = UniqueId.fromTrustedString(_cardA);
+
+      await _expectUnchanged(
+        () => repository.deleteCard(
+          ownerId: _owner,
+          boardId: missing,
+          cardId: graph.ownCard.id,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.deleteCard(
+          ownerId: _owner,
+          boardId: foreign,
+          cardId: foreignCard,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+
+    test('отсутствующая карточка или карточка другой доски того же '
+        'владельца -> cardNotFound, та карточка цела', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingCard);
+      const foreignCard = UniqueId.fromTrustedString(_cardA);
+
+      await _expectUnchanged(
+        () => repository.deleteCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: missing,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'missing card',
+      );
+      await _expectUnchanged(
+        () => repository.deleteCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.secondCard.id,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'card on another board of the same user',
+      );
+      await _expectUnchanged(
+        () => repository.deleteCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: foreignCard,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'card on a foreign board',
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Тексты ошибок', () {
+    test('updateCard — databaseFailure при закрытой базе', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      final card = await _createCard(boardId: board.id, listId: list.id);
+      await _closeDatabase();
+
+      final result = await repository.updateCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: card.id,
+        title: CardTitle('Позвонить клиенту'),
+        description: CardDescription('До пятницы'),
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+
+    test('deleteCard — databaseFailure при закрытой базе', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      final card = await _createCard(boardId: board.id, listId: list.id);
+      await _closeDatabase();
+
+      final result = await repository.deleteCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: card.id,
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+  });
 }
+
+const _missingCard = 'cccccccc-cccc-4ccc-8ccc-cccccccc0fff';
 
 Future<void> _closeDatabase() async {
   if (_databaseClosed) {
@@ -1087,6 +1913,23 @@ Future<db.Board> _boardRow(String id) {
   )..where((row) => row.id.equals(id))).getSingle();
 }
 
+Future<db.BoardList> _listRow(String id) {
+  return (database.select(
+    database.boardLists,
+  )..where((row) => row.id.equals(id))).getSingle();
+}
+
+Future<List<String>> _rawIds(String table) async {
+  final sql = switch (table) {
+    'boards' => 'SELECT id FROM boards ORDER BY id',
+    'board_lists' => 'SELECT id FROM board_lists ORDER BY id',
+    'cards' => 'SELECT id FROM cards ORDER BY id',
+    _ => throw ArgumentError.value(table, 'table'),
+  };
+  final rows = await database.customSelect(sql).get();
+  return [for (final row in rows) row.read<String>('id')];
+}
+
 Future<db.Card> _cardRow(String id) {
   return (database.select(
     database.cards,
@@ -1176,6 +2019,74 @@ Future<T> _right<T>(Future<Either<KanbanFailure, T>> future) {
 
 void _expectLeft<T>(Either<KanbanFailure, T> either, KanbanFailure failure) {
   expect(either, Left<KanbanFailure, T>(failure));
+}
+
+void _expectUnit(Either<KanbanFailure, Unit> either) {
+  expect(either, const Right<KanbanFailure, Unit>(unit));
+}
+
+final class _OwnedGraph {
+  new({
+    required this.ownBoard,
+    required this.ownList,
+    required this.ownCard,
+    required this.secondList,
+    required this.secondCard,
+  });
+
+  final Board ownBoard;
+  final BoardList ownList;
+  final KanbanCard ownCard;
+  final BoardList secondList;
+  final KanbanCard secondCard;
+}
+
+Future<_OwnedGraph> _seedGraph() async {
+  await _insertUser(_otherOwnerId);
+  final ownBoard = await _createBoard(title: 'Своя');
+  final ownList = await _createList(boardId: ownBoard.id, title: 'Здесь');
+  final ownCard = await _createCard(
+    boardId: ownBoard.id,
+    listId: ownList.id,
+    title: 'Своя карточка',
+    description: 'своя',
+  );
+  final secondBoard = await _createBoard(title: 'Вторая');
+  final secondList = await _createList(boardId: secondBoard.id, title: 'Там');
+  final secondCard = await _createCard(
+    boardId: secondBoard.id,
+    listId: secondList.id,
+    title: 'Чужая карточка',
+    description: 'не трогать',
+  );
+  await _insertBoard(
+    id: _boardForeign,
+    ownerId: _otherOwnerId,
+    title: 'Чужая',
+    colorHex: '#0079BF',
+    createdAt: 40,
+  );
+  await _insertList(
+    id: _listA,
+    boardId: _boardForeign,
+    title: 'Чужая колонка',
+    position: 1024,
+  );
+  await _insertCard(
+    id: _cardA,
+    listId: _listA,
+    title: 'Карточка чужой доски',
+    description: 'stay',
+    position: 1024,
+    createdAt: 5,
+  );
+  return _OwnedGraph(
+    ownBoard: ownBoard,
+    ownList: ownList,
+    ownCard: ownCard,
+    secondList: secondList,
+    secondCard: secondCard,
+  );
 }
 
 List<String> _boardIds(List<Board> boards) {

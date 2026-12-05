@@ -22,7 +22,7 @@ import 'package:trello_clone/features/kanban/infrastructure/kanban_mappers.dart'
 
 /// SQLite boards, columns, and cards.
 ///
-/// Rename, delete, reorder, and move stay unimplemented until later tasks.
+/// Only [reorderLists] and [moveCard] are still unimplemented.
 final class SqliteKanbanRepository implements IKanbanRepository {
   /// [clock] supplies the UTC instant stored as `created_at` milliseconds.
   /// Tests pass a fixed clock. The default is [DateTime.now], then converted
@@ -87,7 +87,23 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId boardId,
     required BoardTitle title,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        await _kanbanDao.updateBoardTitle(
+          boardId: boardId.getOrCrash(),
+          title: title.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
   }
 
   @override
@@ -95,7 +111,20 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId ownerId,
     required UniqueId boardId,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        await _kanbanDao.deleteBoard(boardId.getOrCrash());
+        return const Right(unit);
+      });
+    });
   }
 
   @override
@@ -176,7 +205,31 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId listId,
     required ListTitle title,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final list = await _kanbanDao.findListOnBoard(
+          boardId: boardId.getOrCrash(),
+          listId: listId.getOrCrash(),
+        );
+        if (list == null) {
+          return const Left(KanbanFailure.listNotFound());
+        }
+
+        await _kanbanDao.updateListTitle(
+          listId: listId.getOrCrash(),
+          title: title.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
   }
 
   @override
@@ -185,7 +238,28 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId boardId,
     required UniqueId listId,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final list = await _kanbanDao.findListOnBoard(
+          boardId: boardId.getOrCrash(),
+          listId: listId.getOrCrash(),
+        );
+        if (list == null) {
+          return const Left(KanbanFailure.listNotFound());
+        }
+
+        await _kanbanDao.deleteList(listId.getOrCrash());
+        return const Right(unit);
+      });
+    });
   }
 
   @override
@@ -278,7 +352,32 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required CardTitle title,
     required CardDescription description,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final card = await _kanbanDao.findCardOnBoard(
+          boardId: boardId.getOrCrash(),
+          cardId: cardId.getOrCrash(),
+        );
+        if (card == null) {
+          return const Left(KanbanFailure.cardNotFound());
+        }
+
+        await _kanbanDao.updateCardTitleAndDescription(
+          cardId: cardId.getOrCrash(),
+          title: title.getOrCrash(),
+          description: description.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
   }
 
   @override
@@ -287,7 +386,28 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId boardId,
     required UniqueId cardId,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final card = await _kanbanDao.findCardOnBoard(
+          boardId: boardId.getOrCrash(),
+          cardId: cardId.getOrCrash(),
+        );
+        if (card == null) {
+          return const Left(KanbanFailure.cardNotFound());
+        }
+
+        await _kanbanDao.deleteCard(cardId.getOrCrash());
+        return const Right(unit);
+      });
+    });
   }
 
   @override

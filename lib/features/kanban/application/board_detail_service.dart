@@ -11,10 +11,10 @@ import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
 import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 import 'package:trello_clone/features/kanban/domain/list_title.dart';
 
-/// Open-board reads and creation of columns and cards.
+/// Open-board reads and column and card changes.
 ///
 /// Not `final`: presentation tests implement it with mocktail.
-/// Rename, delete, reorder, and move stay out of this task.
+/// Reorder and move stay unimplemented until the ordering task.
 class BoardDetailService {
   /// The only collaborator is [IKanbanRepository].
   new(this._repository);
@@ -54,6 +54,45 @@ class BoardDetailService {
     );
   }
 
+  /// Validates [title], then [IKanbanRepository.renameList].
+  ///
+  /// [ValueFailure.empty] is [KanbanFailure.emptyTitle].
+  /// [ValueFailure.exceedingLength] is [KanbanFailure.titleTooLong].
+  /// Either failure returns without calling the repository. The column
+  /// position stays on the stored row.
+  Future<Either<KanbanFailure, Unit>> renameList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required String title,
+  }) {
+    final listTitle = ListTitle(title);
+    final titleFailure = _failureForTitle(listTitle.value);
+    if (titleFailure != null) {
+      return Future<Either<KanbanFailure, Unit>>.syncValue(Left(titleFailure));
+    }
+
+    return _repository.renameList(
+      ownerId: ownerId,
+      boardId: boardId,
+      listId: listId,
+      title: listTitle,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.deleteList].
+  Future<Either<KanbanFailure, Unit>> deleteList({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+  }) {
+    return _repository.deleteList(
+      ownerId: ownerId,
+      boardId: boardId,
+      listId: listId,
+    );
+  }
+
   /// Validates [title], then [description], then
   /// [IKanbanRepository.createCard].
   ///
@@ -90,6 +129,57 @@ class BoardDetailService {
       listId: listId,
       title: cardTitle,
       description: cardDescription,
+    );
+  }
+
+  /// Validates [title], then [description], then
+  /// [IKanbanRepository.updateCard].
+  ///
+  /// Title failures win over a description that is also too long.
+  /// [ValueFailure.exceedingLength] on the description is
+  /// [KanbanFailure.descriptionTooLong]. Validation failures return
+  /// without calling the repository. Position, column, and `created_at`
+  /// stay on the stored card.
+  Future<Either<KanbanFailure, Unit>> updateCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required String title,
+    required String description,
+  }) {
+    final cardTitle = CardTitle(title);
+    final titleFailure = _failureForTitle(cardTitle.value);
+    if (titleFailure != null) {
+      return Future<Either<KanbanFailure, Unit>>.syncValue(Left(titleFailure));
+    }
+
+    final cardDescription = CardDescription(description);
+    final descriptionFailure = _failureForDescription(cardDescription.value);
+    if (descriptionFailure != null) {
+      return Future<Either<KanbanFailure, Unit>>.syncValue(
+        Left(descriptionFailure),
+      );
+    }
+
+    return _repository.updateCard(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      title: cardTitle,
+      description: cardDescription,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.deleteCard].
+  Future<Either<KanbanFailure, Unit>> deleteCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+  }) {
+    return _repository.deleteCard(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
     );
   }
 }

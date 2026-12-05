@@ -8,7 +8,7 @@ import 'package:trello_clone/features/kanban/domain/board_title.dart';
 import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
 import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
-/// Board list and creation for the signed-in user.
+/// Board list, creation, rename, and deletion for the signed-in user.
 ///
 /// Not `final`: presentation tests implement it with mocktail.
 class BoardsService {
@@ -51,6 +51,38 @@ class BoardsService {
       title: boardTitle,
       color: boardColor,
     );
+  }
+
+  /// Validates [title], then [IKanbanRepository.renameBoard].
+  ///
+  /// [ValueFailure.empty] is [KanbanFailure.emptyTitle].
+  /// [ValueFailure.exceedingLength] is [KanbanFailure.titleTooLong].
+  /// Either failure returns without calling the repository. Color,
+  /// `owner_id`, and `created_at` stay on the stored board.
+  Future<Either<KanbanFailure, Unit>> renameBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required String title,
+  }) {
+    final boardTitle = BoardTitle(title);
+    final titleFailure = _failureForTitle(boardTitle.value);
+    if (titleFailure != null) {
+      return Future<Either<KanbanFailure, Unit>>.syncValue(Left(titleFailure));
+    }
+
+    return _repository.renameBoard(
+      ownerId: ownerId,
+      boardId: boardId,
+      title: boardTitle,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.deleteBoard].
+  Future<Either<KanbanFailure, Unit>> deleteBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+  }) {
+    return _repository.deleteBoard(ownerId: ownerId, boardId: boardId);
   }
 }
 

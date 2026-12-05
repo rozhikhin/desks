@@ -215,13 +215,231 @@ void main() {
       ).called(1);
     });
   });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Название', () {
+    test('Scenario: Пустое название — переименование, пробелы, '
+        'репозиторий не вызывается', () async {
+      final result = await service.renameBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        title: '   ',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.emptyTitle()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test('Scenario: Пустое название — переименование, пустая строка, '
+        'репозиторий не вызывается', () async {
+      final result = await service.renameBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        title: '',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.emptyTitle()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test('Scenario: Слишком длинное название — переименование, '
+        'репозиторий не вызывается', () async {
+      final result = await service.renameBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        title: '  ${'а' * 101}  ',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.titleTooLong()),
+      );
+      verifyZeroInteractions(repository);
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Переименование', () {
+    test('Scenario: Успешное переименование — trim делегируется', () async {
+      when(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.renameBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        title: '  Дом  ',
+      );
+
+      expect(result, const Right<KanbanFailure, Unit>(unit));
+      final captured = verify(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: captureAny(named: 'title'),
+        ),
+      ).captured;
+      expect((captured.single as BoardTitle).getOrCrash(), 'Дом');
+      verifyNoMoreInteractions(repository);
+    });
+
+    test('название из 100 символов доходит до репозитория', () async {
+      final title = 'а' * 100;
+      when(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.renameBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        title: '  $title  ',
+      );
+
+      expect(result.isRight(), isTrue);
+      final captured = verify(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: captureAny(named: 'title'),
+        ),
+      ).captured;
+      expect((captured.single as BoardTitle).getOrCrash(), title);
+    });
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.renameBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        title: 'Дом',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+      verify(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: any(named: 'title'),
+        ),
+      ).called(1);
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Удаление', () {
+    test(
+      'Scenario: Подтверждение — deleteBoard делегирует репозиторию',
+      () async {
+        when(() => repository.deleteBoard(ownerId: _ownerId, boardId: _boardId))
+            .thenAnswer((_) async => const Right(unit));
+
+        final result = await service.deleteBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+        );
+
+        expect(result, const Right<KanbanFailure, Unit>(unit));
+        verify(
+          () => repository.deleteBoard(ownerId: _ownerId, boardId: _boardId),
+        ).called(1);
+        verifyNoMoreInteractions(repository);
+      },
+    );
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(() => repository.deleteBoard(ownerId: _ownerId, boardId: _boardId))
+          .thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.deleteBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+      verify(() => repository.deleteBoard(ownerId: _ownerId, boardId: _boardId))
+          .called(1);
+    });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Тексты ошибок', () {
+    test('renameBoard пробрасывает databaseFailure', () async {
+      when(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.renameBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        title: 'Дом',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+      verify(
+        () => repository.renameBoard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          title: any(named: 'title'),
+        ),
+      ).called(1);
+    });
+
+    test('deleteBoard пробрасывает databaseFailure', () async {
+      when(() => repository.deleteBoard(ownerId: _ownerId, boardId: _boardId))
+          .thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.deleteBoard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+      verify(() => repository.deleteBoard(ownerId: _ownerId, boardId: _boardId))
+          .called(1);
+    });
+  });
 }
+
+const _boardId = UniqueId.fromTrustedString(
+  '123e4567-e89b-42d3-a456-426614174000',
+);
 
 Board _board({required String title, String colorHex = '#0079BF'}) {
   return Board(
-    id: const UniqueId.fromTrustedString(
-      '123e4567-e89b-42d3-a456-426614174000',
-    ),
+    id: _boardId,
     ownerId: _ownerId,
     title: BoardTitle.fromTrustedString(title),
     color: BoardColor.fromTrustedString(colorHex),

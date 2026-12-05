@@ -45,6 +45,21 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     await into(boards).insert(entry);
   }
 
+  /// Sets `title` of board [boardId]. Other columns stay unchanged.
+  Future<void> updateBoardTitle({
+    required String boardId,
+    required String title,
+  }) async {
+    await (update(boards)..where((row) => row.id.equals(boardId))).write(
+      BoardsCompanion(title: Value(title)),
+    );
+  }
+
+  /// Deletes board [boardId]. Columns and cards cascade.
+  Future<void> deleteBoard(String boardId) async {
+    await (delete(boards)..where((row) => row.id.equals(boardId))).go();
+  }
+
   /// Board [boardId] owned by [ownerId], if that row exists.
   Future<Board?> findBoardForOwner({
     required String ownerId,
@@ -91,6 +106,21 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     return query.getSingleOrNull();
   }
 
+  /// Sets `title` of column [listId]. Other columns stay unchanged.
+  Future<void> updateListTitle({
+    required String listId,
+    required String title,
+  }) async {
+    await (update(boardLists)..where((row) => row.id.equals(listId))).write(
+      BoardListsCompanion(title: Value(title)),
+    );
+  }
+
+  /// Deletes column [listId]. Its cards cascade.
+  Future<void> deleteList(String listId) async {
+    await (delete(boardLists)..where((row) => row.id.equals(listId))).go();
+  }
+
   /// Cards of [listId], `position ASC, id ASC`.
   Future<List<Card>> findCardsByList(String listId) {
     final query = select(cards)
@@ -131,6 +161,38 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     await (update(cards)..where((row) => row.id.equals(cardId))).write(
       CardsCompanion(position: Value(position)),
     );
+  }
+
+  /// Card [cardId] whose column belongs to [boardId], if that row exists.
+  ///
+  /// Joins `cards` to `board_lists`, so a card from another board does not
+  /// match.
+  Future<Card?> findCardOnBoard({
+    required String boardId,
+    required String cardId,
+  }) {
+    final query = select(cards).join([
+      innerJoin(boardLists, boardLists.id.equalsExp(cards.listId)),
+    ])..where(cards.id.equals(cardId) & boardLists.boardId.equals(boardId));
+    return query.map((row) => row.readTable(cards)).getSingleOrNull();
+  }
+
+  /// Sets `title` and `description` of card [cardId].
+  ///
+  /// `list_id`, `position`, and `created_at` stay unchanged.
+  Future<void> updateCardTitleAndDescription({
+    required String cardId,
+    required String title,
+    required String description,
+  }) async {
+    await (update(cards)..where((row) => row.id.equals(cardId))).write(
+      CardsCompanion(title: Value(title), description: Value(description)),
+    );
+  }
+
+  /// Deletes card [cardId]. Neighbor positions are not recalculated.
+  Future<void> deleteCard(String cardId) async {
+    await (delete(cards)..where((row) => row.id.equals(cardId))).go();
   }
 
   /// Board, columns, and cards for [ownerId] and [boardId].

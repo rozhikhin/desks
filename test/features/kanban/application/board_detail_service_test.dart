@@ -319,6 +319,649 @@ void main() {
       );
     });
   });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Переименование', () {
+    test('Scenario: Успешное переименование — trim делегируется', () async {
+      when(
+        () => repository.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.renameList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: '  В работе  ',
+      );
+
+      expect(result, const Right<KanbanFailure, Unit>(unit));
+      final captured = verify(
+        () => repository.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: captureAny(named: 'title'),
+        ),
+      ).captured;
+      expect((captured.single as ListTitle).getOrCrash(), 'В работе');
+      verifyNoMoreInteractions(repository);
+    });
+
+    test('название из 100 символов доходит до репозитория', () async {
+      final title = 'а' * 100;
+      when(
+        () => repository.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.renameList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: '  $title  ',
+      );
+
+      expect(result.isRight(), isTrue);
+      final captured = verify(
+        () => repository.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: captureAny(named: 'title'),
+        ),
+      ).captured;
+      expect((captured.single as ListTitle).getOrCrash(), title);
+    });
+
+    test('пустое название — emptyTitle, репозиторий не вызывается', () async {
+      final spaces = await service.renameList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: '   ',
+      );
+      final empty = await service.renameList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: '',
+      );
+
+      expect(
+        spaces,
+        const Left<KanbanFailure, Unit>(KanbanFailure.emptyTitle()),
+      );
+      expect(
+        empty,
+        const Left<KanbanFailure, Unit>(KanbanFailure.emptyTitle()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test(
+      'название длиннее 100 — titleTooLong, репозиторий не вызывается',
+      () async {
+        final result = await service.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: '  ${'а' * 101}  ',
+        );
+
+        expect(
+          result,
+          const Left<KanbanFailure, Unit>(KanbanFailure.titleTooLong()),
+        );
+        verifyZeroInteractions(repository);
+      },
+    );
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.renameList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: 'В работе',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+    });
+
+    test('listNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.listNotFound()));
+
+      final result = await service.renameList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: 'В работе',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.listNotFound()),
+      );
+    });
+
+    test('databaseFailure пробрасывается из репозитория', () async {
+      when(
+        () => repository.renameList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: any(named: 'title'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.renameList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: 'В работе',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Удаление', () {
+    test('Scenario: Подтверждение удаляет карточки — '
+        'deleteList делегирует репозиторию', () async {
+      when(
+        () => repository.deleteList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.deleteList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+      );
+
+      expect(result, const Right<KanbanFailure, Unit>(unit));
+      verify(
+        () => repository.deleteList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+        ),
+      ).called(1);
+      verifyNoMoreInteractions(repository);
+    });
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.deleteList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.deleteList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+    });
+
+    test('listNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.deleteList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.listNotFound()));
+
+      final result = await service.deleteList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.listNotFound()),
+      );
+    });
+
+    test('databaseFailure пробрасывается из репозитория', () async {
+      when(
+        () => repository.deleteList(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.deleteList(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Название и описание', () {
+    test('Scenario: Пустое название — updateCard, '
+        'приоритет над длинным описанием, репозиторий не вызывается', () async {
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: '   ',
+        description: 'а' * 2001,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.emptyTitle()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test('пустое название строкой — emptyTitle, '
+        'репозиторий не вызывается', () async {
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: '',
+        description: 'До пятницы',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.emptyTitle()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test('название длиннее 100 — titleTooLong имеет приоритет над длинным '
+        'описанием, репозиторий не вызывается', () async {
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: 'а' * 101,
+        description: 'б' * 2001,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.titleTooLong()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test('Scenario: Длинное описание — updateCard, '
+        'репозиторий не вызывается', () async {
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: 'Позвонить',
+        description: '  ${'а' * 2001}  ',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.descriptionTooLong()),
+      );
+      verifyZeroInteractions(repository);
+    });
+
+    test('Scenario: Пустое описание — description остаётся пустым', () async {
+      when(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: 'Позвонить',
+        description: '   ',
+      );
+
+      expect(result, const Right<KanbanFailure, Unit>(unit));
+      final captured = verify(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: captureAny(named: 'title'),
+          description: captureAny(named: 'description'),
+        ),
+      ).captured;
+      expect((captured[0] as CardTitle).getOrCrash(), 'Позвонить');
+      expect((captured[1] as CardDescription).getOrCrash(), '');
+    });
+
+    test('непустое описание сохраняет внутренний перевод строки', () async {
+      when(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: '  Позвонить клиенту  ',
+        description: '  первая\nвторая  ',
+      );
+
+      final captured = verify(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: captureAny(named: 'title'),
+          description: captureAny(named: 'description'),
+        ),
+      ).captured;
+      expect((captured[0] as CardTitle).getOrCrash(), 'Позвонить клиенту');
+      expect((captured[1] as CardDescription).getOrCrash(), 'первая\nвторая');
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Редактирование', () {
+    test('Scenario: Успешное сохранение — trim названия и описания', () async {
+      when(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: '  Позвонить клиенту  ',
+        description: '  До пятницы  ',
+      );
+
+      expect(result, const Right<KanbanFailure, Unit>(unit));
+      final captured = verify(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: captureAny(named: 'title'),
+          description: captureAny(named: 'description'),
+        ),
+      ).captured;
+      expect((captured[0] as CardTitle).getOrCrash(), 'Позвонить клиенту');
+      expect((captured[1] as CardDescription).getOrCrash(), 'До пятницы');
+      verifyNoMoreInteractions(repository);
+    });
+
+    test('название из 100 символов и описание из 2000 доходят '
+        'до репозитория', () async {
+      final title = 'а' * 100;
+      final description = 'б' * 2000;
+      when(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: title,
+        description: description,
+      );
+
+      expect(result.isRight(), isTrue);
+      final captured = verify(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: captureAny(named: 'title'),
+          description: captureAny(named: 'description'),
+        ),
+      ).captured;
+      expect((captured[0] as CardTitle).getOrCrash(), title);
+      expect((captured[1] as CardDescription).getOrCrash(), description);
+    });
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: 'Позвонить клиенту',
+        description: 'До пятницы',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+    });
+
+    test('cardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.cardNotFound()));
+
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: 'Позвонить клиенту',
+        description: 'До пятницы',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.cardNotFound()),
+      );
+    });
+
+    test('databaseFailure пробрасывается из репозитория', () async {
+      when(
+        () => repository.updateCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.updateCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: 'Позвонить клиенту',
+        description: 'До пятницы',
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Удаление', () {
+    test(
+      'Scenario: Подтверждение — deleteCard делегирует репозиторию',
+      () async {
+        when(
+          () => repository.deleteCard(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            cardId: _cardId,
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        final result = await service.deleteCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+        );
+
+        expect(result, const Right<KanbanFailure, Unit>(unit));
+        verify(
+          () => repository.deleteCard(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            cardId: _cardId,
+          ),
+        ).called(1);
+        verifyNoMoreInteractions(repository);
+      },
+    );
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.deleteCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.deleteCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+    });
+
+    test('cardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.deleteCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.cardNotFound()));
+
+      final result = await service.deleteCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.cardNotFound()),
+      );
+    });
+
+    test('databaseFailure пробрасывается из репозитория', () async {
+      when(
+        () => repository.deleteCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.deleteCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+    });
+  });
 }
 
 Board _board() {
