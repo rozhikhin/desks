@@ -13,11 +13,11 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (2 / 18)
+## Прогресс (3 / 18)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
-- [ ] `T-03` — Core Domain (`UniqueId`, `ValueObject`, базовые ошибки)
+- [x] `T-03` — Core Domain (`UniqueId`, `ValueObject`, базовые ошибки)
 - [ ] `T-04` — `DatabaseBootstrap` (integrity check + атомарный SQLite backup)
 - [ ] `T-05` — `AppDatabase` (Drift), фатальный экран и каркас `GoRouter`
 - [ ] `T-06` — Auth Domain
