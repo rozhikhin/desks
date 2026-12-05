@@ -11,6 +11,8 @@ part 'board_detail_state.freezed.dart';
 /// open board succeeds so navigation back to `/boards` does not race with
 /// the watchBoard stream. Dialog failures stay in their dialog fields.
 /// Nonces increment on success; stream updates preserve active dialogs.
+/// [moveFailure] is the last failed reorder or card move. It is cleared when
+/// the next order action starts so a repeated failure is delivered again.
 @freezed
 sealed class BoardDetailState with _$BoardDetailState {
   /// Initial state is loading, with no board and no dialog submission.
@@ -20,6 +22,7 @@ sealed class BoardDetailState with _$BoardDetailState {
     @Default(false) bool notFound,
     @Default(false) bool boardDeleted,
     KanbanFailure? loadFailure,
+    KanbanFailure? moveFailure,
     @Default(false) bool isRenamingBoard,
     KanbanFailure? boardRenameFailure,
     @Default(0) int boardRenamedNonce,

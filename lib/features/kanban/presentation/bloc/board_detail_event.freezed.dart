@@ -13,6 +13,344 @@ part of 'board_detail_event.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
+mixin _$BoardOrderAction {
+
+ int get targetIndex;
+/// Create a copy of BoardOrderAction
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$BoardOrderActionCopyWith<BoardOrderAction> get copyWith => _$BoardOrderActionCopyWithImpl<BoardOrderAction>(this as BoardOrderAction, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as BoardOrderAction;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardOrderAction&&(identical(other.targetIndex, _this.targetIndex) || other.targetIndex == _this.targetIndex));
+}
+
+
+@override
+int get hashCode {
+  final _this = this as BoardOrderAction;
+  return Object.hash(runtimeType,_this.targetIndex);
+}
+
+@override
+String toString() {
+  final _this = this as BoardOrderAction;
+  return 'BoardOrderAction(targetIndex: ${_this.targetIndex})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $BoardOrderActionCopyWith<$Res>  {
+  factory $BoardOrderActionCopyWith(BoardOrderAction value, $Res Function(BoardOrderAction) _then) = _$BoardOrderActionCopyWithImpl;
+@useResult
+$Res call({
+ int targetIndex
+});
+
+
+
+
+}
+/// @nodoc
+class _$BoardOrderActionCopyWithImpl<$Res>
+    implements $BoardOrderActionCopyWith<$Res> {
+  _$BoardOrderActionCopyWithImpl(this._self, this._then);
+
+  final BoardOrderAction _self;
+  final $Res Function(BoardOrderAction) _then;
+
+/// Create a copy of BoardOrderAction
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? targetIndex = null,}) {
+  return _then(_self.copyWith(
+targetIndex: null == targetIndex ? _self.targetIndex : targetIndex // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [BoardOrderAction].
+extension BoardOrderActionPatterns on BoardOrderAction {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( BoardReorderLists value)?  reorderLists,TResult Function( BoardMoveCard value)?  moveCard,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case BoardReorderLists() when reorderLists != null:
+return reorderLists(_that);case BoardMoveCard() when moveCard != null:
+return moveCard(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( BoardReorderLists value)  reorderLists,required TResult Function( BoardMoveCard value)  moveCard,}){
+final _that = this;
+switch (_that) {
+case BoardReorderLists():
+return reorderLists(_that);case BoardMoveCard():
+return moveCard(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( BoardReorderLists value)?  reorderLists,TResult? Function( BoardMoveCard value)?  moveCard,}){
+final _that = this;
+switch (_that) {
+case BoardReorderLists() when reorderLists != null:
+return reorderLists(_that);case BoardMoveCard() when moveCard != null:
+return moveCard(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UniqueId listId,  int targetIndex)?  reorderLists,TResult Function( UniqueId cardId,  UniqueId targetListId,  int targetIndex)?  moveCard,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case BoardReorderLists() when reorderLists != null:
+return reorderLists(_that.listId,_that.targetIndex);case BoardMoveCard() when moveCard != null:
+return moveCard(_that.cardId,_that.targetListId,_that.targetIndex);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UniqueId listId,  int targetIndex)  reorderLists,required TResult Function( UniqueId cardId,  UniqueId targetListId,  int targetIndex)  moveCard,}) {final _that = this;
+switch (_that) {
+case BoardReorderLists():
+return reorderLists(_that.listId,_that.targetIndex);case BoardMoveCard():
+return moveCard(_that.cardId,_that.targetListId,_that.targetIndex);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UniqueId listId,  int targetIndex)?  reorderLists,TResult? Function( UniqueId cardId,  UniqueId targetListId,  int targetIndex)?  moveCard,}) {final _that = this;
+switch (_that) {
+case BoardReorderLists() when reorderLists != null:
+return reorderLists(_that.listId,_that.targetIndex);case BoardMoveCard() when moveCard != null:
+return moveCard(_that.cardId,_that.targetListId,_that.targetIndex);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class BoardReorderLists implements BoardOrderAction {
+  const BoardReorderLists({required this.listId, required this.targetIndex});
+  
+
+ final  UniqueId listId;
+@override final  int targetIndex;
+
+/// Create a copy of BoardOrderAction
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$BoardReorderListsCopyWith<BoardReorderLists> get copyWith => _$BoardReorderListsCopyWithImpl<BoardReorderLists>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardReorderLists&&(identical(other.listId, listId) || other.listId == listId)&&(identical(other.targetIndex, targetIndex) || other.targetIndex == targetIndex));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,listId,targetIndex);
+}
+
+@override
+String toString() {
+    return 'BoardOrderAction.reorderLists(listId: $listId, targetIndex: $targetIndex)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $BoardReorderListsCopyWith<$Res> implements $BoardOrderActionCopyWith<$Res> {
+  factory $BoardReorderListsCopyWith(BoardReorderLists value, $Res Function(BoardReorderLists) _then) = _$BoardReorderListsCopyWithImpl;
+@override @useResult
+$Res call({
+ UniqueId listId, int targetIndex
+});
+
+
+
+
+}
+/// @nodoc
+class _$BoardReorderListsCopyWithImpl<$Res>
+    implements $BoardReorderListsCopyWith<$Res> {
+  _$BoardReorderListsCopyWithImpl(this._self, this._then);
+
+  final BoardReorderLists _self;
+  final $Res Function(BoardReorderLists) _then;
+
+/// Create a copy of BoardOrderAction
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? listId = null,Object? targetIndex = null,}) {
+  return _then(BoardReorderLists(
+listId: null == listId ? _self.listId : listId // ignore: cast_nullable_to_non_nullable
+as UniqueId,targetIndex: null == targetIndex ? _self.targetIndex : targetIndex // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class BoardMoveCard implements BoardOrderAction {
+  const BoardMoveCard({required this.cardId, required this.targetListId, required this.targetIndex});
+  
+
+ final  UniqueId cardId;
+ final  UniqueId targetListId;
+@override final  int targetIndex;
+
+/// Create a copy of BoardOrderAction
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$BoardMoveCardCopyWith<BoardMoveCard> get copyWith => _$BoardMoveCardCopyWithImpl<BoardMoveCard>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardMoveCard&&(identical(other.cardId, cardId) || other.cardId == cardId)&&(identical(other.targetListId, targetListId) || other.targetListId == targetListId)&&(identical(other.targetIndex, targetIndex) || other.targetIndex == targetIndex));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,cardId,targetListId,targetIndex);
+}
+
+@override
+String toString() {
+    return 'BoardOrderAction.moveCard(cardId: $cardId, targetListId: $targetListId, targetIndex: $targetIndex)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $BoardMoveCardCopyWith<$Res> implements $BoardOrderActionCopyWith<$Res> {
+  factory $BoardMoveCardCopyWith(BoardMoveCard value, $Res Function(BoardMoveCard) _then) = _$BoardMoveCardCopyWithImpl;
+@override @useResult
+$Res call({
+ UniqueId cardId, UniqueId targetListId, int targetIndex
+});
+
+
+
+
+}
+/// @nodoc
+class _$BoardMoveCardCopyWithImpl<$Res>
+    implements $BoardMoveCardCopyWith<$Res> {
+  _$BoardMoveCardCopyWithImpl(this._self, this._then);
+
+  final BoardMoveCard _self;
+  final $Res Function(BoardMoveCard) _then;
+
+/// Create a copy of BoardOrderAction
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? cardId = null,Object? targetListId = null,Object? targetIndex = null,}) {
+  return _then(BoardMoveCard(
+cardId: null == cardId ? _self.cardId : cardId // ignore: cast_nullable_to_non_nullable
+as UniqueId,targetListId: null == targetListId ? _self.targetListId : targetListId // ignore: cast_nullable_to_non_nullable
+as UniqueId,targetIndex: null == targetIndex ? _self.targetIndex : targetIndex // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+/// @nodoc
 mixin _$BoardDetailEvent {
 
 
@@ -56,7 +394,7 @@ extension BoardDetailEventPatterns on BoardDetailEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( BoardDetailStarted value)?  started,TResult Function( BoardDetailCreateListRequested value)?  createListRequested,TResult Function( BoardDetailCreateCardRequested value)?  createCardRequested,TResult Function( BoardDetailListFailureCleared value)?  listFailureCleared,TResult Function( BoardDetailCardFailureCleared value)?  cardFailureCleared,TResult Function( BoardDetailRenameBoardRequested value)?  renameBoardRequested,TResult Function( BoardDetailBoardRenameFailureCleared value)?  boardRenameFailureCleared,TResult Function( BoardDetailDeleteBoardRequested value)?  deleteBoardRequested,TResult Function( BoardDetailBoardDeleteFailureCleared value)?  boardDeleteFailureCleared,TResult Function( BoardDetailRenameListRequested value)?  renameListRequested,TResult Function( BoardDetailListRenameFailureCleared value)?  listRenameFailureCleared,TResult Function( BoardDetailDeleteListRequested value)?  deleteListRequested,TResult Function( BoardDetailListDeleteFailureCleared value)?  listDeleteFailureCleared,TResult Function( BoardDetailUpdateCardRequested value)?  updateCardRequested,TResult Function( BoardDetailCardUpdateFailureCleared value)?  cardUpdateFailureCleared,TResult Function( BoardDetailDeleteCardRequested value)?  deleteCardRequested,TResult Function( BoardDetailCardDeleteFailureCleared value)?  cardDeleteFailureCleared,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( BoardDetailStarted value)?  started,TResult Function( BoardDetailCreateListRequested value)?  createListRequested,TResult Function( BoardDetailCreateCardRequested value)?  createCardRequested,TResult Function( BoardDetailListFailureCleared value)?  listFailureCleared,TResult Function( BoardDetailCardFailureCleared value)?  cardFailureCleared,TResult Function( BoardDetailRenameBoardRequested value)?  renameBoardRequested,TResult Function( BoardDetailBoardRenameFailureCleared value)?  boardRenameFailureCleared,TResult Function( BoardDetailDeleteBoardRequested value)?  deleteBoardRequested,TResult Function( BoardDetailBoardDeleteFailureCleared value)?  boardDeleteFailureCleared,TResult Function( BoardDetailRenameListRequested value)?  renameListRequested,TResult Function( BoardDetailListRenameFailureCleared value)?  listRenameFailureCleared,TResult Function( BoardDetailDeleteListRequested value)?  deleteListRequested,TResult Function( BoardDetailListDeleteFailureCleared value)?  listDeleteFailureCleared,TResult Function( BoardDetailUpdateCardRequested value)?  updateCardRequested,TResult Function( BoardDetailCardUpdateFailureCleared value)?  cardUpdateFailureCleared,TResult Function( BoardDetailDeleteCardRequested value)?  deleteCardRequested,TResult Function( BoardDetailCardDeleteFailureCleared value)?  cardDeleteFailureCleared,TResult Function( BoardDetailOrderActionRequested value)?  orderActionRequested,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case BoardDetailStarted() when started != null:
@@ -76,7 +414,8 @@ return listDeleteFailureCleared(_that);case BoardDetailUpdateCardRequested() whe
 return updateCardRequested(_that);case BoardDetailCardUpdateFailureCleared() when cardUpdateFailureCleared != null:
 return cardUpdateFailureCleared(_that);case BoardDetailDeleteCardRequested() when deleteCardRequested != null:
 return deleteCardRequested(_that);case BoardDetailCardDeleteFailureCleared() when cardDeleteFailureCleared != null:
-return cardDeleteFailureCleared(_that);case _:
+return cardDeleteFailureCleared(_that);case BoardDetailOrderActionRequested() when orderActionRequested != null:
+return orderActionRequested(_that);case _:
   return orElse();
 
 }
@@ -94,7 +433,7 @@ return cardDeleteFailureCleared(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( BoardDetailStarted value)  started,required TResult Function( BoardDetailCreateListRequested value)  createListRequested,required TResult Function( BoardDetailCreateCardRequested value)  createCardRequested,required TResult Function( BoardDetailListFailureCleared value)  listFailureCleared,required TResult Function( BoardDetailCardFailureCleared value)  cardFailureCleared,required TResult Function( BoardDetailRenameBoardRequested value)  renameBoardRequested,required TResult Function( BoardDetailBoardRenameFailureCleared value)  boardRenameFailureCleared,required TResult Function( BoardDetailDeleteBoardRequested value)  deleteBoardRequested,required TResult Function( BoardDetailBoardDeleteFailureCleared value)  boardDeleteFailureCleared,required TResult Function( BoardDetailRenameListRequested value)  renameListRequested,required TResult Function( BoardDetailListRenameFailureCleared value)  listRenameFailureCleared,required TResult Function( BoardDetailDeleteListRequested value)  deleteListRequested,required TResult Function( BoardDetailListDeleteFailureCleared value)  listDeleteFailureCleared,required TResult Function( BoardDetailUpdateCardRequested value)  updateCardRequested,required TResult Function( BoardDetailCardUpdateFailureCleared value)  cardUpdateFailureCleared,required TResult Function( BoardDetailDeleteCardRequested value)  deleteCardRequested,required TResult Function( BoardDetailCardDeleteFailureCleared value)  cardDeleteFailureCleared,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( BoardDetailStarted value)  started,required TResult Function( BoardDetailCreateListRequested value)  createListRequested,required TResult Function( BoardDetailCreateCardRequested value)  createCardRequested,required TResult Function( BoardDetailListFailureCleared value)  listFailureCleared,required TResult Function( BoardDetailCardFailureCleared value)  cardFailureCleared,required TResult Function( BoardDetailRenameBoardRequested value)  renameBoardRequested,required TResult Function( BoardDetailBoardRenameFailureCleared value)  boardRenameFailureCleared,required TResult Function( BoardDetailDeleteBoardRequested value)  deleteBoardRequested,required TResult Function( BoardDetailBoardDeleteFailureCleared value)  boardDeleteFailureCleared,required TResult Function( BoardDetailRenameListRequested value)  renameListRequested,required TResult Function( BoardDetailListRenameFailureCleared value)  listRenameFailureCleared,required TResult Function( BoardDetailDeleteListRequested value)  deleteListRequested,required TResult Function( BoardDetailListDeleteFailureCleared value)  listDeleteFailureCleared,required TResult Function( BoardDetailUpdateCardRequested value)  updateCardRequested,required TResult Function( BoardDetailCardUpdateFailureCleared value)  cardUpdateFailureCleared,required TResult Function( BoardDetailDeleteCardRequested value)  deleteCardRequested,required TResult Function( BoardDetailCardDeleteFailureCleared value)  cardDeleteFailureCleared,required TResult Function( BoardDetailOrderActionRequested value)  orderActionRequested,}){
 final _that = this;
 switch (_that) {
 case BoardDetailStarted():
@@ -114,7 +453,8 @@ return listDeleteFailureCleared(_that);case BoardDetailUpdateCardRequested():
 return updateCardRequested(_that);case BoardDetailCardUpdateFailureCleared():
 return cardUpdateFailureCleared(_that);case BoardDetailDeleteCardRequested():
 return deleteCardRequested(_that);case BoardDetailCardDeleteFailureCleared():
-return cardDeleteFailureCleared(_that);}
+return cardDeleteFailureCleared(_that);case BoardDetailOrderActionRequested():
+return orderActionRequested(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -128,7 +468,7 @@ return cardDeleteFailureCleared(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( BoardDetailStarted value)?  started,TResult? Function( BoardDetailCreateListRequested value)?  createListRequested,TResult? Function( BoardDetailCreateCardRequested value)?  createCardRequested,TResult? Function( BoardDetailListFailureCleared value)?  listFailureCleared,TResult? Function( BoardDetailCardFailureCleared value)?  cardFailureCleared,TResult? Function( BoardDetailRenameBoardRequested value)?  renameBoardRequested,TResult? Function( BoardDetailBoardRenameFailureCleared value)?  boardRenameFailureCleared,TResult? Function( BoardDetailDeleteBoardRequested value)?  deleteBoardRequested,TResult? Function( BoardDetailBoardDeleteFailureCleared value)?  boardDeleteFailureCleared,TResult? Function( BoardDetailRenameListRequested value)?  renameListRequested,TResult? Function( BoardDetailListRenameFailureCleared value)?  listRenameFailureCleared,TResult? Function( BoardDetailDeleteListRequested value)?  deleteListRequested,TResult? Function( BoardDetailListDeleteFailureCleared value)?  listDeleteFailureCleared,TResult? Function( BoardDetailUpdateCardRequested value)?  updateCardRequested,TResult? Function( BoardDetailCardUpdateFailureCleared value)?  cardUpdateFailureCleared,TResult? Function( BoardDetailDeleteCardRequested value)?  deleteCardRequested,TResult? Function( BoardDetailCardDeleteFailureCleared value)?  cardDeleteFailureCleared,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( BoardDetailStarted value)?  started,TResult? Function( BoardDetailCreateListRequested value)?  createListRequested,TResult? Function( BoardDetailCreateCardRequested value)?  createCardRequested,TResult? Function( BoardDetailListFailureCleared value)?  listFailureCleared,TResult? Function( BoardDetailCardFailureCleared value)?  cardFailureCleared,TResult? Function( BoardDetailRenameBoardRequested value)?  renameBoardRequested,TResult? Function( BoardDetailBoardRenameFailureCleared value)?  boardRenameFailureCleared,TResult? Function( BoardDetailDeleteBoardRequested value)?  deleteBoardRequested,TResult? Function( BoardDetailBoardDeleteFailureCleared value)?  boardDeleteFailureCleared,TResult? Function( BoardDetailRenameListRequested value)?  renameListRequested,TResult? Function( BoardDetailListRenameFailureCleared value)?  listRenameFailureCleared,TResult? Function( BoardDetailDeleteListRequested value)?  deleteListRequested,TResult? Function( BoardDetailListDeleteFailureCleared value)?  listDeleteFailureCleared,TResult? Function( BoardDetailUpdateCardRequested value)?  updateCardRequested,TResult? Function( BoardDetailCardUpdateFailureCleared value)?  cardUpdateFailureCleared,TResult? Function( BoardDetailDeleteCardRequested value)?  deleteCardRequested,TResult? Function( BoardDetailCardDeleteFailureCleared value)?  cardDeleteFailureCleared,TResult? Function( BoardDetailOrderActionRequested value)?  orderActionRequested,}){
 final _that = this;
 switch (_that) {
 case BoardDetailStarted() when started != null:
@@ -148,7 +488,8 @@ return listDeleteFailureCleared(_that);case BoardDetailUpdateCardRequested() whe
 return updateCardRequested(_that);case BoardDetailCardUpdateFailureCleared() when cardUpdateFailureCleared != null:
 return cardUpdateFailureCleared(_that);case BoardDetailDeleteCardRequested() when deleteCardRequested != null:
 return deleteCardRequested(_that);case BoardDetailCardDeleteFailureCleared() when cardDeleteFailureCleared != null:
-return cardDeleteFailureCleared(_that);case _:
+return cardDeleteFailureCleared(_that);case BoardDetailOrderActionRequested() when orderActionRequested != null:
+return orderActionRequested(_that);case _:
   return null;
 
 }
@@ -165,7 +506,7 @@ return cardDeleteFailureCleared(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UniqueId ownerId,  UniqueId boardId)?  started,TResult Function( String title)?  createListRequested,TResult Function( UniqueId listId,  String title,  String description)?  createCardRequested,TResult Function()?  listFailureCleared,TResult Function()?  cardFailureCleared,TResult Function( String title)?  renameBoardRequested,TResult Function()?  boardRenameFailureCleared,TResult Function()?  deleteBoardRequested,TResult Function()?  boardDeleteFailureCleared,TResult Function( UniqueId listId,  String title)?  renameListRequested,TResult Function()?  listRenameFailureCleared,TResult Function( UniqueId listId)?  deleteListRequested,TResult Function()?  listDeleteFailureCleared,TResult Function( UniqueId cardId,  String title,  String description)?  updateCardRequested,TResult Function()?  cardUpdateFailureCleared,TResult Function( UniqueId cardId)?  deleteCardRequested,TResult Function()?  cardDeleteFailureCleared,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UniqueId ownerId,  UniqueId boardId)?  started,TResult Function( String title)?  createListRequested,TResult Function( UniqueId listId,  String title,  String description)?  createCardRequested,TResult Function()?  listFailureCleared,TResult Function()?  cardFailureCleared,TResult Function( String title)?  renameBoardRequested,TResult Function()?  boardRenameFailureCleared,TResult Function()?  deleteBoardRequested,TResult Function()?  boardDeleteFailureCleared,TResult Function( UniqueId listId,  String title)?  renameListRequested,TResult Function()?  listRenameFailureCleared,TResult Function( UniqueId listId)?  deleteListRequested,TResult Function()?  listDeleteFailureCleared,TResult Function( UniqueId cardId,  String title,  String description)?  updateCardRequested,TResult Function()?  cardUpdateFailureCleared,TResult Function( UniqueId cardId)?  deleteCardRequested,TResult Function()?  cardDeleteFailureCleared,TResult Function( BoardOrderAction action)?  orderActionRequested,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case BoardDetailStarted() when started != null:
 return started(_that.ownerId,_that.boardId);case BoardDetailCreateListRequested() when createListRequested != null:
@@ -184,7 +525,8 @@ return listDeleteFailureCleared();case BoardDetailUpdateCardRequested() when upd
 return updateCardRequested(_that.cardId,_that.title,_that.description);case BoardDetailCardUpdateFailureCleared() when cardUpdateFailureCleared != null:
 return cardUpdateFailureCleared();case BoardDetailDeleteCardRequested() when deleteCardRequested != null:
 return deleteCardRequested(_that.cardId);case BoardDetailCardDeleteFailureCleared() when cardDeleteFailureCleared != null:
-return cardDeleteFailureCleared();case _:
+return cardDeleteFailureCleared();case BoardDetailOrderActionRequested() when orderActionRequested != null:
+return orderActionRequested(_that.action);case _:
   return orElse();
 
 }
@@ -202,7 +544,7 @@ return cardDeleteFailureCleared();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UniqueId ownerId,  UniqueId boardId)  started,required TResult Function( String title)  createListRequested,required TResult Function( UniqueId listId,  String title,  String description)  createCardRequested,required TResult Function()  listFailureCleared,required TResult Function()  cardFailureCleared,required TResult Function( String title)  renameBoardRequested,required TResult Function()  boardRenameFailureCleared,required TResult Function()  deleteBoardRequested,required TResult Function()  boardDeleteFailureCleared,required TResult Function( UniqueId listId,  String title)  renameListRequested,required TResult Function()  listRenameFailureCleared,required TResult Function( UniqueId listId)  deleteListRequested,required TResult Function()  listDeleteFailureCleared,required TResult Function( UniqueId cardId,  String title,  String description)  updateCardRequested,required TResult Function()  cardUpdateFailureCleared,required TResult Function( UniqueId cardId)  deleteCardRequested,required TResult Function()  cardDeleteFailureCleared,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UniqueId ownerId,  UniqueId boardId)  started,required TResult Function( String title)  createListRequested,required TResult Function( UniqueId listId,  String title,  String description)  createCardRequested,required TResult Function()  listFailureCleared,required TResult Function()  cardFailureCleared,required TResult Function( String title)  renameBoardRequested,required TResult Function()  boardRenameFailureCleared,required TResult Function()  deleteBoardRequested,required TResult Function()  boardDeleteFailureCleared,required TResult Function( UniqueId listId,  String title)  renameListRequested,required TResult Function()  listRenameFailureCleared,required TResult Function( UniqueId listId)  deleteListRequested,required TResult Function()  listDeleteFailureCleared,required TResult Function( UniqueId cardId,  String title,  String description)  updateCardRequested,required TResult Function()  cardUpdateFailureCleared,required TResult Function( UniqueId cardId)  deleteCardRequested,required TResult Function()  cardDeleteFailureCleared,required TResult Function( BoardOrderAction action)  orderActionRequested,}) {final _that = this;
 switch (_that) {
 case BoardDetailStarted():
 return started(_that.ownerId,_that.boardId);case BoardDetailCreateListRequested():
@@ -221,7 +563,8 @@ return listDeleteFailureCleared();case BoardDetailUpdateCardRequested():
 return updateCardRequested(_that.cardId,_that.title,_that.description);case BoardDetailCardUpdateFailureCleared():
 return cardUpdateFailureCleared();case BoardDetailDeleteCardRequested():
 return deleteCardRequested(_that.cardId);case BoardDetailCardDeleteFailureCleared():
-return cardDeleteFailureCleared();}
+return cardDeleteFailureCleared();case BoardDetailOrderActionRequested():
+return orderActionRequested(_that.action);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -235,7 +578,7 @@ return cardDeleteFailureCleared();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UniqueId ownerId,  UniqueId boardId)?  started,TResult? Function( String title)?  createListRequested,TResult? Function( UniqueId listId,  String title,  String description)?  createCardRequested,TResult? Function()?  listFailureCleared,TResult? Function()?  cardFailureCleared,TResult? Function( String title)?  renameBoardRequested,TResult? Function()?  boardRenameFailureCleared,TResult? Function()?  deleteBoardRequested,TResult? Function()?  boardDeleteFailureCleared,TResult? Function( UniqueId listId,  String title)?  renameListRequested,TResult? Function()?  listRenameFailureCleared,TResult? Function( UniqueId listId)?  deleteListRequested,TResult? Function()?  listDeleteFailureCleared,TResult? Function( UniqueId cardId,  String title,  String description)?  updateCardRequested,TResult? Function()?  cardUpdateFailureCleared,TResult? Function( UniqueId cardId)?  deleteCardRequested,TResult? Function()?  cardDeleteFailureCleared,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UniqueId ownerId,  UniqueId boardId)?  started,TResult? Function( String title)?  createListRequested,TResult? Function( UniqueId listId,  String title,  String description)?  createCardRequested,TResult? Function()?  listFailureCleared,TResult? Function()?  cardFailureCleared,TResult? Function( String title)?  renameBoardRequested,TResult? Function()?  boardRenameFailureCleared,TResult? Function()?  deleteBoardRequested,TResult? Function()?  boardDeleteFailureCleared,TResult? Function( UniqueId listId,  String title)?  renameListRequested,TResult? Function()?  listRenameFailureCleared,TResult? Function( UniqueId listId)?  deleteListRequested,TResult? Function()?  listDeleteFailureCleared,TResult? Function( UniqueId cardId,  String title,  String description)?  updateCardRequested,TResult? Function()?  cardUpdateFailureCleared,TResult? Function( UniqueId cardId)?  deleteCardRequested,TResult? Function()?  cardDeleteFailureCleared,TResult? Function( BoardOrderAction action)?  orderActionRequested,}) {final _that = this;
 switch (_that) {
 case BoardDetailStarted() when started != null:
 return started(_that.ownerId,_that.boardId);case BoardDetailCreateListRequested() when createListRequested != null:
@@ -254,7 +597,8 @@ return listDeleteFailureCleared();case BoardDetailUpdateCardRequested() when upd
 return updateCardRequested(_that.cardId,_that.title,_that.description);case BoardDetailCardUpdateFailureCleared() when cardUpdateFailureCleared != null:
 return cardUpdateFailureCleared();case BoardDetailDeleteCardRequested() when deleteCardRequested != null:
 return deleteCardRequested(_that.cardId);case BoardDetailCardDeleteFailureCleared() when cardDeleteFailureCleared != null:
-return cardDeleteFailureCleared();case _:
+return cardDeleteFailureCleared();case BoardDetailOrderActionRequested() when orderActionRequested != null:
+return orderActionRequested(_that.action);case _:
   return null;
 
 }
@@ -1105,5 +1449,82 @@ String toString() {
 
 
 
+
+/// @nodoc
+
+
+class BoardDetailOrderActionRequested implements BoardDetailEvent {
+  const BoardDetailOrderActionRequested(this.action);
+  
+
+ final  BoardOrderAction action;
+
+/// Create a copy of BoardDetailEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$BoardDetailOrderActionRequestedCopyWith<BoardDetailOrderActionRequested> get copyWith => _$BoardDetailOrderActionRequestedCopyWithImpl<BoardDetailOrderActionRequested>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardDetailOrderActionRequested&&(identical(other.action, action) || other.action == action));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,action);
+}
+
+@override
+String toString() {
+    return 'BoardDetailEvent.orderActionRequested(action: $action)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $BoardDetailOrderActionRequestedCopyWith<$Res> implements $BoardDetailEventCopyWith<$Res> {
+  factory $BoardDetailOrderActionRequestedCopyWith(BoardDetailOrderActionRequested value, $Res Function(BoardDetailOrderActionRequested) _then) = _$BoardDetailOrderActionRequestedCopyWithImpl;
+@useResult
+$Res call({
+ BoardOrderAction action
+});
+
+
+$BoardOrderActionCopyWith<$Res> get action;
+
+}
+/// @nodoc
+class _$BoardDetailOrderActionRequestedCopyWithImpl<$Res>
+    implements $BoardDetailOrderActionRequestedCopyWith<$Res> {
+  _$BoardDetailOrderActionRequestedCopyWithImpl(this._self, this._then);
+
+  final BoardDetailOrderActionRequested _self;
+  final $Res Function(BoardDetailOrderActionRequested) _then;
+
+/// Create a copy of BoardDetailEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? action = null,}) {
+  return _then(BoardDetailOrderActionRequested(
+null == action ? _self.action : action // ignore: cast_nullable_to_non_nullable
+as BoardOrderAction,
+  ));
+}
+
+/// Create a copy of BoardDetailEvent
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$BoardOrderActionCopyWith<$Res> get action {
+  
+  return $BoardOrderActionCopyWith<$Res>(_self.action, (value) {
+    return _then(_self.copyWith(action: value));
+  });
+}
+}
 
 // dart format on

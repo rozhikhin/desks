@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,6 +27,7 @@ import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
 import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 import 'package:trello_clone/features/kanban/domain/list_title.dart';
 import 'package:trello_clone/features/kanban/domain/position.dart';
+import 'package:trello_clone/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:trello_clone/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:trello_clone/features/kanban/presentation/pages/boards_page.dart';
 
@@ -35,6 +37,10 @@ const _listId = '123e4567-e89b-42d3-a456-426614174001';
 const _otherListId = '123e4567-e89b-42d3-a456-426614174003';
 const _cardId = '123e4567-e89b-42d3-a456-426614174002';
 const _otherCardId = '123e4567-e89b-42d3-a456-426614174004';
+const _thirdListId = '123e4567-e89b-42d3-a456-426614174005';
+const _thirdCardId = '123e4567-e89b-42d3-a456-426614174006';
+const _cardXId = '123e4567-e89b-42d3-a456-426614174007';
+const _cardYId = '123e4567-e89b-42d3-a456-426614174008';
 
 final _user = User(
   id: const UniqueId.fromTrustedString(_userId),
@@ -47,6 +53,7 @@ void main() {
     registerFallbackValue(
       const UniqueId.fromTrustedString('00000000-0000-4000-8000-000000000000'),
     );
+    registerFallbackValue(0);
   });
 
   group('openspec/specs/kanban/lists.md — Requirement: Пустая доска', () {
@@ -1649,6 +1656,433 @@ void main() {
       },
     );
   });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Перестановка', () {
+    testWidgets('Scenario: Перенос в начало — третья колонка перед первой, '
+        'targetIndex 0, индикатор во время жеста', (tester) async {
+      await _surface(tester, const Size(1600, 1000));
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      _stubReorder(harness, const Right(unit));
+      await harness.pump(tester);
+      await harness.show(tester, _threeLists());
+
+      final from = tester.getCenter(find.byKey(columnHandleKey(_thirdListId)));
+      final to = tester.getCenter(find.byKey(columnSlotKey(0)));
+      final gesture = await _hoverDrag(tester, from: from, to: to);
+
+      expect(find.byKey(kanbanInsertionIndicatorKey), findsOneWidget);
+
+      await gesture.up();
+      await _frames(tester);
+
+      verify(
+        () => harness.detailService.reorderLists(
+          ownerId: _user.id,
+          boardId: _board(),
+          listId: const UniqueId.fromTrustedString(_thirdListId),
+          targetIndex: 0,
+        ),
+      ).called(1);
+      _expectLeftToRight(tester, const ['Готово', 'Сделать', 'В работе']);
+    });
+
+    testWidgets(
+      'Scenario: Отмена жеста — reorderLists не вызывается, порядок прежний',
+      (tester) async {
+        await _surface(tester, const Size(1600, 1000));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _threeLists());
+
+        final from = tester.getCenter(
+          find.byKey(columnHandleKey(_thirdListId)),
+        );
+        final to = tester.getCenter(find.byKey(columnSlotKey(0)));
+        final gesture = await _hoverDrag(tester, from: from, to: to);
+        expect(find.byKey(kanbanInsertionIndicatorKey), findsOneWidget);
+        await gesture.cancel();
+        await _frames(tester);
+
+        _verifyReorderNever(harness);
+        _expectLeftToRight(tester, const ['Сделать', 'В работе', 'Готово']);
+      },
+    );
+
+    testWidgets('Scenario: Отмена жеста или перенос на прежнее место — '
+        'отпускание вне цели не вызывает reorderLists', (tester) async {
+      await _surface(tester, const Size(1600, 1000));
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _threeLists());
+
+      final from = tester.getCenter(find.byKey(columnHandleKey(_thirdListId)));
+      final gesture = await _hoverDrag(
+        tester,
+        from: from,
+        to: const Offset(240, 12),
+      );
+      expect(find.byKey(kanbanInsertionIndicatorKey), findsNothing);
+      await gesture.up();
+      await _frames(tester);
+
+      _verifyReorderNever(harness);
+      _expectLeftToRight(tester, const ['Сделать', 'В работе', 'Готово']);
+    });
+
+    testWidgets(
+      'Scenario: Отмена жеста или перенос на прежнее место — '
+      'индекс вставки равен исходному, индикатора нет и сервис не вызывается',
+      (tester) async {
+        await _surface(tester, const Size(1600, 1000));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _threeLists());
+
+        final from = tester.getCenter(find.byKey(columnHandleKey(_listId)));
+        final to = tester.getCenter(find.byKey(columnSlotKey(1)));
+        final gesture = await _hoverDrag(tester, from: from, to: to);
+        expect(find.byKey(kanbanInsertionIndicatorKey), findsNothing);
+        await gesture.up();
+        await _frames(tester);
+
+        _verifyReorderNever(harness);
+        _expectLeftToRight(tester, const ['Сделать', 'В работе', 'Готово']);
+      },
+    );
+
+    testWidgets('Scenario: Отказ записи — прежний порядок и '
+        '«Не удалось сохранить изменения»', (tester) async {
+      await _surface(tester, const Size(1600, 1000));
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      _stubReorder(harness, const Left(KanbanFailure.databaseFailure()));
+      await harness.pump(tester);
+      await harness.show(tester, _threeLists());
+
+      final from = tester.getCenter(find.byKey(columnHandleKey(_thirdListId)));
+      final to = tester.getCenter(find.byKey(columnSlotKey(0)));
+      final gesture = await _hoverDrag(tester, from: from, to: to);
+      await gesture.up();
+      await _frames(tester);
+
+      _expectLeftToRight(tester, const ['Сделать', 'В работе', 'Готово']);
+      expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+    });
+
+    testWidgets(
+      'автопрокрутка у края ряда колонок сдвигается и останавливается '
+      'после отпускания',
+      (tester) async {
+        await _surface(tester, const Size(480, 800));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _wideLists());
+
+        final scrollable = find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.right,
+        );
+        final controller = tester.widget<Scrollable>(scrollable).controller!;
+        expect(controller.position.maxScrollExtent, greaterThan(100));
+
+        final from = tester.getCenter(find.byKey(columnHandleKey(_listId)));
+        final rect = tester.getRect(scrollable);
+        final gesture = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gesture.moveTo(Offset(rect.right - 4, rect.center.dy));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+
+        expect(controller.offset, greaterThan(0));
+        final settled = controller.offset;
+        await gesture.cancel();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+        expect(controller.offset, settled);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Перетаскивание', () {
+    testWidgets('Scenario: Ниже внутри той же колонки — A между B и C, '
+        'targetIndex 1 и индикатор вставки', (tester) async {
+      await _surface(tester, const Size(1600, 1000));
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      _stubMove(harness, const Right(unit));
+      await harness.pump(tester);
+      await harness.show(tester, _abcColumn());
+
+      final from = tester.getCenter(
+        find.byKey(const ValueKey<String>(_cardId)),
+      );
+      final to = tester.getCenter(find.byKey(cardSlotKey(_listId, 2)));
+      final gesture = await _hoverDrag(tester, from: from, to: to);
+      expect(find.byKey(kanbanInsertionIndicatorKey), findsOneWidget);
+      await gesture.up();
+      await _frames(tester);
+
+      verify(
+        () => harness.detailService.moveCard(
+          ownerId: _user.id,
+          boardId: _board(),
+          cardId: const UniqueId.fromTrustedString(_cardId),
+          targetListId: const UniqueId.fromTrustedString(_listId),
+          targetIndex: 1,
+        ),
+      ).called(1);
+      _expectTopToBottom(tester, const ['Написать', 'Позвонить', 'Проверить']);
+    });
+
+    testWidgets(
+      'Scenario: В другую колонку — между карточками, targetIndex 1',
+      (tester) async {
+        await _surface(tester, const Size(1600, 1000));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        _stubMove(harness, const Right(unit));
+        await harness.pump(tester);
+        await harness.show(tester, _twoColumnCards());
+
+        await _dropCard(
+          tester,
+          fromKey: const ValueKey<String>(_cardId),
+          toKey: cardSlotKey(_otherListId, 1),
+        );
+        await _frames(tester);
+
+        verify(
+          () => harness.detailService.moveCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetListId: const UniqueId.fromTrustedString(_otherListId),
+            targetIndex: 1,
+          ),
+        ).called(1);
+        expect(
+          tester.getTopLeft(find.text('Позвонить')).dx,
+          greaterThan(tester.getTopLeft(find.text('В работе')).dx),
+        );
+        _expectTopToBottom(tester, const ['Черновик', 'Позвонить', 'Ревью']);
+      },
+    );
+
+    testWidgets('Scenario: В начало другой колонки — targetIndex 0', (
+      tester,
+    ) async {
+      await _surface(tester, const Size(1600, 1000));
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      _stubMove(harness, const Right(unit));
+      await harness.pump(tester);
+      await harness.show(tester, _twoColumnCards());
+
+      await _dropCard(
+        tester,
+        fromKey: const ValueKey<String>(_cardId),
+        toKey: cardSlotKey(_otherListId, 0),
+      );
+      await _frames(tester);
+
+      verify(
+        () => harness.detailService.moveCard(
+          ownerId: _user.id,
+          boardId: _board(),
+          cardId: const UniqueId.fromTrustedString(_cardId),
+          targetListId: const UniqueId.fromTrustedString(_otherListId),
+          targetIndex: 0,
+        ),
+      ).called(1);
+      _expectTopToBottom(tester, const ['Позвонить', 'Черновик', 'Ревью']);
+    });
+
+    testWidgets(
+      'Scenario: Перенос в пустую колонку — колонка целиком, targetIndex 0 '
+      'и индикатор',
+      (tester) async {
+        await _surface(tester, const Size(1600, 1000));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        _stubMove(harness, const Right(unit));
+        await harness.pump(tester);
+        await harness.show(tester, _cardAndEmptyColumn());
+
+        final from = tester.getCenter(
+          find.byKey(const ValueKey<String>(_cardId)),
+        );
+        final to = tester.getCenter(find.byKey(emptyColumnKey(_otherListId)));
+        final gesture = await _hoverDrag(tester, from: from, to: to);
+        expect(find.byKey(kanbanInsertionIndicatorKey), findsOneWidget);
+        await gesture.up();
+        await _frames(tester);
+
+        verify(
+          () => harness.detailService.moveCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetListId: const UniqueId.fromTrustedString(_otherListId),
+            targetIndex: 0,
+          ),
+        ).called(1);
+        expect(
+          tester.getTopLeft(find.text('Позвонить')).dx,
+          greaterThan(tester.getTopLeft(find.text('В работе')).dx),
+        );
+      },
+    );
+
+    testWidgets('Scenario: Отмена жеста или отпускание вне цели — '
+        'отмена не вызывает moveCard', (tester) async {
+      await _surface(tester, const Size(1600, 1000));
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _abcColumn());
+
+      final from = tester.getCenter(
+        find.byKey(const ValueKey<String>(_cardId)),
+      );
+      final to = tester.getCenter(find.byKey(cardSlotKey(_listId, 2)));
+      final gesture = await _hoverDrag(tester, from: from, to: to);
+      await gesture.cancel();
+      await _frames(tester);
+
+      _verifyMoveNever(harness);
+      _expectTopToBottom(tester, const ['Позвонить', 'Написать', 'Проверить']);
+    });
+
+    testWidgets('Scenario: Отмена жеста или отпускание вне цели — '
+        'отпускание вне цели не вызывает moveCard', (tester) async {
+      await _surface(tester, const Size(1600, 1000));
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _abcColumn());
+
+      final from = tester.getCenter(
+        find.byKey(const ValueKey<String>(_cardId)),
+      );
+      final gesture = await _hoverDrag(
+        tester,
+        from: from,
+        to: const Offset(240, 12),
+      );
+      expect(find.byKey(kanbanInsertionIndicatorKey), findsNothing);
+      await gesture.up();
+      await _frames(tester);
+
+      _verifyMoveNever(harness);
+      _expectTopToBottom(tester, const ['Позвонить', 'Написать', 'Проверить']);
+    });
+
+    testWidgets(
+      'Scenario: Перенос на прежнее место — индикатора нет и moveCard '
+      'не вызывается',
+      (tester) async {
+        await _surface(tester, const Size(1600, 1000));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _abcColumn());
+
+        final from = tester.getCenter(
+          find.byKey(const ValueKey<String>(_cardId)),
+        );
+        final to = tester.getCenter(find.byKey(cardSlotKey(_listId, 1)));
+        final gesture = await _hoverDrag(tester, from: from, to: to);
+        expect(find.byKey(kanbanInsertionIndicatorKey), findsNothing);
+        await gesture.up();
+        await _frames(tester);
+
+        _verifyMoveNever(harness);
+        _expectTopToBottom(tester, const [
+          'Позвонить',
+          'Написать',
+          'Проверить',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'Scenario: Сбой транзакции — карточка возвращается и виден текст '
+      '«Не удалось сохранить изменения»',
+      (tester) async {
+        await _surface(tester, const Size(1600, 1000));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        _stubMove(harness, const Left(KanbanFailure.databaseFailure()));
+        await harness.pump(tester);
+        await harness.show(tester, _twoColumnCards());
+
+        await _dropCard(
+          tester,
+          fromKey: const ValueKey<String>(_cardId),
+          toKey: cardSlotKey(_otherListId, 0),
+        );
+        await _frames(tester);
+
+        expect(
+          tester.getTopLeft(find.text('Позвонить')).dx,
+          lessThan(tester.getTopLeft(find.text('В работе')).dx),
+        );
+        expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'автопрокрутка у края списка карточек сдвигается и останавливается '
+      'после отпускания',
+      (tester) async {
+        await _surface(tester, const Size(900, 520));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(tester, _tallColumn());
+
+        final scrollable = find.descendant(
+          of: find.byKey(const ValueKey<String>(_listId)),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        );
+        final controller = tester.widget<Scrollable>(scrollable).controller!;
+        expect(controller.position.maxScrollExtent, greaterThan(100));
+
+        final from = tester.getCenter(
+          find.byKey(const ValueKey<String>(_cardId)),
+        );
+        final rect = tester.getRect(scrollable);
+        final gesture = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gesture.moveTo(Offset(rect.center.dx, rect.bottom - 4));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+
+        expect(controller.offset, greaterThan(0));
+        final settled = controller.offset;
+        await gesture.cancel();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+        expect(controller.offset, settled);
+      },
+    );
+  });
 }
 
 Future<void> _frames(WidgetTester tester) async {
@@ -1796,6 +2230,267 @@ BoardDetail _populated() {
         cards: const [],
       ),
     ],
+  );
+}
+
+BoardDetail _threeLists() {
+  return _detail(
+    lists: [
+      BoardListWithCards(
+        list: _column(id: _listId, title: 'Сделать', position: 1024),
+        cards: const [],
+      ),
+      BoardListWithCards(
+        list: _column(id: _otherListId, title: 'В работе', position: 2048),
+        cards: const [],
+      ),
+      BoardListWithCards(
+        list: _column(id: _thirdListId, title: 'Готово', position: 3072),
+        cards: const [],
+      ),
+    ],
+  );
+}
+
+BoardDetail _wideLists() {
+  return _detail(
+    lists: [
+      for (var index = 0; index < 4; index++)
+        BoardListWithCards(
+          list: _column(
+            id: index == 0 ? _listId : _wideListId(index),
+            title: 'Колонка $index',
+            position: 1024.0 * (index + 1),
+          ),
+          cards: const [],
+        ),
+    ],
+  );
+}
+
+String _wideListId(int index) {
+  return '123e4567-e89b-42d3-a456-42661417410$index';
+}
+
+BoardDetail _abcColumn() {
+  return _detail(
+    lists: [
+      BoardListWithCards(
+        list: _column(id: _listId, title: 'Сделать', position: 1024),
+        cards: [
+          _task(
+            id: _cardId,
+            listId: _listId,
+            title: 'Позвонить',
+            position: 1024,
+          ),
+          _task(
+            id: _otherCardId,
+            listId: _listId,
+            title: 'Написать',
+            position: 2048,
+          ),
+          _task(
+            id: _thirdCardId,
+            listId: _listId,
+            title: 'Проверить',
+            position: 3072,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+BoardDetail _twoColumnCards() {
+  return _detail(
+    lists: [
+      BoardListWithCards(
+        list: _column(id: _listId, title: 'Сделать', position: 1024),
+        cards: [
+          _task(
+            id: _cardId,
+            listId: _listId,
+            title: 'Позвонить',
+            position: 1024,
+          ),
+        ],
+      ),
+      BoardListWithCards(
+        list: _column(id: _otherListId, title: 'В работе', position: 2048),
+        cards: [
+          _task(
+            id: _cardXId,
+            listId: _otherListId,
+            title: 'Черновик',
+            position: 1024,
+          ),
+          _task(
+            id: _cardYId,
+            listId: _otherListId,
+            title: 'Ревью',
+            position: 2048,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+BoardDetail _cardAndEmptyColumn() {
+  return _detail(
+    lists: [
+      BoardListWithCards(
+        list: _column(id: _listId, title: 'Сделать', position: 1024),
+        cards: [
+          _task(
+            id: _cardId,
+            listId: _listId,
+            title: 'Позвонить',
+            position: 1024,
+          ),
+        ],
+      ),
+      BoardListWithCards(
+        list: _column(id: _otherListId, title: 'В работе', position: 2048),
+        cards: const [],
+      ),
+    ],
+  );
+}
+
+BoardDetail _tallColumn() {
+  return _detail(
+    lists: [
+      BoardListWithCards(
+        list: _column(id: _listId, title: 'Сделать', position: 1024),
+        cards: [
+          for (var index = 0; index < 12; index++)
+            _task(
+              id: index == 0 ? _cardId : _tallCardId(index),
+              listId: _listId,
+              title: 'Карточка $index',
+              position: 1024.0 * (index + 1),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+String _tallCardId(int index) {
+  final suffix = index.toString().padLeft(2, '0');
+  return '123e4567-e89b-42d3-a456-4266141741$suffix';
+}
+
+KanbanCard _task({
+  required String id,
+  required String listId,
+  required String title,
+  required double position,
+}) {
+  return KanbanCard(
+    id: UniqueId.fromTrustedString(id),
+    listId: UniqueId.fromTrustedString(listId),
+    title: CardTitle.fromTrustedString(title),
+    description: CardDescription.fromTrustedString(''),
+    position: Position.fromTrustedDouble(position),
+    createdAt: DateTime.utc(2026, 12, 5, 12, 1),
+  );
+}
+
+Future<void> _surface(WidgetTester tester, Size size) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+}
+
+Future<TestGesture> _hoverDrag(
+  WidgetTester tester, {
+  required Offset from,
+  required Offset to,
+}) async {
+  final gesture = await tester.startGesture(
+    from,
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  await gesture.moveTo(to);
+  await tester.pump();
+  return gesture;
+}
+
+Future<void> _dropCard(
+  WidgetTester tester, {
+  required Key fromKey,
+  required Key toKey,
+}) async {
+  final from = tester.getCenter(find.byKey(fromKey));
+  final to = tester.getCenter(find.byKey(toKey));
+  final gesture = await _hoverDrag(tester, from: from, to: to);
+  await gesture.up();
+}
+
+void _expectLeftToRight(WidgetTester tester, List<String> titles) {
+  for (var index = 1; index < titles.length; index++) {
+    expect(
+      tester.getTopLeft(find.text(titles[index - 1])).dx,
+      lessThan(tester.getTopLeft(find.text(titles[index])).dx),
+    );
+  }
+}
+
+void _expectTopToBottom(WidgetTester tester, List<String> titles) {
+  for (var index = 1; index < titles.length; index++) {
+    expect(
+      tester.getTopLeft(find.text(titles[index - 1])).dy,
+      lessThan(tester.getTopLeft(find.text(titles[index])).dy),
+    );
+  }
+}
+
+void _stubReorder(_DetailHarness harness, Either<KanbanFailure, Unit> result) {
+  when(
+    () => harness.detailService.reorderLists(
+      ownerId: any(named: 'ownerId'),
+      boardId: any(named: 'boardId'),
+      listId: any(named: 'listId'),
+      targetIndex: any(named: 'targetIndex'),
+    ),
+  ).thenAnswer((_) async => result);
+}
+
+void _stubMove(_DetailHarness harness, Either<KanbanFailure, Unit> result) {
+  when(
+    () => harness.detailService.moveCard(
+      ownerId: any(named: 'ownerId'),
+      boardId: any(named: 'boardId'),
+      cardId: any(named: 'cardId'),
+      targetListId: any(named: 'targetListId'),
+      targetIndex: any(named: 'targetIndex'),
+    ),
+  ).thenAnswer((_) async => result);
+}
+
+void _verifyReorderNever(_DetailHarness harness) {
+  verifyNever(
+    () => harness.detailService.reorderLists(
+      ownerId: any(named: 'ownerId'),
+      boardId: any(named: 'boardId'),
+      listId: any(named: 'listId'),
+      targetIndex: any(named: 'targetIndex'),
+    ),
+  );
+}
+
+void _verifyMoveNever(_DetailHarness harness) {
+  verifyNever(
+    () => harness.detailService.moveCard(
+      ownerId: any(named: 'ownerId'),
+      boardId: any(named: 'boardId'),
+      cardId: any(named: 'cardId'),
+      targetListId: any(named: 'targetListId'),
+      targetIndex: any(named: 'targetIndex'),
+    ),
   );
 }
 

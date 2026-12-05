@@ -11,6 +11,7 @@ import 'package:trello_clone/features/kanban/application/boards_service.dart';
 import 'package:trello_clone/features/kanban/domain/board.dart';
 import 'package:trello_clone/features/kanban/domain/board_list.dart';
 import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
+import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_bloc.dart';
 import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_event.dart';
 import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_state.dart';
@@ -147,14 +148,9 @@ class _BoardDetailBody extends StatelessWidget {
     final failure = state.loadFailure;
     return Column(
       children: [
-        if (failure != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Text(
-              mapKanbanFailureToMessage(failure),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
+        if (failure != null) _BoardMessage(failure: failure),
+        if (state.moveFailure != null)
+          _BoardMessage(failure: state.moveFailure!),
         Expanded(
           child: detail.lists.isEmpty
               ? _EmptyBoard(onAdd: () => _openCreateListDialog(context))
@@ -165,9 +161,47 @@ class _BoardDetailBody extends StatelessWidget {
                   onRenameList: (list) => _openRenameListDialog(context, list),
                   onDeleteList: (list) => _openDeleteListDialog(context, list),
                   onOpenCard: (card) => _openEditCardDialog(context, card),
+                  onReorderList: (listId, targetIndex) {
+                    context.read<BoardDetailBloc>().add(
+                      BoardDetailEvent.orderActionRequested(
+                        BoardOrderAction.reorderLists(
+                          listId: listId,
+                          targetIndex: targetIndex,
+                        ),
+                      ),
+                    );
+                  },
+                  onMoveCard: (cardId, targetListId, targetIndex) {
+                    context.read<BoardDetailBloc>().add(
+                      BoardDetailEvent.orderActionRequested(
+                        BoardOrderAction.moveCard(
+                          cardId: cardId,
+                          targetListId: targetListId,
+                          targetIndex: targetIndex,
+                        ),
+                      ),
+                    );
+                  },
                 ),
         ),
       ],
+    );
+  }
+}
+
+class _BoardMessage extends StatelessWidget {
+  const new({required this.failure});
+
+  final KanbanFailure failure;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Text(
+        mapKanbanFailureToMessage(failure),
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
     );
   }
 }

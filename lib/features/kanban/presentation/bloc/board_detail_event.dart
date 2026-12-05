@@ -3,6 +3,24 @@ import 'package:trello_clone/core/domain/unique_id.dart';
 
 part 'board_detail_event.freezed.dart';
 
+/// One reorder or card move. Both variants share a single bloc handler so
+/// `sequential()` queues them together.
+@freezed
+sealed class BoardOrderAction with _$BoardOrderAction {
+  /// Move [listId] to [targetIndex] among the other columns.
+  const factory reorderLists({
+    required UniqueId listId,
+    required int targetIndex,
+  }) = BoardReorderLists;
+
+  /// Move [cardId] to [targetIndex] in [targetListId] (without the card).
+  const factory moveCard({
+    required UniqueId cardId,
+    required UniqueId targetListId,
+    required int targetIndex,
+  }) = BoardMoveCard;
+}
+
 /// Inputs for the open-board screen.
 @freezed
 sealed class BoardDetailEvent with _$BoardDetailEvent {
@@ -80,4 +98,8 @@ sealed class BoardDetailEvent with _$BoardDetailEvent {
   /// Clears a stale delete-card dialog failure when opened or closed.
   const factory cardDeleteFailureCleared() =
       BoardDetailCardDeleteFailureCleared;
+
+  /// Queues a column reorder or a card move on the shared sequential handler.
+  const factory orderActionRequested(BoardOrderAction action) =
+      BoardDetailOrderActionRequested;
 }
