@@ -28,6 +28,9 @@ const _listId = UniqueId.fromTrustedString(
 const _cardId = UniqueId.fromTrustedString(
   '123e4567-e89b-42d3-a456-426614174002',
 );
+const _targetListId = UniqueId.fromTrustedString(
+  '123e4567-e89b-42d3-a456-426614174003',
+);
 
 void main() {
   late _MockKanbanRepository repository;
@@ -954,6 +957,244 @@ void main() {
         ownerId: _ownerId,
         boardId: _boardId,
         cardId: _cardId,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Перестановка', () {
+    test(
+      'Scenario: Перенос в начало — reorderLists делегирует все параметры',
+      () async {
+        when(
+          () => repository.reorderLists(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            listId: _listId,
+            targetIndex: 2,
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        final result = await service.reorderLists(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          targetIndex: 2,
+        );
+
+        expect(result, const Right<KanbanFailure, Unit>(unit));
+        verify(
+          () => repository.reorderLists(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            listId: _listId,
+            targetIndex: 2,
+          ),
+        ).called(1);
+        verifyNoMoreInteractions(repository);
+      },
+    );
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.reorderLists(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          targetIndex: 2,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.reorderLists(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        targetIndex: 2,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+    });
+
+    test('listNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.reorderLists(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          targetIndex: 2,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.listNotFound()));
+
+      final result = await service.reorderLists(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        targetIndex: 2,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.listNotFound()),
+      );
+    });
+
+    test('databaseFailure пробрасывается из репозитория', () async {
+      when(
+        () => repository.reorderLists(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          targetIndex: 2,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.reorderLists(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        targetIndex: 2,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+      );
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Перетаскивание', () {
+    test('Scenario: Ниже внутри той же колонки — '
+        'moveCard делегирует все параметры', () async {
+      when(
+        () => repository.moveCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          targetListId: _targetListId,
+          targetIndex: 1,
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await service.moveCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        targetListId: _targetListId,
+        targetIndex: 1,
+      );
+
+      expect(result, const Right<KanbanFailure, Unit>(unit));
+      verify(
+        () => repository.moveCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          targetListId: _targetListId,
+          targetIndex: 1,
+        ),
+      ).called(1);
+      verifyNoMoreInteractions(repository);
+    });
+
+    test('boardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.moveCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          targetListId: _targetListId,
+          targetIndex: 1,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+      final result = await service.moveCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        targetListId: _targetListId,
+        targetIndex: 1,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+      );
+    });
+
+    test('listNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.moveCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          targetListId: _targetListId,
+          targetIndex: 1,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.listNotFound()));
+
+      final result = await service.moveCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        targetListId: _targetListId,
+        targetIndex: 1,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.listNotFound()),
+      );
+    });
+
+    test('cardNotFound пробрасывается из репозитория', () async {
+      when(
+        () => repository.moveCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          targetListId: _targetListId,
+          targetIndex: 1,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.cardNotFound()));
+
+      final result = await service.moveCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        targetListId: _targetListId,
+        targetIndex: 1,
+      );
+
+      expect(
+        result,
+        const Left<KanbanFailure, Unit>(KanbanFailure.cardNotFound()),
+      );
+    });
+
+    test('databaseFailure пробрасывается из репозитория', () async {
+      when(
+        () => repository.moveCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          targetListId: _targetListId,
+          targetIndex: 1,
+        ),
+      ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+      final result = await service.moveCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        targetListId: _targetListId,
+        targetIndex: 1,
       );
 
       expect(

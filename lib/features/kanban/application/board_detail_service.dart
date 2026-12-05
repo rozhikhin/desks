@@ -14,7 +14,7 @@ import 'package:trello_clone/features/kanban/domain/list_title.dart';
 /// Open-board reads and column and card changes.
 ///
 /// Not `final`: presentation tests implement it with mocktail.
-/// Reorder and move stay unimplemented until the ordering task.
+/// Every operation is implemented, including [reorderLists] and [moveCard].
 class BoardDetailService {
   /// The only collaborator is [IKanbanRepository].
   new(this._repository);
@@ -90,6 +90,23 @@ class BoardDetailService {
       ownerId: ownerId,
       boardId: boardId,
       listId: listId,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.reorderLists].
+  ///
+  /// [targetIndex] is the insertion index among the other columns.
+  Future<Either<KanbanFailure, Unit>> reorderLists({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required int targetIndex,
+  }) {
+    return _repository.reorderLists(
+      ownerId: ownerId,
+      boardId: boardId,
+      listId: listId,
+      targetIndex: targetIndex,
     );
   }
 
@@ -180,6 +197,26 @@ class BoardDetailService {
       ownerId: ownerId,
       boardId: boardId,
       cardId: cardId,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.moveCard].
+  ///
+  /// [targetIndex] is the insertion index in [targetListId] without [cardId]
+  /// when the card stays in that column.
+  Future<Either<KanbanFailure, Unit>> moveCard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId targetListId,
+    required int targetIndex,
+  }) {
+    return _repository.moveCard(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      targetListId: targetListId,
+      targetIndex: targetIndex,
     );
   }
 }

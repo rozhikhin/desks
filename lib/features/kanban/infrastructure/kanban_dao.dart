@@ -163,6 +163,19 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     );
   }
 
+  /// Sets `list_id` and `position` of card [cardId].
+  ///
+  /// `title`, `description`, and `created_at` stay unchanged.
+  Future<void> updateCardPlacement({
+    required String cardId,
+    required String listId,
+    required double position,
+  }) async {
+    await (update(cards)..where((row) => row.id.equals(cardId))).write(
+      CardsCompanion(listId: Value(listId), position: Value(position)),
+    );
+  }
+
   /// Card [cardId] whose column belongs to [boardId], if that row exists.
   ///
   /// Joins `cards` to `board_lists`, so a card from another board does not

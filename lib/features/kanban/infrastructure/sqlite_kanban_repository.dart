@@ -22,7 +22,9 @@ import 'package:trello_clone/features/kanban/infrastructure/kanban_mappers.dart'
 
 /// SQLite boards, columns, and cards.
 ///
-/// Only [reorderLists] and [moveCard] are still unimplemented.
+/// Every [IKanbanRepository] method is implemented. [reorderLists] and
+/// [moveCard] read neighbors, renumber when the gap is below `0.001`,
+/// and write the new position inside one SQLite transaction.
 final class SqliteKanbanRepository implements IKanbanRepository {
   /// [clock] supplies the UTC instant stored as `created_at` milliseconds.
   /// Tests pass a fixed clock. The default is [DateTime.now], then converted
@@ -269,7 +271,56 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId listId,
     required int targetIndex,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final rows = await _kanbanDao.findListsByBoard(boardId.getOrCrash());
+        final sourceIndex = rows.indexWhere(
+          (row) => row.id == listId.getOrCrash(),
+        );
+        if (sourceIndex < 0) {
+          return const Left(KanbanFailure.listNotFound());
+        }
+        // Same index in the full row is a no-op: no UPDATE and no renumber.
+        if (targetIndex == sourceIndex) {
+          return const Right(unit);
+        }
+
+        final neighbors = [
+          for (final (index, row) in rows.indexed)
+            if (index != sourceIndex) row,
+        ];
+        final placement = _positions.calculate(
+          neighborPositions: [
+            for (final row in neighbors)
+              Position.fromTrustedDouble(row.position),
+          ],
+          targetIndex: targetIndex,
+        );
+        final renumbered = placement.renumberedNeighborPositions;
+        if (renumbered != null) {
+          for (final (index, row) in neighbors.indexed) {
+            await _kanbanDao.updateListPosition(
+              listId: row.id,
+              position: renumbered[index].getOrCrash(),
+            );
+          }
+        }
+
+        await _kanbanDao.updateListPosition(
+          listId: listId.getOrCrash(),
+          position: placement.targetPosition.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
   }
 
   @override
@@ -418,7 +469,80 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId targetListId,
     required int targetIndex,
   }) {
-    throw UnimplementedError();
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final targetList = await _kanbanDao.findListOnBoard(
+          boardId: boardId.getOrCrash(),
+          listId: targetListId.getOrCrash(),
+        );
+        if (targetList == null) {
+          return const Left(KanbanFailure.listNotFound());
+        }
+
+        final card = await _kanbanDao.findCardOnBoard(
+          boardId: boardId.getOrCrash(),
+          cardId: cardId.getOrCrash(),
+        );
+        if (card == null) {
+          return const Left(KanbanFailure.cardNotFound());
+        }
+
+        final rows = await _kanbanDao.findCardsByList(
+          targetListId.getOrCrash(),
+        );
+        final List<db.Card> neighbors;
+        if (card.listId == targetListId.getOrCrash()) {
+          final sourceIndex = rows.indexWhere(
+            (row) => row.id == cardId.getOrCrash(),
+          );
+          if (sourceIndex < 0) {
+            return const Left(KanbanFailure.cardNotFound());
+          }
+          // Same index in this column is a no-op: no UPDATE and no renumber.
+          if (targetIndex == sourceIndex) {
+            return const Right(unit);
+          }
+          neighbors = [
+            for (final (index, row) in rows.indexed)
+              if (index != sourceIndex) row,
+          ];
+        } else {
+          neighbors = rows;
+        }
+
+        final placement = _positions.calculate(
+          neighborPositions: [
+            for (final row in neighbors)
+              Position.fromTrustedDouble(row.position),
+          ],
+          targetIndex: targetIndex,
+        );
+        final renumbered = placement.renumberedNeighborPositions;
+        if (renumbered != null) {
+          for (final (index, row) in neighbors.indexed) {
+            await _kanbanDao.updateCardPosition(
+              cardId: row.id,
+              position: renumbered[index].getOrCrash(),
+            );
+          }
+        }
+
+        await _kanbanDao.updateCardPlacement(
+          cardId: cardId.getOrCrash(),
+          listId: targetListId.getOrCrash(),
+          position: placement.targetPosition.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
   }
 
   BoardDetail _toDetail(KanbanBoardSnapshot snapshot) {

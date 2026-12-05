@@ -36,11 +36,23 @@ const _missingBoard = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0fff';
 const _listA = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb000a';
 const _listB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb000b';
 const _listC = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb000c';
+const _listD = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb000d';
+const _listE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb000e';
 const _missingList = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb0fff';
 
 const _cardA = 'cccccccc-cccc-4ccc-8ccc-cccccccc000a';
 const _cardB = 'cccccccc-cccc-4ccc-8ccc-cccccccc000b';
 const _cardC = 'cccccccc-cccc-4ccc-8ccc-cccccccc000c';
+const _cardD = 'cccccccc-cccc-4ccc-8ccc-cccccccc000d';
+const _cardE = 'cccccccc-cccc-4ccc-8ccc-cccccccc000e';
+
+const _listAId = UniqueId.fromTrustedString(_listA);
+const _listBId = UniqueId.fromTrustedString(_listB);
+const _listCId = UniqueId.fromTrustedString(_listC);
+const _listDId = UniqueId.fromTrustedString(_listD);
+const _cardAId = UniqueId.fromTrustedString(_cardA);
+const _cardCId = UniqueId.fromTrustedString(_cardC);
+const _cardDId = UniqueId.fromTrustedString(_cardD);
 
 /// Large enough that `position + 1024` does not move the double.
 const _hugePosition = 1e20;
@@ -1760,9 +1772,1322 @@ void main() {
       _expectLeft(result, const KanbanFailure.databaseFailure());
     });
   });
+
+  group('openspec/specs/kanban/lists.md — Requirement: Перестановка', () {
+    test('Scenario: Перенос в начало — watchBoard показывает '
+        'третью, первую, вторую', () async {
+      final board = await _boardWithColumns([
+        (_listA, 'Первая', 1024),
+        (_listB, 'Вторая', 2048),
+        (_listC, 'Третья', 3072),
+      ]);
+      await _insertCard(
+        id: _cardA,
+        listId: _listC,
+        title: 'В третьей',
+        description: 'stay',
+        position: 1024,
+        createdAt: 9,
+      );
+
+      final result = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: _listCId,
+        targetIndex: 0,
+      );
+      final detail = await _readDetail(board.id);
+
+      _expectUnit(result);
+      expect(
+        detail.lists.map((column) => column.list.id.getOrCrash()).toList(),
+        [_listC, _listA, _listB],
+      );
+      expect(detail.lists.map((column) => column.list.position.getOrCrash()), [
+        512,
+        1024,
+        2048,
+      ]);
+      expect(detail.lists.map((column) => column.list.title.getOrCrash()), [
+        'Третья',
+        'Первая',
+        'Вторая',
+      ]);
+      expect(detail.lists.first.cards.single.id.getOrCrash(), _cardA);
+      expect(detail.lists.first.cards.single.position.getOrCrash(), 1024);
+      expect(detail.lists.first.cards.single.description.getOrCrash(), 'stay');
+      await _expectListPositions(board.id.getOrCrash(), [
+        (_listC, 512),
+        (_listA, 1024),
+        (_listB, 2048),
+      ]);
+    });
+
+    test('ordering.md Scenario: Вставка между соседями — '
+        'первая на targetIndex 1 получает 2560.0', () async {
+      final board = await _boardWithColumns([
+        (_listA, 'Первая', 1024),
+        (_listB, 'Вторая', 2048),
+        (_listC, 'Третья', 3072),
+      ]);
+
+      final result = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: _listAId,
+        targetIndex: 1,
+      );
+
+      _expectUnit(result);
+      await _expectListPositions(board.id.getOrCrash(), [
+        (_listB, 2048),
+        (_listA, 2560),
+        (_listC, 3072),
+      ]);
+    });
+
+    test('ordering.md Scenario: Вставка в конец — '
+        'позиция равна last + 1024.0', () async {
+      final board = await _boardWithColumns([
+        (_listA, 'Первая', 1024),
+        (_listB, 'Вторая', 2048),
+        (_listC, 'Третья', 3072),
+      ]);
+
+      final result = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: _listAId,
+        targetIndex: 2,
+      );
+
+      _expectUnit(result);
+      await _expectListPositions(board.id.getOrCrash(), [
+        (_listB, 2048),
+        (_listC, 3072),
+        (_listA, 4096),
+      ]);
+    });
+
+    test('Scenario: Отмена жеста или перенос на прежнее место — '
+        'малый зазор не пишет и не перенумеровывает', () async {
+      final prepend = await _boardWithColumns([
+        (_listA, 'Первая', 0.001),
+        (_listB, 'Вторая', 0.0015),
+      ]);
+      final between = await _createBoard(title: 'Между');
+      final betweenId = between.id.getOrCrash();
+      await _insertList(
+        id: _listC,
+        boardId: betweenId,
+        title: 'Левая',
+        position: 100,
+      );
+      await _insertList(
+        id: _listD,
+        boardId: betweenId,
+        title: 'Середина',
+        position: 100.0005,
+      );
+      await _insertList(
+        id: _listE,
+        boardId: betweenId,
+        title: 'Правая',
+        position: 100.001,
+      );
+      await _abortAnyUpdate('board_lists');
+
+      final single = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: prepend.id,
+        listId: _listAId,
+        targetIndex: 0,
+      );
+      final middle = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: between.id,
+        listId: _listDId,
+        targetIndex: 1,
+      );
+
+      _expectUnit(single);
+      _expectUnit(middle);
+      await _expectListPositions(prepend.id.getOrCrash(), [
+        (_listA, 0.001),
+        (_listB, 0.0015),
+      ]);
+      await _expectListPositions(betweenId, [
+        (_listC, 100),
+        (_listD, 100.0005),
+        (_listE, 100.001),
+      ]);
+    });
+
+    test('ordering.md Scenario: Зазор слишком мал — '
+        'вставка между 100.0 и 100.001, переносимая получает 1536.0', () async {
+      final board = await _boardWithColumns([
+        (_listC, 'Перенос', 500),
+        (_listA, 'Левая', 100),
+        (_listB, 'Правая', 100.001),
+      ]);
+      final other = await _createBoard(title: 'Другая');
+      await _insertList(
+        id: _listD,
+        boardId: other.id.getOrCrash(),
+        title: 'Там',
+        position: 100,
+      );
+
+      final result = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: _listCId,
+        targetIndex: 1,
+      );
+
+      _expectUnit(result);
+      await _expectListPositions(board.id.getOrCrash(), [
+        (_listA, 1024),
+        (_listC, 1536),
+        (_listB, 2048),
+      ]);
+      await _expectListPositions(other.id.getOrCrash(), [(_listD, 100)]);
+    });
+
+    test('ordering.md Scenario: Зазор слишком мал — '
+        'тай-брейк position ASC, id ASC при одинаковых позициях', () async {
+      final board = await _createBoard();
+      final boardId = board.id.getOrCrash();
+      await _insertList(
+        id: _listB,
+        boardId: boardId,
+        title: 'B',
+        position: 100,
+      );
+      await _insertList(
+        id: _listA,
+        boardId: boardId,
+        title: 'A',
+        position: 100,
+      );
+      await _insertList(
+        id: _listC,
+        boardId: boardId,
+        title: 'C',
+        position: 500,
+      );
+
+      final result = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: _listCId,
+        targetIndex: 1,
+      );
+
+      _expectUnit(result);
+      await _expectListPositions(boardId, [
+        (_listA, 1024),
+        (_listC, 1536),
+        (_listB, 2048),
+      ]);
+    });
+
+    test('ordering.md Scenario: Зазор слишком мал — '
+        'вставка в начало при first < 0.002 даёт 512.0', () async {
+      final board = await _boardWithColumns([
+        (_listA, 'Первая', 0.0015),
+        (_listB, 'Вторая', 50),
+        (_listC, 'Третья', 80),
+      ]);
+
+      final result = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: _listCId,
+        targetIndex: 0,
+      );
+
+      _expectUnit(result);
+      await _expectListPositions(board.id.getOrCrash(), [
+        (_listC, 512),
+        (_listA, 1024),
+        (_listB, 2048),
+      ]);
+    });
+
+    test('Scenario: Отказ записи — BEFORE UPDATE trigger откатывает '
+        'перенумерацию и перенос', () async {
+      final board = await _boardWithColumns([
+        (_listC, 'Перенос', 500),
+        (_listA, 'Левая', 100),
+        (_listB, 'Правая', 100.001),
+      ]);
+      await _abortOnSecondUpdate('board_lists');
+
+      await _expectUnchanged(
+        () => repository.reorderLists(
+          ownerId: _owner,
+          boardId: board.id,
+          listId: _listCId,
+          targetIndex: 1,
+        ),
+        const KanbanFailure.databaseFailure(),
+        reason: 'list reorder rollback',
+      );
+    });
+
+    test('чужая или отсутствующая доска -> boardNotFound, '
+        'база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+
+      await _expectUnchanged(
+        () => repository.reorderLists(
+          ownerId: _owner,
+          boardId: missing,
+          listId: graph.ownList.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.reorderLists(
+          ownerId: _owner,
+          boardId: foreign,
+          listId: _listAId,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+
+    test('Scenario: Колонка другой доски — отсутствующая или чужая колонка '
+        '-> listNotFound, база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingList);
+
+      await _expectUnchanged(
+        () => repository.reorderLists(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: missing,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'missing list',
+      );
+      await _expectUnchanged(
+        () => repository.reorderLists(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: graph.secondList.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'list on another board of the same user',
+      );
+      await _expectUnchanged(
+        () => repository.reorderLists(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          listId: _listAId,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.listNotFound(),
+        reason: 'list on a foreign board',
+      );
+    });
+
+    test(
+      'некорректный targetIndex -> databaseFailure, база не меняется',
+      () async {
+        final board = await _boardWithColumns([
+          (_listA, 'A', 1024),
+          (_listB, 'B', 2048),
+          (_listC, 'C', 3072),
+        ]);
+        final single = await _createBoard(title: 'Одна');
+        await _insertList(
+          id: _listD,
+          boardId: single.id.getOrCrash(),
+          title: 'Единственная',
+          position: 1024,
+        );
+
+        await _expectUnchanged(
+          () => repository.reorderLists(
+            ownerId: _owner,
+            boardId: board.id,
+            listId: _listAId,
+            targetIndex: -1,
+          ),
+          const KanbanFailure.databaseFailure(),
+          reason: 'targetIndex < 0',
+        );
+        await _expectUnchanged(
+          () => repository.reorderLists(
+            ownerId: _owner,
+            boardId: board.id,
+            listId: _listAId,
+            targetIndex: 3,
+          ),
+          const KanbanFailure.databaseFailure(),
+          reason: 'targetIndex > neighbors.length',
+        );
+        await _expectUnchanged(
+          () => repository.reorderLists(
+            ownerId: _owner,
+            boardId: single.id,
+            listId: _listDId,
+            targetIndex: 1,
+          ),
+          const KanbanFailure.databaseFailure(),
+          reason: 'only column, targetIndex 1',
+        );
+      },
+    );
+
+    test('databaseFailure при закрытой базе', () async {
+      final board = await _boardWithColumns([(_listA, 'A', 1024)]);
+      await _closeDatabase();
+
+      final result = await repository.reorderLists(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: _listAId,
+        targetIndex: 0,
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Перетаскивание', () {
+    test('Scenario: Ниже внутри той же колонки — '
+        'A на targetIndex 1 получает 2560.0', () async {
+      final board = await _boardWithColumns([(_listA, 'Колонка', 1024)]);
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'A',
+        description: '',
+        position: 1024,
+        createdAt: 1,
+      );
+      await _insertCard(
+        id: _cardB,
+        listId: _listA,
+        title: 'B',
+        description: '',
+        position: 2048,
+        createdAt: 2,
+      );
+      await _insertCard(
+        id: _cardC,
+        listId: _listA,
+        title: 'C',
+        description: '',
+        position: 3072,
+        createdAt: 3,
+      );
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listAId,
+        targetIndex: 1,
+      );
+      final cards = (await _readDetail(board.id)).lists.single.cards;
+
+      _expectUnit(result);
+      expect(cards.map((card) => card.id.getOrCrash()).toList(), [
+        _cardB,
+        _cardA,
+        _cardC,
+      ]);
+      expect(cards.map((card) => card.position.getOrCrash()).toList(), [
+        2048,
+        2560,
+        3072,
+      ]);
+    });
+
+    test('вставка в начало той же колонки — позиция 512.0', () async {
+      final board = await _columnWithCards([
+        (_cardA, 'A', '', 1024, 1),
+        (_cardB, 'B', '', 2048, 2),
+        (_cardC, 'C', '', 3072, 3),
+      ]);
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardCId,
+        targetListId: _listAId,
+        targetIndex: 0,
+      );
+
+      _expectUnit(result);
+      await _expectCardPositions(_listA, [
+        (_cardC, 512),
+        (_cardA, 1024),
+        (_cardB, 2048),
+      ]);
+    });
+
+    test('вставка в конец той же колонки — позиция last + 1024.0', () async {
+      final board = await _columnWithCards([
+        (_cardA, 'A', '', 1024, 1),
+        (_cardB, 'B', '', 2048, 2),
+        (_cardC, 'C', '', 3072, 3),
+      ]);
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listAId,
+        targetIndex: 2,
+      );
+
+      _expectUnit(result);
+      await _expectCardPositions(_listA, [
+        (_cardB, 2048),
+        (_cardC, 3072),
+        (_cardA, 4096),
+      ]);
+    });
+
+    test('Scenario: В другую колонку — позиция 1536.0, '
+        'исходная колонка и текст карточки целы', () async {
+      final board = await _twoColumns();
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'Позвонить',
+        description: 'До пятницы\nутро',
+        position: 1024,
+        createdAt: 424242,
+      );
+      await _insertCard(
+        id: _cardD,
+        listId: _listA,
+        title: 'Остаться',
+        description: 'здесь',
+        position: 2048,
+        createdAt: 7,
+      );
+      await _insertCard(
+        id: _cardB,
+        listId: _listB,
+        title: 'B',
+        description: '',
+        position: 1024,
+        createdAt: 2,
+      );
+      await _insertCard(
+        id: _cardC,
+        listId: _listB,
+        title: 'C',
+        description: '',
+        position: 2048,
+        createdAt: 3,
+      );
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listBId,
+        targetIndex: 1,
+      );
+      final moved = await _cardRow(_cardA);
+      final detail = await _readDetail(board.id);
+
+      _expectUnit(result);
+      expect(moved.listId, _listB);
+      expect(moved.position, 1536);
+      expect(moved.title, 'Позвонить');
+      expect(moved.description, 'До пятницы\nутро');
+      expect(moved.createdAt, 424242);
+      await _expectCardPositions(_listA, [(_cardD, 2048)]);
+      await _expectCardPositions(_listB, [
+        (_cardB, 1024),
+        (_cardA, 1536),
+        (_cardC, 2048),
+      ]);
+      expect((await _listRow(_listA)).position, 1024);
+      expect((await _listRow(_listB)).position, 2048);
+      final source = detail.lists.singleWhere(
+        (column) => column.list.id.getOrCrash() == _listA,
+      );
+      expect(source.cards.single.title.getOrCrash(), 'Остаться');
+      expect(source.cards.single.position.getOrCrash(), 2048);
+    });
+
+    test('Scenario: В начало другой колонки — позиция 512.0', () async {
+      final board = await _twoColumns();
+      await _insertCard(
+        id: _cardD,
+        listId: _listA,
+        title: 'Остаться',
+        description: '',
+        position: 3333,
+        createdAt: 1,
+      );
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'A',
+        description: 'keep',
+        position: 2048,
+        createdAt: 8,
+      );
+      await _insertCard(
+        id: _cardB,
+        listId: _listB,
+        title: 'B',
+        description: '',
+        position: 1024,
+        createdAt: 2,
+      );
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listBId,
+        targetIndex: 0,
+      );
+      final moved = await _cardRow(_cardA);
+
+      _expectUnit(result);
+      expect(moved.listId, _listB);
+      expect(moved.position, 512);
+      expect(moved.description, 'keep');
+      expect(moved.createdAt, 8);
+      await _expectCardPositions(_listA, [(_cardD, 3333)]);
+      await _expectCardPositions(_listB, [(_cardA, 512), (_cardB, 1024)]);
+    });
+
+    test('Scenario: Перенос в пустую колонку — '
+        'ordering.md Scenario: Пустой контейнер, позиция 1024.0', () async {
+      final board = await _twoColumns();
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'Позвонить',
+        description: 'текст',
+        position: 1024,
+        createdAt: 11,
+      );
+      await _insertCard(
+        id: _cardD,
+        listId: _listA,
+        title: 'Остаться',
+        description: '',
+        position: 2048,
+        createdAt: 12,
+      );
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listBId,
+        targetIndex: 0,
+      );
+      final moved = await _cardRow(_cardA);
+
+      _expectUnit(result);
+      expect(moved.listId, _listB);
+      expect(moved.position, 1024);
+      expect(moved.title, 'Позвонить');
+      expect(moved.description, 'текст');
+      expect(moved.createdAt, 11);
+      await _expectCardPositions(_listA, [(_cardD, 2048)]);
+      await _expectCardPositions(_listB, [(_cardA, 1024)]);
+    });
+
+    test('Scenario: Перенос на прежнее место — '
+        'малый зазор не пишет и не перенумеровывает', () async {
+      final board = await _columnWithCards([
+        (_cardA, 'A', '', 0.001, 1),
+        (_cardB, 'B', 'keep', 0.0015, 2),
+      ]);
+      final between = await _createBoard(title: 'Между');
+      final middleList = await _createList(boardId: between.id, title: 'Ряд');
+      await _insertCard(
+        id: _cardC,
+        listId: middleList.id.getOrCrash(),
+        title: 'C',
+        description: '',
+        position: 100,
+        createdAt: 3,
+      );
+      await _insertCard(
+        id: _cardD,
+        listId: middleList.id.getOrCrash(),
+        title: 'D',
+        description: '',
+        position: 100.0005,
+        createdAt: 4,
+      );
+      await _insertCard(
+        id: _cardE,
+        listId: middleList.id.getOrCrash(),
+        title: 'E',
+        description: '',
+        position: 100.001,
+        createdAt: 5,
+      );
+      await _abortAnyUpdate('cards');
+
+      final atStart = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listAId,
+        targetIndex: 0,
+      );
+      final atMiddle = await repository.moveCard(
+        ownerId: _owner,
+        boardId: between.id,
+        cardId: _cardDId,
+        targetListId: middleList.id,
+        targetIndex: 1,
+      );
+
+      _expectUnit(atStart);
+      _expectUnit(atMiddle);
+      await _expectCardPositions(_listA, [(_cardA, 0.001), (_cardB, 0.0015)]);
+      expect((await _cardRow(_cardB)).description, 'keep');
+      await _expectCardPositions(middleList.id.getOrCrash(), [
+        (_cardC, 100),
+        (_cardD, 100.0005),
+        (_cardE, 100.001),
+      ]);
+    });
+
+    test(
+      'ordering.md Scenario: Зазор слишком мал — '
+      'внутри колонки между 100.0 и 100.001 переносимая получает 1536.0',
+      () async {
+        final board = await _twoColumns();
+        await _insertCard(
+          id: _cardC,
+          listId: _listA,
+          title: 'C',
+          description: '',
+          position: 50,
+          createdAt: 3,
+        );
+        await _insertCard(
+          id: _cardA,
+          listId: _listA,
+          title: 'A',
+          description: '',
+          position: 100,
+          createdAt: 1,
+        );
+        await _insertCard(
+          id: _cardB,
+          listId: _listA,
+          title: 'B',
+          description: '',
+          position: 100.001,
+          createdAt: 2,
+        );
+        await _insertCard(
+          id: _cardD,
+          listId: _listB,
+          title: 'Чужая колонка',
+          description: 'stay',
+          position: 50,
+          createdAt: 4,
+        );
+
+        final result = await repository.moveCard(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: _cardCId,
+          targetListId: _listAId,
+          targetIndex: 1,
+        );
+
+        _expectUnit(result);
+        await _expectCardPositions(_listA, [
+          (_cardA, 1024),
+          (_cardC, 1536),
+          (_cardB, 2048),
+        ]);
+        await _expectCardPositions(_listB, [(_cardD, 50)]);
+      },
+    );
+
+    test(
+      'ordering.md Scenario: Зазор слишком мал — '
+      'вставка в начало той же колонки при first < 0.002 даёт 512.0',
+      () async {
+        final board = await _columnWithCards([
+          (_cardA, 'A', '', 0.0015, 1),
+          (_cardB, 'B', '', 50, 2),
+          (_cardC, 'C', '', 80, 3),
+        ]);
+
+        final result = await repository.moveCard(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: _cardCId,
+          targetListId: _listAId,
+          targetIndex: 0,
+        );
+
+        _expectUnit(result);
+        await _expectCardPositions(_listA, [
+          (_cardC, 512),
+          (_cardA, 1024),
+          (_cardB, 2048),
+        ]);
+      },
+    );
+
+    test('ordering.md Scenario: Зазор слишком мал — '
+        'тай-брейк карточек position ASC, id ASC', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      final listId = list.id.getOrCrash();
+      await _insertCard(
+        id: _cardB,
+        listId: listId,
+        title: 'B',
+        description: '',
+        position: 100,
+        createdAt: 2,
+      );
+      await _insertCard(
+        id: _cardA,
+        listId: listId,
+        title: 'A',
+        description: '',
+        position: 100,
+        createdAt: 1,
+      );
+      await _insertCard(
+        id: _cardC,
+        listId: listId,
+        title: 'C',
+        description: '',
+        position: 500,
+        createdAt: 3,
+      );
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardCId,
+        targetListId: list.id,
+        targetIndex: 1,
+      );
+
+      _expectUnit(result);
+      await _expectCardPositions(listId, [
+        (_cardA, 1024),
+        (_cardC, 1536),
+        (_cardB, 2048),
+      ]);
+    });
+
+    test('ordering.md Scenario: Зазор слишком мал — '
+        'перенос из другой колонки не перенумеровывает исходную', () async {
+      final board = await _twoColumns();
+      await _insertCard(
+        id: _cardD,
+        listId: _listA,
+        title: 'Остаться',
+        description: 'исходная',
+        position: 50,
+        createdAt: 4,
+      );
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'Позвонить',
+        description: 'До пятницы\nутро',
+        position: 77,
+        createdAt: 424242,
+      );
+      await _insertCard(
+        id: _cardB,
+        listId: _listB,
+        title: 'B',
+        description: '',
+        position: 100,
+        createdAt: 2,
+      );
+      await _insertCard(
+        id: _cardC,
+        listId: _listB,
+        title: 'C',
+        description: '',
+        position: 100.001,
+        createdAt: 3,
+      );
+
+      final between = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listBId,
+        targetIndex: 1,
+      );
+      final moved = await _cardRow(_cardA);
+
+      _expectUnit(between);
+      expect(moved.listId, _listB);
+      expect(moved.position, 1536);
+      expect(moved.title, 'Позвонить');
+      expect(moved.description, 'До пятницы\nутро');
+      expect(moved.createdAt, 424242);
+      await _expectCardPositions(_listA, [(_cardD, 50)]);
+      await _expectCardPositions(_listB, [
+        (_cardB, 1024),
+        (_cardA, 1536),
+        (_cardC, 2048),
+      ]);
+    });
+
+    test('ordering.md Scenario: Зазор слишком мал — '
+        'в начало другой колонки при first < 0.002, исходная цела', () async {
+      final board = await _twoColumns();
+      await _insertCard(
+        id: _cardD,
+        listId: _listA,
+        title: 'Остаться',
+        description: '',
+        position: 50,
+        createdAt: 4,
+      );
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'A',
+        description: 'keep',
+        position: 77,
+        createdAt: 9,
+      );
+      await _insertCard(
+        id: _cardB,
+        listId: _listB,
+        title: 'B',
+        description: '',
+        position: 0.0015,
+        createdAt: 2,
+      );
+      await _insertCard(
+        id: _cardC,
+        listId: _listB,
+        title: 'C',
+        description: '',
+        position: 50,
+        createdAt: 3,
+      );
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listBId,
+        targetIndex: 0,
+      );
+      final moved = await _cardRow(_cardA);
+
+      _expectUnit(result);
+      expect(moved.listId, _listB);
+      expect(moved.position, 512);
+      expect(moved.description, 'keep');
+      expect(moved.createdAt, 9);
+      await _expectCardPositions(_listA, [(_cardD, 50)]);
+      await _expectCardPositions(_listB, [
+        (_cardA, 512),
+        (_cardB, 1024),
+        (_cardC, 2048),
+      ]);
+    });
+
+    test('Scenario: Сбой транзакции — BEFORE UPDATE trigger откатывает '
+        'перенумерацию и перенос', () async {
+      final board = await _twoColumns();
+      await _insertCard(
+        id: _cardD,
+        listId: _listA,
+        title: 'Остаться',
+        description: 'исходная',
+        position: 50,
+        createdAt: 4,
+      );
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'A',
+        description: 'keep',
+        position: 77,
+        createdAt: 424242,
+      );
+      await _insertCard(
+        id: _cardB,
+        listId: _listB,
+        title: 'B',
+        description: '',
+        position: 100,
+        createdAt: 2,
+      );
+      await _insertCard(
+        id: _cardC,
+        listId: _listB,
+        title: 'C',
+        description: '',
+        position: 100.001,
+        createdAt: 3,
+      );
+      await _abortOnSecondUpdate('cards');
+
+      await _expectUnchanged(
+        () => repository.moveCard(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: _cardAId,
+          targetListId: _listBId,
+          targetIndex: 1,
+        ),
+        const KanbanFailure.databaseFailure(),
+        reason: 'card move rollback',
+      );
+    });
+
+    test(
+      'Scenario: Колонка другой доски — listNotFound, база не меняется',
+      () async {
+        final graph = await _seedGraph();
+        const missing = UniqueId.fromTrustedString(_missingList);
+        const missingCard = UniqueId.fromTrustedString(_missingCard);
+
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetListId: missing,
+            targetIndex: 0,
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'missing target list',
+        );
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetListId: graph.secondList.id,
+            targetIndex: 0,
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'target list on another board of the same user',
+        );
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetListId: _listAId,
+            targetIndex: 0,
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'target list on a foreign board',
+        );
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: missingCard,
+            targetListId: missing,
+            targetIndex: 0,
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'missing target list is reported before the card',
+        );
+      },
+    );
+
+    test('чужая или отсутствующая доска -> boardNotFound, '
+        'база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingBoard);
+      const foreign = UniqueId.fromTrustedString(_boardForeign);
+
+      await _expectUnchanged(
+        () => repository.moveCard(
+          ownerId: _owner,
+          boardId: missing,
+          cardId: graph.ownCard.id,
+          targetListId: graph.ownList.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.moveCard(
+          ownerId: _owner,
+          boardId: foreign,
+          cardId: _cardAId,
+          targetListId: _listAId,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+    });
+
+    test('отсутствующая или чужая карточка -> cardNotFound, '
+        'база не меняется', () async {
+      final graph = await _seedGraph();
+      const missing = UniqueId.fromTrustedString(_missingCard);
+
+      await _expectUnchanged(
+        () => repository.moveCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: missing,
+          targetListId: graph.ownList.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'missing card',
+      );
+      await _expectUnchanged(
+        () => repository.moveCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.secondCard.id,
+          targetListId: graph.ownList.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'card on another board of the same user',
+      );
+      await _expectUnchanged(
+        () => repository.moveCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: _cardAId,
+          targetListId: graph.ownList.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'card on a foreign board',
+      );
+    });
+
+    test(
+      'некорректный targetIndex -> databaseFailure, база не меняется',
+      () async {
+        final board = await _twoColumns();
+        await _insertCard(
+          id: _cardA,
+          listId: _listA,
+          title: 'A',
+          description: '',
+          position: 1024,
+          createdAt: 1,
+        );
+        await _insertCard(
+          id: _cardB,
+          listId: _listA,
+          title: 'B',
+          description: '',
+          position: 2048,
+          createdAt: 2,
+        );
+        await _insertCard(
+          id: _cardC,
+          listId: _listA,
+          title: 'C',
+          description: '',
+          position: 3072,
+          createdAt: 3,
+        );
+        await _insertCard(
+          id: _cardD,
+          listId: _listB,
+          title: 'D',
+          description: '',
+          position: 1024,
+          createdAt: 4,
+        );
+
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: board.id,
+            cardId: _cardAId,
+            targetListId: _listAId,
+            targetIndex: -1,
+          ),
+          const KanbanFailure.databaseFailure(),
+          reason: 'targetIndex < 0',
+        );
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: board.id,
+            cardId: _cardAId,
+            targetListId: _listAId,
+            targetIndex: 3,
+          ),
+          const KanbanFailure.databaseFailure(),
+          reason: 'targetIndex > neighbors.length in the same column',
+        );
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: board.id,
+            cardId: _cardAId,
+            targetListId: _listBId,
+            targetIndex: 2,
+          ),
+          const KanbanFailure.databaseFailure(),
+          reason: 'targetIndex > neighbors.length in the other column',
+        );
+        final empty = await _createList(boardId: board.id, title: 'Пусто');
+        await _expectUnchanged(
+          () => repository.moveCard(
+            ownerId: _owner,
+            boardId: board.id,
+            cardId: _cardAId,
+            targetListId: empty.id,
+            targetIndex: 1,
+          ),
+          const KanbanFailure.databaseFailure(),
+          reason: 'empty column, targetIndex 1',
+        );
+      },
+    );
+
+    test('databaseFailure при закрытой базе', () async {
+      final board = await _columnWithCards([(_cardA, 'A', '', 1024, 1)]);
+      await _closeDatabase();
+
+      final result = await repository.moveCard(
+        ownerId: _owner,
+        boardId: board.id,
+        cardId: _cardAId,
+        targetListId: _listAId,
+        targetIndex: 0,
+      );
+
+      _expectLeft(result, const KanbanFailure.databaseFailure());
+    });
+  });
 }
 
 const _missingCard = 'cccccccc-cccc-4ccc-8ccc-cccccccc0fff';
+
+Future<Board> _boardWithColumns(List<(String, String, num)> columns) async {
+  final board = await _createBoard();
+  final boardId = board.id.getOrCrash();
+  for (final (id, title, position) in columns) {
+    await _insertList(
+      id: id,
+      boardId: boardId,
+      title: title,
+      position: position.toDouble(),
+    );
+  }
+  return board;
+}
+
+Future<Board> _twoColumns() {
+  return _boardWithColumns([
+    (_listA, 'Первая', 1024),
+    (_listB, 'Вторая', 2048),
+  ]);
+}
+
+Future<Board> _columnWithCards(
+  List<(String, String, String, num, int)> cards,
+) async {
+  final board = await _boardWithColumns([(_listA, 'Колонка', 1024)]);
+  for (final (id, title, description, position, createdAt) in cards) {
+    await _insertCard(
+      id: id,
+      listId: _listA,
+      title: title,
+      description: description,
+      position: position.toDouble(),
+      createdAt: createdAt,
+    );
+  }
+  return board;
+}
+
+Future<void> _expectListPositions(
+  String boardId,
+  List<(String, num)> expected,
+) async {
+  final rows = await _listsOn(boardId);
+  expect(
+    [for (final row in rows) (row.id, row.position)],
+    [for (final (id, position) in expected) (id, position.toDouble())],
+  );
+}
+
+Future<void> _expectCardPositions(
+  String listId,
+  List<(String, num)> expected,
+) async {
+  final rows = await _cardsIn(listId);
+  expect(
+    [for (final row in rows) (row.id, row.position)],
+    [for (final (id, position) in expected) (id, position.toDouble())],
+  );
+}
+
+Future<void> _abortAnyUpdate(String table) {
+  final sqlTable = switch (table) {
+    'board_lists' || 'cards' => table,
+    _ => throw ArgumentError.value(table, 'table'),
+  };
+  return database.customStatement(
+    'CREATE TRIGGER abort_any_update BEFORE UPDATE ON $sqlTable '
+    "BEGIN SELECT RAISE(ABORT, 'update failed'); END",
+  );
+}
+
+Future<void> _abortOnSecondUpdate(String table) async {
+  final sqlTable = switch (table) {
+    'board_lists' || 'cards' => table,
+    _ => throw ArgumentError.value(table, 'table'),
+  };
+  await database.customStatement(
+    'CREATE TABLE update_tally (n INTEGER NOT NULL)',
+  );
+  await database.customStatement('INSERT INTO update_tally (n) VALUES (0)');
+  await database.customStatement(
+    'CREATE TRIGGER abort_second_update BEFORE UPDATE ON $sqlTable '
+    'BEGIN '
+    'UPDATE update_tally SET n = n + 1; '
+    'SELECT CASE '
+    'WHEN (SELECT n FROM update_tally) >= 2 '
+    "THEN RAISE(ABORT, 'update failed') "
+    'END; '
+    'END',
+  );
+}
 
 Future<void> _closeDatabase() async {
   if (_databaseClosed) {
