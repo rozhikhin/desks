@@ -10,7 +10,7 @@
 * Организация: `ru.itwk`.
 * Linux-идентификаторы: `APPLICATION_ID = ru.itwk.desks` (валидный rDNS с точкой, обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` для каталога данных `~/.local/share/ru.itwk.desks`), `BINARY_NAME = desks` (имя исполняемого файла).
 * Окно одно. Заголовок окна: «Доски».
-* Поставка в формате `.deb`: пакет `desks` (`amd64`), пути установки `/opt/desks/`, `/usr/bin/desks`, `/usr/share/applications/ru.itwk.desks.desktop` (`StartupWMClass=ru.itwk.desks`). Установка, обновление и удаление пакета не затрагивают пользовательские данные (`~/.local/share/ru.itwk.desks/app.db` и GNOME Keyring). Инструкция сборки — в `linux/packaging/deb.md`.
+* Поставка в формате `.deb`: пакет `desks` (`amd64`), пути установки `/opt/desks/`, `/usr/bin/desks`, `/usr/share/applications/ru.itwk.desks.desktop` (`StartupWMClass=ru.itwk.desks`), `/usr/share/icons/hicolor/scalable/apps/ru.itwk.desks.svg` и `/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png` (`Icon=ru.itwk.desks`). Установка, обновление и удаление пакета не затрагивают пользовательские данные (`~/.local/share/ru.itwk.desks/app.db` и GNOME Keyring). Инструкция сборки — в `linux/packaging/deb.md`.
 
 ## Стек
 

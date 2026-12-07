@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <!-- Main board gradient using Desks palette (#1565C0 -> #0079BF -> #0091D5) -->
+    <linearGradient id="bgGrad" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E88E5"/>
+      <stop offset="52%" stop-color="#0079BF"/>
+      <stop offset="100%" stop-color="#0D47A1"/>
+    </linearGradient>
+
+    <!-- Subtle top sheen for GNOME HIG icon feel -->
+    <linearGradient id="topSheen" x1="128" y1="16" x2="128" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Soft shadow for white kanban cards -->
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#062858" flood-opacity="0.28"/>
+    </filter>
+
+    <!-- Subtle drop shadow for outer squircle -->
+    <filter id="iconShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#041B3D" flood-opacity="0.30"/>
+    </filter>
+  </defs>
+
+  <!-- Base rounded tile (GNOME HIG 224x224 inside 256x256 canvas) -->
+  <rect x="16" y="16" width="224" height="224" rx="48" ry="48" fill="url(#bgGrad)" filter="url(#iconShadow)"/>
+  <rect x="16" y="16" width="224" height="224" rx="48" ry="48" fill="url(#topSheen)"/>
+  <!-- Crisp subtle inner rim -->
+  <rect x="18" y="18" width="220" height="220" rx="46" ry="46" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+
+  <!-- Top subtle board bar -->
+  <rect x="44" y="42" width="66" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.45"/>
+  <circle cx="196" cy="47" r="5" fill="#4BBF6B"/>
+  <circle cx="212" cy="47" r="5" fill="#D29034"/>
+
+  <!-- Column 1 track (left - tallest) -->
+  <rect x="42" y="66" width="52" height="148" rx="14" fill="#FFFFFF" fill-opacity="0.20"/>
+  <!-- Column 2 track (middle - medium) -->
+  <rect x="102" y="66" width="52" height="114" rx="14" fill="#FFFFFF" fill-opacity="0.20"/>
+  <!-- Column 3 track (right - compact) -->
+  <rect x="162" y="66" width="52" height="82" rx="14" fill="#FFFFFF" fill-opacity="0.20"/>
+
+  <!-- Cards in Column 1 (3 crisp white cards) -->
+  <g filter="url(#cardShadow)">
+    <rect x="48" y="74" width="40" height="36" rx="8" fill="#FFFFFF"/>
+    <rect x="54" y="81" width="18" height="5" rx="2.5" fill="#00AECC"/>
+    <rect x="54" y="91" width="28" height="4" rx="2" fill="#B0C4DE"/>
+    <rect x="54" y="99" width="20" height="4" rx="2" fill="#D0DCEB"/>
+
+    <rect x="48" y="118" width="40" height="36" rx="8" fill="#FFFFFF"/>
+    <rect x="54" y="125" width="22" height="5" rx="2.5" fill="#4BBF6B"/>
+    <rect x="54" y="135" width="26" height="4" rx="2" fill="#B0C4DE"/>
+    <rect x="54" y="143" width="18" height="4" rx="2" fill="#D0DCEB"/>
+
+    <rect x="48" y="162" width="40" height="44" rx="8" fill="#FFFFFF"/>
+    <rect x="54" y="170" width="16" height="5" rx="2.5" fill="#89609E"/>
+    <rect x="54" y="180" width="28" height="4" rx="2" fill="#B0C4DE"/>
+    <rect x="54" y="188" width="24" height="4" rx="2" fill="#D0DCEB"/>
+    <rect x="54" y="196" width="14" height="4" rx="2" fill="#D0DCEB"/>
+  </g>
+
+  <!-- Cards in Column 2 (2 crisp white cards) -->
+  <g filter="url(#cardShadow)">
+    <rect x="108" y="74" width="40" height="44" rx="8" fill="#FFFFFF"/>
+    <rect x="114" y="81" width="24" height="5" rx="2.5" fill="#D29034"/>
+    <rect x="114" y="91" width="28" height="4" rx="2" fill="#B0C4DE"/>
+    <rect x="114" y="99" width="22" height="4" rx="2" fill="#D0DCEB"/>
+    <rect x="114" y="107" width="16" height="4" rx="2" fill="#D0DCEB"/>
+
+    <rect x="108" y="126" width="40" height="44" rx="8" fill="#FFFFFF"/>
+    <rect x="114" y="133" width="18" height="5" rx="2.5" fill="#CD5A91"/>
+    <rect x="114" y="143" width="28" height="4" rx="2" fill="#B0C4DE"/>
+    <rect x="114" y="151" width="20" height="4" rx="2" fill="#D0DCEB"/>
+  </g>
+
+  <!-- Cards in Column 3 (1 crisp white card) -->
+  <g filter="url(#cardShadow)">
+    <rect x="168" y="74" width="40" height="64" rx="8" fill="#FFFFFF"/>
+    <rect x="174" y="82" width="22" height="5" rx="2.5" fill="#4BBF6B"/>
+    <rect x="174" y="93" width="28" height="4" rx="2" fill="#B0C4DE"/>
+    <rect x="174" y="101" width="24" height="4" rx="2" fill="#D0DCEB"/>
+    <rect x="174" y="114" width="28" height="14" rx="4" fill="#E8F5E9"/>
+    <path d="M182 121 L186.5 125 L194 117.5" fill="none" stroke="#4BBF6B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

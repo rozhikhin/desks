@@ -9,6 +9,8 @@
 | `/opt/desks/` | Исполняемый файл `desks`, библиотеки `lib/` и ресурсы `data/` (`RPATH=$ORIGIN/lib`) |
 | `/usr/bin/desks` | Симлинк на `/opt/desks/desks` (запуск из терминала) |
 | `/usr/share/applications/ru.itwk.desks.desktop` | Ярлык в меню приложений Ubuntu (`StartupWMClass=ru.itwk.desks`) |
+| `/usr/share/icons/hicolor/scalable/apps/ru.itwk.desks.svg` | Векторная иконка приложения (HiDPI) |
+| `/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png` | Растровая иконка 256×256 |
 
 Пользовательские данные пакет не трогает ни при установке, ни при обновлении, ни при удалении:
 
@@ -46,10 +48,16 @@ mkdir -p \
   "$PKG/DEBIAN" \
   "$PKG/opt/desks" \
   "$PKG/usr/bin" \
-  "$PKG/usr/share/applications"
+  "$PKG/usr/share/applications" \
+  "$PKG/usr/share/icons/hicolor/scalable/apps" \
+  "$PKG/usr/share/icons/hicolor/256x256/apps"
 
 cp -a build/linux/x64/release/bundle/. "$PKG/opt/desks/"
 ln -s /opt/desks/desks "$PKG/usr/bin/desks"
+cp linux/packaging/icons/ru.itwk.desks.svg \
+  "$PKG/usr/share/icons/hicolor/scalable/apps/ru.itwk.desks.svg"
+cp linux/packaging/icons/ru.itwk.desks.png \
+  "$PKG/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png"
 ```
 
 ### 3. Создать метаданные `DEBIAN/control`
@@ -82,6 +90,7 @@ Type=Application
 Name=Доски
 Comment=Локальный офлайн-канбан (Desks)
 Exec=/usr/bin/desks
+Icon=ru.itwk.desks
 Terminal=false
 Categories=Office;ProjectManagement;Utility;
 StartupWMClass=ru.itwk.desks
@@ -91,10 +100,13 @@ EOF
 ### 5. Выставить права и упаковать `.deb`
 
 ```bash
-chmod 0755 "$PKG/DEBIAN" "$PKG/opt/desks/desks"
+find "$PKG" -type d -exec chmod 0755 {} +
+chmod 0755 "$PKG/opt/desks/desks"
 chmod 0644 \
   "$PKG/DEBIAN/control" \
-  "$PKG/usr/share/applications/ru.itwk.desks.desktop"
+  "$PKG/usr/share/applications/ru.itwk.desks.desktop" \
+  "$PKG/usr/share/icons/hicolor/scalable/apps/ru.itwk.desks.svg" \
+  "$PKG/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png"
 
 dpkg-deb --root-owner-group --build "$PKG"
 ```
@@ -199,9 +211,40 @@ sudo apt remove desks
 rm -rf ~/.local/share/ru.itwk.desks
 ```
 
-## Опционально: добавить иконку приложения
+## Иконка приложения
 
-Если позже добавите PNG-иконку (например, `256x256`):
+Исходники лежат в `linux/packaging/icons/`:
 
-1. Скопируйте её в `$PKG/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png` (`chmod 0644`).
-2. Добавьте в `.desktop`-файл строку `Icon=ru.itwk.desks`.
+* `ru.itwk.desks.svg` — векторная иконка (HiDPI);
+* `ru.itwk.desks.png` — растровая иконка 256×256, производная от SVG.
+
+Сборка `.deb` устанавливает их в тему `hicolor`:
+
+* `/usr/share/icons/hicolor/scalable/apps/ru.itwk.desks.svg`
+* `/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png`
+
+Ярлык привязывает иконку строкой `Icon=ru.itwk.desks`, а окно — классом `StartupWMClass=ru.itwk.desks`. Linux-раннер в `my_application_activate` вызывает `gtk_window_set_icon_name(window, APPLICATION_ID)`, чтобы окно подхватило установленную иконку `ru.itwk.desks` и на X11, и на Wayland.
+
+Перегенерация PNG из SVG через системный `GdkPixbuf` (загрузчик SVG — `librsvg`):
+
+```bash
+python3 - <<'PY'
+import gi
+
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+
+source = "linux/packaging/icons/ru.itwk.desks.svg"
+target = "linux/packaging/icons/ru.itwk.desks.png"
+pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(source, 256, 256)
+pixbuf.savev(target, "png", [], [])
+PY
+```
+
+На Ubuntu нужны `gir1.2-gdkpixbuf-2.0` и `librsvg2-common`.
+
+Если меню Ubuntu не показало новую иконку сразу, обновите кэш темы:
+
+```bash
+sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor
+```
