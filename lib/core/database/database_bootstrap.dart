@@ -232,7 +232,7 @@ final class DatabaseBootstrap {
         );
       }
       return null;
-    } on SqliteException catch (error) {
+    } on Exception catch (error) {
       return DatabaseBootstrapFailure.corruptedDatabase(
         dbPath: dbPath,
         message: error.toString(),

@@ -56,6 +56,25 @@ void main() {
     );
 
     blocTest<BoardsBloc, BoardsState>(
+      'повторный started после завершения потока не подписывается снова',
+      setUp: () {
+        when(() => service.watchBoards(_ownerId)).thenAnswer(
+          (_) => Stream.value(const Right<KanbanFailure, List<Board>>([])),
+        );
+      },
+      build: () => BoardsBloc(service),
+      act: (bloc) async {
+        bloc.add(const BoardsEvent.started(_ownerId));
+        await bloc.stream.first;
+        bloc.add(const BoardsEvent.started(_ownerId));
+      },
+      expect: () => [const BoardsState(isLoading: false)],
+      verify: (_) {
+        verify(() => service.watchBoards(_ownerId)).called(1);
+      },
+    );
+
+    blocTest<BoardsBloc, BoardsState>(
       'Scenario: Пустой список — Right([]) снимает загрузку',
       setUp: () {
         when(() => service.watchBoards(_ownerId)).thenAnswer(

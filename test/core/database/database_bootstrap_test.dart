@@ -325,7 +325,173 @@ void main() {
       expect(File(dbPath).readAsBytesSync(), before);
       expect(_namesIn(tempDir), ['app.db']);
     });
+
+    test(
+      'файл базы без права чтения — openFailed, длина файла та же',
+      () async {
+        _createDatabase(path: dbPath, userVersion: 1, names: const ['alpha']);
+        final before = File(dbPath).readAsBytesSync();
+        final chmod = Process.runSync('chmod', ['000', dbPath]);
+        expect(chmod.exitCode, 0);
+        try {
+          _expectFailure(await DatabaseBootstrap().prepare(dbPath), (failure) {
+            expect(failure, isA<DatabaseOpenFailed>());
+            expect((failure as DatabaseOpenFailed).dbPath, dbPath);
+          });
+          expect(File(dbPath).lengthSync(), before.length);
+        } finally {
+          Process.runSync('chmod', ['644', dbPath]);
+        }
+        expect(File(dbPath).readAsBytesSync(), before);
+      },
+    );
+
+    test('Scenario: PRAGMA quick_check вернул не ok — '
+        'corruptedDatabase, байты app.db не меняются', () async {
+      final original = _tinyDatabaseBytes();
+      final offset = _offsetWhere(original, (rows, error) {
+        return error == null &&
+            rows != null &&
+            rows.length == 1 &&
+            rows.first.values.isNotEmpty &&
+            rows.first.values.first != 'ok';
+      });
+      final corrupted = _xor(original, offset);
+      File(dbPath).writeAsBytesSync(corrupted);
+
+      _expectFailure(await DatabaseBootstrap().prepare(dbPath), (failure) {
+        expect(failure, isA<DatabaseCorrupted>());
+        final database = failure as DatabaseCorrupted;
+        expect(database.dbPath, dbPath);
+        expect(database.message, contains('PRAGMA quick_check returned'));
+        expect(database.message, isNot(contains('returned ok')));
+      });
+
+      expect(File(dbPath).readAsBytesSync(), corrupted);
+      expect(_namesIn(tempDir), ['app.db']);
+    });
+
+    test('битое сообщение quick_check не срывает prepare: '
+        'corruptedDatabase, байты app.db не меняются', () async {
+      final original = _tinyDatabaseBytes();
+      final offset = _offsetWhere(original, (rows, error) {
+        return error is FormatException;
+      });
+      final corrupted = _xor(original, offset);
+      File(dbPath).writeAsBytesSync(corrupted);
+
+      _expectFailure(await DatabaseBootstrap().prepare(dbPath), (failure) {
+        expect(failure, isA<DatabaseCorrupted>());
+        expect((failure as DatabaseCorrupted).dbPath, dbPath);
+      });
+
+      expect(File(dbPath).readAsBytesSync(), corrupted);
+    });
+
+    test('сбой удаления .tmp после ошибки backup — backupFailed, '
+        'байты app.db не меняются', () async {
+      _createDatabase(path: dbPath, userVersion: 1, names: const ['alpha']);
+      final before = File(dbPath).readAsBytesSync();
+      try {
+        _expectFailure(
+          await DatabaseBootstrap(
+            targetSchemaVersion: 2,
+            backupAction: (source, dest) async {
+              final locked = Process.runSync('chmod', ['555', tempDir.path]);
+              expect(locked.exitCode, 0);
+              throw Exception('backup failed');
+            },
+          ).prepare(dbPath),
+          (failure) {
+            expect(failure, isA<DatabaseBackupFailed>());
+            final backup = failure as DatabaseBackupFailed;
+            expect(backup.dbPath, dbPath);
+            expect(backup.backupPath, '$dbPath.pre-migration-v1');
+            expect(backup.message, contains('backup failed'));
+            expect(backup.message, contains('Permission denied'));
+          },
+        );
+        expect(File(dbPath).lengthSync(), before.length);
+      } finally {
+        Process.runSync('chmod', ['755', tempDir.path]);
+      }
+      expect(File(dbPath).readAsBytesSync(), before);
+      expect(File('$dbPath.pre-migration-v1').existsSync(), isFalse);
+    });
+
+    test('DatabaseBootstrapResult равен по версии и пути копии', () {
+      const left = DatabaseBootstrapResult(previousVersion: 1, backupPath: 'a');
+      const right = DatabaseBootstrapResult(
+        previousVersion: 1,
+        backupPath: 'a',
+      );
+      const other = DatabaseBootstrapResult(
+        previousVersion: 0,
+        backupPath: null,
+      );
+
+      expect(left, right);
+      expect(left.hashCode, right.hashCode);
+      expect(left, isNot(equals(other)));
+      expect(identical(left, left), isTrue);
+      expect(
+        left.toString(),
+        'DatabaseBootstrapResult(previousVersion: 1, backupPath: a)',
+      );
+    });
   });
+}
+
+List<int> _tinyDatabaseBytes() {
+  final dir = Directory.systemTemp.createTempSync('database_bootstrap_tiny_');
+  final path = '${dir.path}/tiny.db';
+  final database = sqlite3.open(path);
+  try {
+    database
+      ..execute('CREATE TABLE t(x INTEGER)')
+      ..execute('INSERT INTO t VALUES (1)');
+  } finally {
+    database.close();
+  }
+  final bytes = File(path).readAsBytesSync();
+  dir.deleteSync(recursive: true);
+  return bytes;
+}
+
+List<int> _xor(List<int> bytes, int offset) {
+  final copy = List<int>.of(bytes);
+  copy[offset] = copy[offset] ^ 0xFF;
+  return copy;
+}
+
+int _offsetWhere(
+  List<int> bytes,
+  bool Function(ResultSet? rows, Object? error) match,
+) {
+  final dir = Directory.systemTemp.createTempSync('database_bootstrap_seek_');
+  try {
+    for (var offset = 100; offset < bytes.length; offset += 8) {
+      final path = '${dir.path}/candidate.db';
+      File(path).writeAsBytesSync(_xor(bytes, offset));
+      Database? database;
+      ResultSet? rows;
+      Object? error;
+      try {
+        database = sqlite3.open(path, mode: OpenMode.readOnly);
+        rows = database.select('PRAGMA quick_check;');
+      } on Object catch (caught) {
+        error = caught;
+      } finally {
+        database?.close();
+      }
+      if (match(rows, error)) {
+        return offset;
+      }
+    }
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+  fail('no corrupted page matched the quick_check condition');
 }
 
 void _createDatabase({

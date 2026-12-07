@@ -147,6 +147,49 @@ void main() {
       expect(find.text('На доске пока нет колонок'), findsNothing);
     });
 
+    testWidgets('databaseFailure при уже открытой доске оставляет колонки '
+        'и показывает текст ошибки', (tester) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _populated());
+
+      harness.details.add(
+        const Left<KanbanFailure, BoardDetail>(KanbanFailure.databaseFailure()),
+      );
+      await tester.pump();
+
+      expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+      expect(find.text('Сделать'), findsOneWidget);
+      expect(find.text('В работе'), findsOneWidget);
+    });
+
+    testWidgets('исчезнувшая колонка снимает её вертикальную прокрутку', (
+      tester,
+    ) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _populated());
+      expect(find.text('В работе'), findsOneWidget);
+
+      await harness.show(
+        tester,
+        _detail(
+          lists: [
+            BoardListWithCards(
+              list: _column(id: _listId, title: 'Сделать', position: 1024),
+              cards: const [],
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('В работе'), findsNothing);
+      expect(find.text('Сделать'), findsOneWidget);
+    });
+
     testWidgets('кнопка «К доскам» открывает /boards', (tester) async {
       final harness = _DetailHarness();
       addTearDown(harness.dispose);
@@ -2076,6 +2119,10 @@ void main() {
 
         expect(controller.offset, greaterThan(0));
         final settled = controller.offset;
+        await gesture.moveTo(rect.center);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+        expect(controller.offset, settled);
         await gesture.cancel();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 240));

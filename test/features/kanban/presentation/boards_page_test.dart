@@ -137,6 +137,22 @@ void main() {
       expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
       expect(find.text('У вас пока нет досок'), findsNothing);
     });
+
+    testWidgets('databaseFailure при уже показанных досках оставляет плитку '
+        'и текст ошибки', (tester) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.showBoards(tester, [_sampleBoard()]);
+
+      harness.boards.add(
+        const Left<KanbanFailure, List<Board>>(KanbanFailure.databaseFailure()),
+      );
+      await tester.pump();
+
+      expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+      expect(find.text('Старая'), findsOneWidget);
+    });
   });
 
   group('openspec/specs/kanban/boards.md — Requirement: Создание', () {

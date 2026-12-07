@@ -220,6 +220,23 @@ void main() {
       );
     });
 
+    testWidgets('завершающий слэш канонизируется до редиректа', (tester) async {
+      await show(
+        tester,
+        state: AuthState.authenticated(_sessionUser),
+        requested: '/boards/',
+        settled: '/boards',
+        page: BoardsPage,
+      );
+      await show(
+        tester,
+        state: const AuthState.unauthenticated(),
+        requested: '/login/',
+        settled: '/login',
+        page: LoginPage,
+      );
+    });
+
     testWidgets('реактивный редирект при смене состояния AuthBloc', (
       tester,
     ) async {

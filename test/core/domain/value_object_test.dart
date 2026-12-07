@@ -27,11 +27,13 @@ void main() {
       expect(
         invalid.getOrCrash,
         throwsA(
-          isA<UnexpectedValueError<String>>().having(
-            (error) => error.valueFailure,
-            'valueFailure',
-            failure,
-          ),
+          isA<UnexpectedValueError<String>>()
+              .having((error) => error.valueFailure, 'valueFailure', failure)
+              .having(
+                (error) => error.toString(),
+                'toString',
+                'UnexpectedValueError($failure)',
+              ),
         ),
       );
     });

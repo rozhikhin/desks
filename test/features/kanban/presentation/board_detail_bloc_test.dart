@@ -112,6 +112,29 @@ void main() {
         ),
       ],
     );
+
+    blocTest<BoardDetailBloc, BoardDetailState>(
+      'повторный started после завершения потока не подписывается снова',
+      setUp: () {
+        when(() => _service.watchBoard(ownerId: _ownerId, boardId: _boardId))
+            .thenAnswer((_) => Stream.value(Right(_detail())));
+      },
+      build: () => BoardDetailBloc(_service, boardsService),
+      act: (bloc) async {
+        bloc.add(
+          const BoardDetailEvent.started(ownerId: _ownerId, boardId: _boardId),
+        );
+        await bloc.stream.first;
+        bloc.add(
+          const BoardDetailEvent.started(ownerId: _ownerId, boardId: _boardId),
+        );
+      },
+      expect: () => [BoardDetailState(isLoading: false, detail: _detail())],
+      verify: (_) {
+        verify(() => _service.watchBoard(ownerId: _ownerId, boardId: _boardId))
+            .called(1);
+      },
+    );
   });
 
   group('openspec/specs/kanban/lists.md — Requirement: Создание', () {

@@ -132,6 +132,48 @@ void main() {
       addTearDown(second.close);
       expect(await _count(second, 'users'), 1);
     });
+
+    test(
+      'onUpgrade отказывается от миграции и не удаляет строки users',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync(
+          'app_database_upgrade_',
+        );
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
+        final dbPath = '${tempDir.path}/app.db';
+        final before = File(dbPath);
+
+        final first = AppDatabase(NativeDatabase(before));
+        await first.customStatement(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 1)",
+        );
+        await first.close();
+
+        final upgrading = _RefusingUpgradeDatabase(NativeDatabase(before));
+        addTearDown(upgrading.close);
+        await expectLater(
+          upgrading.customSelect('SELECT COUNT(*) AS c FROM users').get(),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('No migration from schema'),
+            ),
+          ),
+        );
+
+        final again = AppDatabase(NativeDatabase(File(dbPath)));
+        addTearDown(again.close);
+        expect(await _count(again, 'users'), 1);
+        expect(before.existsSync(), isTrue);
+        expect(before.lengthSync(), greaterThan(0));
+      },
+    );
   });
 
   group('openspec/specs/auth/spec.md — Requirement: Регистрация', () {
@@ -161,6 +203,13 @@ void main() {
       expect(await _count(database, 'users'), 2);
     });
   });
+}
+
+final class _RefusingUpgradeDatabase extends AppDatabase {
+  new(super.e);
+
+  @override
+  int get schemaVersion => 2;
 }
 
 AppDatabase _memory() {
