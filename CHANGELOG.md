@@ -5,6 +5,22 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 проект придерживается [семантического версионирования](https://semver.org/lang/ru/).
 
+## [1.0.1] - 2026-12-07
+
+Патч-релиз: собственная иконка приложения в меню Ubuntu и в окне «Доски».
+
+База данных: схема Drift не менялась (`schemaVersion = 1`). Миграция не требуется.
+
+### Добавлено
+
+- Векторная (`SVG`) и растровая (`256×256 PNG`) иконки `ru.itwk.desks`
+  в `linux/packaging/icons/`. Пакет `.deb` устанавливает их в тему `hicolor`:
+  `/usr/share/icons/hicolor/scalable/apps/ru.itwk.desks.svg` и
+  `/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png`.
+  Ярлык содержит `Icon=ru.itwk.desks`. Linux-раннер вызывает
+  `gtk_window_set_icon_name(window, APPLICATION_ID)`.
+  Документация сборки `.deb` обновлена.
+
 ## [1.0.0] - 2026-12-07
 
 Первый релиз локального офлайн-канбана Desks для Ubuntu Desktop (x64).
