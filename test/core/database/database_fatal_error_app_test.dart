@@ -1,8 +1,8 @@
+import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/core/database/database_fatal_error_app.dart';
 
 void main() {
   testWidgets('openspec/project.md — Надёжность данных: '

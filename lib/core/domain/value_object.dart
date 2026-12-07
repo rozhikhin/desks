@@ -1,6 +1,6 @@
+import 'package:desks/core/domain/value_failure.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' show immutable;
-import 'package:trello_clone/core/domain/value_failure.dart';
 
 /// Immutable domain value validated into [Either].
 @immutable

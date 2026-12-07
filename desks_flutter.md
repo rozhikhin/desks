@@ -1,4 +1,4 @@
-# Архитектура и пошаговая реализация аналога Trello на Flutter
+# Архитектура и пошаговая реализация Desks на Flutter
 
 Локальное десктопное приложение-канбан для **Ubuntu Desktop**. Проект строится на пересечении четырёх методологий:
 
@@ -37,7 +37,7 @@ openspec/
 
 * **Фреймворк:** Flutter (последняя стабильная версия с поддержкой Linux desktop), Dart 3, Null Safety.
 * **Локализация:** SDK-зависимость `flutter_localizations` с `Locale('ru')` и делегатами Material/Widgets/Cupertino в `MaterialApp.router`.
-* **Linux-идентификаторы:** `APPLICATION_ID = com.example.trello_clone` (валидный rDNS с точкой — обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` 2.2.2 для каталога `~/.local/share/com.example.trello_clone`), `BINARY_NAME = trello_clone` (имя исполняемого файла).
+* **Linux-идентификаторы:** `APPLICATION_ID = ru.itwk.desks` (валидный rDNS с точкой — обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` 2.2.2 для каталога `~/.local/share/ru.itwk.desks`), `BINARY_NAME = desks` (имя исполняемого файла).
 * **База данных:** `drift`, `sqlite3_flutter_libs`, путь через `path_provider` (`<applicationSupport>/app.db`) и `path`.
 * **State management:** `flutter_bloc` + `bloc_concurrency` (`sequential()` для последовательной обработки перемещений в `BoardDetailBloc`) + `bloc_test`.
 * **Ошибки:** `fpdart` (`Either<Failure, Success>`, `Option`, `Unit`).
@@ -137,7 +137,7 @@ test/
     └── kanban/
 ```
 
-Импорты только вида `package:trello_clone/...`.
+Импорты только вида `package:desks/...`.
 
 ### Сессия, `AuthBloc` и роутер
 
@@ -261,7 +261,7 @@ linter:
 ```
 
 * Файлы: `snake_case.dart`.
-* Импорты: `package:trello_clone/...`.
+* Импорты: `package:desks/...`.
 * Сущности, состояния BLoC и value objects — через `freezed`.
 * Форматирование: `dart format --line-length 80`.
 
@@ -285,8 +285,8 @@ linter:
 
 ### Этап 0. Каркас
 
-1. `flutter create --org com.example --platforms=linux --project-name trello_clone .` (из корня репозитория, рядом с `openspec/`).
-2. Проверить в `linux/CMakeLists.txt`: `APPLICATION_ID` остаётся валидным rDNS `com.example.trello_clone`, `BINARY_NAME` — `trello_clone`; `getApplicationSupportDirectory()` на Ubuntu возвращает `~/.local/share/com.example.trello_clone`.
+1. `flutter create --org ru.itwk --platforms=linux --project-name desks .` (из корня репозитория, рядом с `openspec/`).
+2. Проверить в `linux/CMakeLists.txt`: `APPLICATION_ID` остаётся валидным rDNS `ru.itwk.desks`, `BINARY_NAME` — `desks`; `getApplicationSupportDirectory()` на Ubuntu возвращает `~/.local/share/ru.itwk.desks`.
 3. Зависимости: `flutter_localizations` (SDK), `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`, `flutter_bloc`, `bloc_concurrency`, `fpdart`, `freezed_annotation`, `get_it`, `flutter_secure_storage`, `cryptography`, `go_router`, `uuid`.
 4. Dev-зависимости: `build_runner`, `drift_dev`, `freezed`, `very_good_analysis`, `mocktail`, `bloc_test`, `integration_test`.
 5. `analysis_options.yaml` и проверка, что Linux-сборка видит `libsecret`.
@@ -317,4 +317,4 @@ linter:
 1. `dart analyze` — без замечаний.
 2. `flutter test --coverage` — все сценарии спецификаций покрыты тестами; отчёт покрытия используется для поиска пропущенных ветвей.
 3. Сквозные `integration_test` на Linux, включая сбой записи сессии после регистрации.
-4. Ручная проверка на Ubuntu: Keyring доступен, файл базы лежит в `~/.local/share/com.example.trello_clone/app.db`, системные контекстные меню на русском, перетаскивание мышью с автопрокруткой сохраняется после перезапуска, сбой backup не меняет исходную базу.
+4. Ручная проверка на Ubuntu: Keyring доступен, файл базы лежит в `~/.local/share/ru.itwk.desks/app.db`, системные контекстные меню на русском, перетаскивание мышью с автопрокруткой сохраняется после перезапуска, сбой backup не меняет исходную базу.

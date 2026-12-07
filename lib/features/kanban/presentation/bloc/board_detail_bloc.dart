@@ -1,13 +1,13 @@
 import 'package:bloc_concurrency/bloc_concurrency.dart';
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/domain/board_detail.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/presentation/bloc/board_detail_event.dart';
+import 'package:desks/features/kanban/presentation/bloc/board_detail_state.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
-import 'package:trello_clone/features/kanban/domain/board_detail.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_event.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_state.dart';
 
 /// Open board for `/boards/:boardId`.
 ///

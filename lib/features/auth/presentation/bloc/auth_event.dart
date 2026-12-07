@@ -1,5 +1,5 @@
+import 'package:desks/features/auth/domain/user.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
 
 part 'auth_event.freezed.dart';
 

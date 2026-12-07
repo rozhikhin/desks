@@ -1,24 +1,24 @@
 import 'dart:async';
 
+import 'package:desks/core/database/app_database.dart' as db;
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_color.dart';
+import 'package:desks/features/kanban/domain/board_detail.dart';
+import 'package:desks/features/kanban/domain/board_list.dart';
+import 'package:desks/features/kanban/domain/board_title.dart';
+import 'package:desks/features/kanban/domain/card_description.dart';
+import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
+import 'package:desks/features/kanban/domain/kanban_card.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/list_title.dart';
+import 'package:desks/features/kanban/domain/position.dart';
+import 'package:desks/features/kanban/domain/position_calculator.dart';
+import 'package:desks/features/kanban/infrastructure/kanban_dao.dart';
+import 'package:desks/features/kanban/infrastructure/kanban_mappers.dart';
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/database/app_database.dart' as db;
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_color.dart';
-import 'package:trello_clone/features/kanban/domain/board_detail.dart';
-import 'package:trello_clone/features/kanban/domain/board_list.dart';
-import 'package:trello_clone/features/kanban/domain/board_title.dart';
-import 'package:trello_clone/features/kanban/domain/card_description.dart';
-import 'package:trello_clone/features/kanban/domain/card_title.dart';
-import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
-import 'package:trello_clone/features/kanban/domain/list_title.dart';
-import 'package:trello_clone/features/kanban/domain/position.dart';
-import 'package:trello_clone/features/kanban/domain/position_calculator.dart';
-import 'package:trello_clone/features/kanban/infrastructure/kanban_dao.dart';
-import 'package:trello_clone/features/kanban/infrastructure/kanban_mappers.dart';
 
 /// SQLite boards, columns, and cards.
 ///

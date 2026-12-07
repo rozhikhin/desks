@@ -1,5 +1,5 @@
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:flutter/material.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
 /// One palette entry from `openspec/specs/kanban/boards.md`.
 final class BoardPaletteColor {

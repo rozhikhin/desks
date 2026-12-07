@@ -1,11 +1,11 @@
 import 'dart:io';
 
+import 'package:desks/core/database/database_bootstrap.dart';
+import 'package:desks/core/database/database_bootstrap_failure.dart';
+import 'package:desks/core/domain/failure.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:sqlite3/sqlite3.dart';
-import 'package:trello_clone/core/database/database_bootstrap.dart';
-import 'package:trello_clone/core/database/database_bootstrap_failure.dart';
-import 'package:trello_clone/core/domain/failure.dart';
 
 void main() {
   group('openspec/project.md — Надёжность данных', () {

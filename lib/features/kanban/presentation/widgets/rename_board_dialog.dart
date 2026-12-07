@@ -1,6 +1,6 @@
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:flutter/material.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
-import 'package:trello_clone/features/kanban/presentation/kanban_failure_mapper.dart';
 
 /// AlertDialog «Переименовать доску».
 ///

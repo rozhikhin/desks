@@ -1,7 +1,7 @@
+import 'package:desks/core/database/tables.dart';
+import 'package:desks/features/auth/infrastructure/users_dao.dart';
+import 'package:desks/features/kanban/infrastructure/kanban_dao.dart';
 import 'package:drift/drift.dart';
-import 'package:trello_clone/core/database/tables.dart';
-import 'package:trello_clone/features/auth/infrastructure/users_dao.dart';
-import 'package:trello_clone/features/kanban/infrastructure/kanban_dao.dart';
 
 part 'app_database.g.dart';
 

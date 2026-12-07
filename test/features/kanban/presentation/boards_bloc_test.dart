@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_color.dart';
+import 'package:desks/features/kanban/domain/board_title.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_bloc.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_color.dart';
-import 'package:trello_clone/features/kanban/domain/board_title.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_bloc.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_event.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_state.dart';
 
 const _ownerId = UniqueId.fromTrustedString(
   '550e8400-e29b-41d4-a716-446655440000',

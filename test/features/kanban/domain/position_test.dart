@@ -1,8 +1,8 @@
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/core/domain/value_object.dart';
+import 'package:desks/features/kanban/domain/position.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/core/domain/value_object.dart';
-import 'package:trello_clone/features/kanban/domain/position.dart';
 
 void main() {
   group('openspec/specs/kanban/ordering.md — '

@@ -1,9 +1,9 @@
+import 'package:desks/core/domain/failure.dart';
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/user.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trello_clone/core/domain/failure.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
 
 void main() {
   group('openspec/specs/auth/spec.md — Requirement: Регистрация', () {

@@ -1,5 +1,5 @@
+import 'package:desks/core/domain/failure.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/core/domain/failure.dart';
 
 part 'database_bootstrap_failure.freezed.dart';
 

@@ -1,6 +1,6 @@
 # План атомарных задач (Этапы 0–4)
 
-Этот файл разбивает реализацию из `trello_flutter.md` на **18 атомарных шагов**, рассчитанных на выполнение агентскими сессиями (в том числе быстрыми и бюджетными моделями).
+Этот файл разбивает реализацию из `desks_flutter.md` на **18 атомарных шагов**, рассчитанных на выполнение агентскими сессиями (в том числе быстрыми и бюджетными моделями).
 
 ## Правила работы по шагам
 
@@ -71,21 +71,21 @@
 ## Этап 0. Каркас
 
 ### `T-01` — Инициализация Flutter Linux-проекта и зависимостей
-* **Читать:** `openspec/project.md`, `trello_flutter.md` (§2, §6, §8).
+* **Читать:** `openspec/project.md`, `desks_flutter.md` (§2, §6, §8).
 * **Сделать:**
-  * Выполнить в корне репозитория `flutter create --org com.example --platforms=linux --project-name trello_clone .`.
+  * Выполнить в корне репозитория `flutter create --org ru.itwk --platforms=linux --project-name desks .`.
   * Прописать зависимости в `pubspec.yaml` (`flutter_localizations`, `drift`, `sqlite3_flutter_libs`, `sqlite3`, `path_provider`, `path`, `flutter_bloc`, `bloc_concurrency`, `fpdart`, `freezed_annotation`, `get_it`, `flutter_secure_storage`, `cryptography`, `go_router`, `uuid`) и dev-зависимости (`build_runner`, `drift_dev`, `freezed`, `very_good_analysis`, `mocktail`, `bloc_test`, `integration_test`).
-  * Создать `analysis_options.yaml` из `trello_flutter.md` §6.
-  * Проверить `linux/CMakeLists.txt`: `APPLICATION_ID` = `com.example.trello_clone`, `BINARY_NAME` = `trello_clone`.
+  * Создать `analysis_options.yaml` из `desks_flutter.md` §6.
+  * Проверить `linux/CMakeLists.txt`: `APPLICATION_ID` = `ru.itwk.desks`, `BINARY_NAME` = `desks`.
 * **Проверка:**
   `flutter pub get && dart analyze && flutter build linux --debug`
 
 ### `T-02` — Базовая структура папок, DI, тема и локализация
-* **Читать:** `openspec/project.md`, `trello_flutter.md` (§3, §8).
+* **Читать:** `openspec/project.md`, `desks_flutter.md` (§3, §8).
 * **Сделать:**
   * Создать каркас каталогов `lib/core/{di,database,domain,router,theme}` и `lib/features/{auth,kanban}/{domain,application,infrastructure,presentation}`.
   * Настроить `lib/core/di/injection.dart` (ручной `get_it`), базовую светлую тему с русским заголовком окна «Доски» и `MaterialApp.router` с `Locale('ru')` и `GlobalMaterialLocalizations`/`GlobalWidgetsLocalizations`/`GlobalCupertinoLocalizations`.
-  * Добавить smoke-тест проверки `Locale('ru')` и задокументировать/проверить фактический путь `getApplicationSupportDirectory()` на Ubuntu (`~/.local/share/com.example.trello_clone`).
+  * Добавить smoke-тест проверки `Locale('ru')` и задокументировать/проверить фактический путь `getApplicationSupportDirectory()` на Ubuntu (`~/.local/share/ru.itwk.desks`).
 * **Проверка:**
   `dart format --set-exit-if-changed --line-length 80 lib test && dart analyze && flutter test`
 
@@ -94,7 +94,7 @@
 ## Этап 1. Core
 
 ### `T-03` — Core Domain (`UniqueId`, `ValueObject`, базовые ошибки)
-* **Читать:** `openspec/project.md`, `trello_flutter.md` (§3).
+* **Читать:** `openspec/project.md`, `desks_flutter.md` (§3).
 * **Сделать:**
   * Реализовать `UniqueId` (генерация UUID v4, `fromUniqueString`), базовый `ValueObject` и общие типы ошибок.
   * Написать unit-тесты в `test/core/domain/`.
@@ -102,7 +102,7 @@
   `dart analyze && flutter test test/core/domain/`
 
 ### `T-04` — `DatabaseBootstrap` (integrity check + атомарный SQLite backup)
-* **Читать:** `openspec/project.md` (Надёжность данных), `trello_flutter.md` (§4), шпаргалку №1 выше.
+* **Читать:** `openspec/project.md` (Надёжность данных), `desks_flutter.md` (§4), шпаргалку №1 выше.
 * **Сделать:**
   * Реализовать `DatabaseBootstrap` с инъекцией пути файла, `targetSchemaVersion` и хука миграции/ошибки backup для тестов.
   * Покрыть файловыми тестами в `test/core/database/database_bootstrap_test.dart`: чистая БД, повреждённый файл (`PRAGMA quick_check` fail, файл не изменён), создание `app.db.pre-migration-v1` при апгрейде, сохранение существующего валидного `pre-migration-v1` без перезаписи, отмена миграции и удаление `.tmp` при сбое backup.
@@ -110,7 +110,7 @@
   `dart analyze && flutter test test/core/database/database_bootstrap_test.dart`
 
 ### `T-05` — `AppDatabase` (Drift), фатальный экран и каркас `GoRouter`
-* **Читать:** `openspec/project.md`, `openspec/specs/auth/spec.md` (Редиректы), `trello_flutter.md` (§3, §4).
+* **Читать:** `openspec/project.md`, `openspec/specs/auth/spec.md` (Редиректы), `desks_flutter.md` (§3, §4).
 * **Сделать:**
   * Описать 4 таблицы Drift (`users`, `boards`, `board_lists`, `cards`), индексы, `PRAGMA foreign_keys = ON`, `schemaVersion = 1` и прогнать `build_runner`.
   * Создать экран фатальной ошибки БД («Не удалось открыть данные. Файл базы не изменён.») и связать запуск в `main.dart` с `DatabaseBootstrap` до монтирования `GoRouter`.
@@ -141,7 +141,7 @@
   `dart run build_runner build --delete-conflicting-outputs && dart analyze && flutter test test/features/auth/infrastructure/`
 
 ### `T-08` — Auth Application (`AuthService`)
-* **Читать:** `openspec/specs/auth/spec.md`, `trello_flutter.md` (§3).
+* **Читать:** `openspec/specs/auth/spec.md`, `desks_flutter.md` (§3).
 * **Сделать:**
   * Реализовать `AuthService` (`register`, `login`, `getCurrentUser`, `logout`), включая проверку совпадения пароля до хеширования и все 6 сценариев `getCurrentUser`.
   * Написать тесты с `mocktail` в `test/features/auth/application/`.
@@ -162,7 +162,7 @@
 ## Этап 3. Kanban
 
 ### `T-10` — Kanban Domain и алгоритм позиций
-* **Читать:** `openspec/specs/kanban/ordering.md`, `boards.md`, `lists.md`, `cards.md`, `trello_flutter.md` (§3).
+* **Читать:** `openspec/specs/kanban/ordering.md`, `boards.md`, `lists.md`, `cards.md`, `desks_flutter.md` (§3).
 * **Сделать:**
   * Реализовать VO (`BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor` с палитрой из 8 цветов, `Position` с инвариантом `isFinite && > 0`), сущности (`Board`, `BoardList`, `KanbanCard`), агрегаты (`BoardDetail`, `BoardListWithCards`), `KanbanFailure`, `IKanbanRepository`.
   * Реализовать чистый доменный калькулятор позиций и перенумерации (включая зазор `< 0.001` и вставку в начало при `first < 0.002`).
@@ -171,7 +171,7 @@
   `dart run build_runner build --delete-conflicting-outputs && dart analyze && flutter test test/features/kanban/domain/`
 
 ### `T-11` — Вертикальный срез: Kanban Infrastructure (чтение и создание)
-* **Читать:** `openspec/specs/kanban/boards.md`, `lists.md`, `cards.md`, `trello_flutter.md` (§3, §4).
+* **Читать:** `openspec/specs/kanban/boards.md`, `lists.md`, `cards.md`, `desks_flutter.md` (§3, §4).
 * **Сделать:**
   * Реализовать `KanbanDao`, мапперы и первую часть `SqliteKanbanRepository`: `watchBoards`, `createBoard`, `watchBoard` (`Stream<Either<KanbanFailure, BoardDetail>>`), `createList`, `createCard`.
   * Покрыть Drift in-memory тестами в `test/features/kanban/infrastructure/` (сортировки `created_at DESC, id ASC` и `position ASC, id ASC`, скрытие чужих досок, `boardNotFound` в `watchBoard`).
@@ -214,7 +214,7 @@
   `dart analyze && flutter test test/features/kanban/infrastructure/ test/features/kanban/application/`
 
 ### `T-16` — Техпрототип и интеграция DnD на `/boards/:boardId`
-* **Читать:** `openspec/specs/kanban/lists.md`, `cards.md`, `trello_flutter.md` (§5), шпаргалку №2 выше.
+* **Читать:** `openspec/specs/kanban/lists.md`, `cards.md`, `desks_flutter.md` (§5), шпаргалку №2 выше.
 * **Сделать:**
   * Подключить трансформер `sequential()` из `bloc_concurrency` для событий перестановки/переноса в `BoardDetailBloc`.
   * Собрать и интегрировать `Draggable` / `DragTarget` (левая кнопка мыши без long-press): индикатор места вставки, пустая колонка как цель, автопрокрутка у краёв, явный горизонтальный `Scrollbar` для ряда колонок и вертикальные `Scrollbar` внутри колонок без конфликта с `Draggable`, отмена и no-op без вызова сервиса.
@@ -227,7 +227,7 @@
 ## Этап 4. Проверка
 
 ### `T-17` — Сквозные `integration_test` на Linux
-* **Читать:** `openspec/specs/auth/spec.md`, `trello_flutter.md` (§7, §8).
+* **Читать:** `openspec/specs/auth/spec.md`, `desks_flutter.md` (§7, §8).
 * **Сделать:**
   * Написать 3 сквозных теста в `integration_test/`:
     1. Регистрация → доска → колонка → карточка → перезапуск с сохранённым `current_user_id` → данные на месте.
@@ -237,10 +237,10 @@
   `flutter test -d linux integration_test/`
 
 ### `T-18` — Финальный аудит качества и ручная проверка на Ubuntu
-* **Читать:** `openspec/project.md`, `trello_flutter.md` (§8).
+* **Читать:** `openspec/project.md`, `desks_flutter.md` (§8).
 * **Сделать:**
   * Проверить отсутствие замечаний `dart format` и `dart analyze`.
   * Прогнать `flutter test --coverage`, проверить, что каждый сценарий из `openspec/specs/` покрыт минимум одним тестом.
-  * Выполнить ручную проверку на Ubuntu Desktop: GNOME Keyring, путь `~/.local/share/com.example.trello_clone/app.db`, русские контекстные меню, перетаскивание мышью с автопрокруткой, неизменность `app.db` при сбое backup.
+  * Выполнить ручную проверку на Ubuntu Desktop: GNOME Keyring, путь `~/.local/share/ru.itwk.desks/app.db`, русские контекстные меню, перетаскивание мышью с автопрокруткой, неизменность `app.db` при сбое backup.
 * **Проверка:**
   `dart format --set-exit-if-changed --line-length 80 lib test integration_test && dart analyze && flutter test --coverage`

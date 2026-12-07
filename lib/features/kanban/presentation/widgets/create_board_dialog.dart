@@ -1,10 +1,10 @@
+import 'package:desks/features/kanban/domain/board_color.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_bloc.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
+import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trello_clone/features/kanban/domain/board_color.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_bloc.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_event.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_state.dart';
-import 'package:trello_clone/features/kanban/presentation/kanban_failure_mapper.dart';
 
 /// AlertDialog «Создать доску».
 ///

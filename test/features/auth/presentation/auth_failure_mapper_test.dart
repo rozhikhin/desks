@@ -1,6 +1,6 @@
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/presentation/auth_failure_mapper.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/presentation/auth_failure_mapper.dart';
 
 void main() {
   group('openspec/specs/auth/spec.md — '

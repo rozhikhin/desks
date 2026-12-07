@@ -1,21 +1,21 @@
 import 'dart:async';
 
+import 'package:desks/features/auth/presentation/auth_failure_mapper.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_bloc.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
+import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
+import 'package:desks/features/kanban/presentation/widgets/create_board_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/rename_board_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/features/auth/presentation/auth_failure_mapper.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_event.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_bloc.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_event.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_state.dart';
-import 'package:trello_clone/features/kanban/presentation/kanban_failure_mapper.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/create_board_dialog.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/rename_board_dialog.dart';
 
 /// Board list for `/boards`.
 class BoardsPage extends StatelessWidget {

@@ -1,6 +1,6 @@
+import 'package:desks/core/domain/failure.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trello_clone/core/domain/failure.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
 void main() {
   group('openspec/specs/kanban/boards.md, lists.md, cards.md — '

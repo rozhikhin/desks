@@ -1,7 +1,7 @@
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_list.dart';
+import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_list.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
 
 part 'board_detail.freezed.dart';
 

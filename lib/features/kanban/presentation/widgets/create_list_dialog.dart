@@ -1,9 +1,9 @@
+import 'package:desks/features/kanban/presentation/bloc/board_detail_bloc.dart';
+import 'package:desks/features/kanban/presentation/bloc/board_detail_event.dart';
+import 'package:desks/features/kanban/presentation/bloc/board_detail_state.dart';
+import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_bloc.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_event.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_state.dart';
-import 'package:trello_clone/features/kanban/presentation/kanban_failure_mapper.dart';
 
 /// AlertDialog «Новая колонка».
 ///

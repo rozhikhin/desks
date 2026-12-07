@@ -1,22 +1,22 @@
 import 'dart:io';
 
+import 'package:desks/app.dart';
+import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/database/database_bootstrap.dart';
+import 'package:desks/core/di/injection.dart';
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
+import 'package:desks/features/auth/presentation/pages/login_page.dart';
+import 'package:desks/features/auth/presentation/pages/register_page.dart';
+import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
+import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:trello_clone/app.dart';
-import 'package:trello_clone/core/database/app_database.dart';
-import 'package:trello_clone/core/database/database_bootstrap.dart';
-import 'package:trello_clone/core/di/injection.dart';
-import 'package:trello_clone/features/auth/infrastructure/session_storage.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_event.dart';
-import 'package:trello_clone/features/auth/presentation/pages/login_page.dart';
-import 'package:trello_clone/features/auth/presentation/pages/register_page.dart';
-import 'package:trello_clone/features/kanban/presentation/pages/board_detail_page.dart';
-import 'package:trello_clone/features/kanban/presentation/pages/boards_page.dart';
 
 const _password = 'Secret123!';
 const _green = Color(0xFF519839);
@@ -36,7 +36,7 @@ void main() {
 
   setUp(() {
     _session = _FakeSessionStorage();
-    final dir = Directory.systemTemp.createTempSync('trello_clone_e2e_');
+    final dir = Directory.systemTemp.createTempSync('desks_e2e_');
     _tempDir = dir;
     _dbPath = path.join(dir.path, 'app.db');
   });
@@ -242,7 +242,7 @@ Future<void> boot(WidgetTester tester) async {
   final database = AppDatabase(NativeDatabase(File(_dbPath)));
   configureDependencies(database: database, sessionStorage: _session);
   sl<AuthBloc>().add(const AuthEvent.started());
-  await tester.pumpWidget(TrelloApp(key: UniqueKey()));
+  await tester.pumpWidget(DesksApp(key: UniqueKey()));
 }
 
 Future<void> openRegister(WidgetTester tester) async {

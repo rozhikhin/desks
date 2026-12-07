@@ -1,23 +1,23 @@
 ---
-description: Core SDD/DDD/TDD standards and OpenSpec SSOT rules for Trello Clone (Flutter Linux Desktop)
+description: Core SDD/DDD/TDD standards and OpenSpec SSOT rules for Desks (Flutter Linux Desktop)
 alwaysApply: true
 ---
 
-# Trello Clone — Project Rules
+# Desks — Project Rules
 
 ## Single Source of Truth (SDD)
 - Product rules, MVP scope, validation, ordering math, and Russian UI strings live strictly in `openspec/project.md` and `openspec/specs/`. Read the relevant spec before writing code.
-- Technical architecture, DDD layers, contracts, and stage plan live in `trello_flutter.md`; atomic step-by-step execution plan lives in `openspec/tasks.md`. If a conflict appears, `openspec/` wins.
+- Technical architecture, DDD layers, contracts, and stage plan live in `desks_flutter.md`; atomic step-by-step execution plan lives in `openspec/tasks.md`. If a conflict appears, `openspec/` wins.
 
 ## Platform & Stack Discipline
 - Target: Ubuntu 22.04/24.04 LTS x64 Flutter Linux desktop only (no Android/iOS/Web).
 - Do not add unapproved packages. Forbidden: `json_serializable`, `injectable`.
 - Use `flutter_bloc` + `bloc_concurrency` (`sequential()` for DnD), `drift` + `sqlite3_flutter_libs`, `fpdart`, `freezed`, manual `get_it`, `go_router`, `flutter_localizations` (`Locale('ru')`), `cryptography` (PBKDF2 via `Isolate.run`), `flutter_secure_storage`, `uuid`.
-- Keep Linux `APPLICATION_ID = com.example.trello_clone` (rDNS) and `BINARY_NAME = trello_clone`.
+- Keep Linux `APPLICATION_ID = ru.itwk.desks` (rDNS) and `BINARY_NAME = desks`.
 
 ## DDD, Style & TDD
 - Layers: `domain` (pure Dart, `fpdart`/`freezed` only) -> `application` (3 services: `AuthService`, `BoardsService`, `BoardDetailService`) -> `infrastructure` -> `presentation`.
-- Imports must always use `package:trello_clone/...`. Format with `dart format --line-length 80` and satisfy `very_good_analysis` + strict analyzer flags.
+- Imports must always use `package:desks/...`. Format with `dart format --line-length 80` and satisfy `very_good_analysis` + strict analyzer flags.
 - Presentation maps typed `Failure` values 1-to-1 to Russian strings from `openspec/specs/`; never parse exception messages in UI and never set `TextField.maxLength` (domain validates `String.length`).
 - Follow Red -> Green -> Refactor; cover every OpenSpec `Scenario:` with a test whose `group`/`test` name traces back to that `Requirement`/`Scenario`, and mark completed steps `[x]` in `openspec/tasks.md`.
 - Never silently deviate from `openspec/`; if a contract change is needed, document it in `openspec/changes/` first.
@@ -26,3 +26,8 @@ alwaysApply: true
 - Never delete or recreate `app.db` on corruption or migration failure; run `PRAGMA quick_check` and pre-migration SQLite backup before Drift `onUpgrade` (never overwrite an existing valid `pre-migration-v<N>`).
 - Never fall back from GNOME Keyring to an unencrypted file.
 - `reorderLists` and `moveCard` accept `targetIndex` and compute neighbors/renumbering inside one SQLite transaction.
+
+## Releases & Git Workflow
+- Develop each new version in a dedicated git branch created from `main`, run full automated and manual checks, and merge into `main` only after testing passes.
+- Maintain a per-version changelog in `CHANGELOG.md` for every release (version, date, user-facing changes, and any DB `schemaVersion` migration notes).
+- Never commit built `.deb` artifacts to git; tag each merged release on `main` as `v<VERSION>` and publish the `.deb` with its `.sha256` checksum and changelog notes to GitHub/GitLab Releases.

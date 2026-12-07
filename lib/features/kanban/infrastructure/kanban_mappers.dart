@@ -1,14 +1,14 @@
-import 'package:trello_clone/core/database/app_database.dart' as db;
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_color.dart';
-import 'package:trello_clone/features/kanban/domain/board_list.dart';
-import 'package:trello_clone/features/kanban/domain/board_title.dart';
-import 'package:trello_clone/features/kanban/domain/card_description.dart';
-import 'package:trello_clone/features/kanban/domain/card_title.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
-import 'package:trello_clone/features/kanban/domain/list_title.dart';
-import 'package:trello_clone/features/kanban/domain/position.dart';
+import 'package:desks/core/database/app_database.dart' as db;
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_color.dart';
+import 'package:desks/features/kanban/domain/board_list.dart';
+import 'package:desks/features/kanban/domain/board_title.dart';
+import 'package:desks/features/kanban/domain/card_description.dart';
+import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/kanban_card.dart';
+import 'package:desks/features/kanban/domain/list_title.dart';
+import 'package:desks/features/kanban/domain/position.dart';
 
 /// Maps a stored board row to the domain entity.
 Board toDomainBoard(db.Board row) {

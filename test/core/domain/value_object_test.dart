@@ -1,8 +1,8 @@
+import 'package:desks/core/domain/failure.dart';
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/core/domain/value_object.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/failure.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/core/domain/value_object.dart';
 
 void main() {
   group('openspec/project.md — Данные и валидация — ValueObject', () {

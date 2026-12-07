@@ -1,28 +1,28 @@
 import 'dart:async';
 
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
+import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_list.dart';
+import 'package:desks/features/kanban/domain/kanban_card.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/presentation/bloc/board_detail_bloc.dart';
+import 'package:desks/features/kanban/presentation/bloc/board_detail_event.dart';
+import 'package:desks/features/kanban/presentation/bloc/board_detail_state.dart';
+import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
+import 'package:desks/features/kanban/presentation/widgets/board_columns.dart';
+import 'package:desks/features/kanban/presentation/widgets/create_card_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/create_list_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/edit_card_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/rename_board_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/rename_list_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
-import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_list.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_bloc.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_event.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/board_detail_state.dart';
-import 'package:trello_clone/features/kanban/presentation/kanban_failure_mapper.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/board_columns.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/create_card_dialog.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/create_list_dialog.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/edit_card_dialog.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/rename_board_dialog.dart';
-import 'package:trello_clone/features/kanban/presentation/widgets/rename_list_dialog.dart';
 
 /// Open board for `/boards/:boardId`.
 class BoardDetailPage extends StatelessWidget {

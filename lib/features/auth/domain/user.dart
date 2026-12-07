@@ -1,6 +1,6 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
 
 part 'user.freezed.dart';
 

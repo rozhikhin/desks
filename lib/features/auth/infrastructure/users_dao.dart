@@ -1,6 +1,6 @@
+import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/database/tables.dart';
 import 'package:drift/drift.dart';
-import 'package:trello_clone/core/database/app_database.dart';
-import 'package:trello_clone/core/database/tables.dart';
 
 part 'users_dao.g.dart';
 

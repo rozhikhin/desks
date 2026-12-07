@@ -1,6 +1,6 @@
+import 'package:desks/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:trello_clone/core/theme/app_theme.dart';
 
 /// Standalone window shown when `app.db` cannot be opened.
 ///

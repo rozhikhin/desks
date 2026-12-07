@@ -1,15 +1,15 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/user.dart';
+import 'package:desks/features/auth/presentation/cubit/login_form_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
-import 'package:trello_clone/features/auth/presentation/cubit/login_form_cubit.dart';
 
 const _userId = '550e8400-e29b-41d4-a716-446655440000';
 

@@ -1,4 +1,4 @@
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
 
 /// Russian text for [failure], taken from the auth spec table.
 ///

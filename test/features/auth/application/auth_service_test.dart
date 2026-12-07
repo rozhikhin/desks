@@ -1,13 +1,13 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/i_auth_repository.dart';
+import 'package:desks/features/auth/domain/password.dart';
+import 'package:desks/features/auth/domain/user.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
-import 'package:trello_clone/features/auth/domain/i_auth_repository.dart';
-import 'package:trello_clone/features/auth/domain/password.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
 
 const _rawEmail = '  User@Example.com  ';
 const _normalizedEmail = 'user@example.com';

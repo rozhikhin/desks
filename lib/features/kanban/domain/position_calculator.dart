@@ -1,5 +1,5 @@
+import 'package:desks/features/kanban/domain/position.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/features/kanban/domain/position.dart';
 
 part 'position_calculator.freezed.dart';
 

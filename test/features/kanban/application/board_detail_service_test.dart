@@ -1,20 +1,20 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_color.dart';
+import 'package:desks/features/kanban/domain/board_detail.dart';
+import 'package:desks/features/kanban/domain/board_list.dart';
+import 'package:desks/features/kanban/domain/board_title.dart';
+import 'package:desks/features/kanban/domain/card_description.dart';
+import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
+import 'package:desks/features/kanban/domain/kanban_card.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/list_title.dart';
+import 'package:desks/features/kanban/domain/position.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_color.dart';
-import 'package:trello_clone/features/kanban/domain/board_detail.dart';
-import 'package:trello_clone/features/kanban/domain/board_list.dart';
-import 'package:trello_clone/features/kanban/domain/board_title.dart';
-import 'package:trello_clone/features/kanban/domain/card_description.dart';
-import 'package:trello_clone/features/kanban/domain/card_title.dart';
-import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
-import 'package:trello_clone/features/kanban/domain/list_title.dart';
-import 'package:trello_clone/features/kanban/domain/position.dart';
 
 const _ownerId = UniqueId.fromTrustedString(
   '550e8400-e29b-41d4-a716-446655440000',

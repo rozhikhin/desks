@@ -1,6 +1,6 @@
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trello_clone/features/auth/infrastructure/session_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

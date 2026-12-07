@@ -1,16 +1,16 @@
+import 'package:desks/core/database/app_database.dart' as db;
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/i_auth_repository.dart';
+import 'package:desks/features/auth/domain/password.dart';
+import 'package:desks/features/auth/domain/user.dart';
+import 'package:desks/features/auth/infrastructure/password_hasher.dart';
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
+import 'package:desks/features/auth/infrastructure/users_dao.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:sqlite3/sqlite3.dart'
     show SqlError, SqlExtendedError, SqliteException;
-import 'package:trello_clone/core/database/app_database.dart' as db;
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
-import 'package:trello_clone/features/auth/domain/i_auth_repository.dart';
-import 'package:trello_clone/features/auth/domain/password.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
-import 'package:trello_clone/features/auth/infrastructure/password_hasher.dart';
-import 'package:trello_clone/features/auth/infrastructure/session_storage.dart';
-import 'package:trello_clone/features/auth/infrastructure/users_dao.dart';
 
 /// SQLite users plus the `current_user_id` session key.
 ///

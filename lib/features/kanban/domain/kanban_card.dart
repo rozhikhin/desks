@@ -1,8 +1,8 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/domain/card_description.dart';
+import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/position.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/domain/card_description.dart';
-import 'package:trello_clone/features/kanban/domain/card_title.dart';
-import 'package:trello_clone/features/kanban/domain/position.dart';
 
 part 'kanban_card.freezed.dart';
 

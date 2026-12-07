@@ -1,7 +1,7 @@
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/features/kanban/domain/list_title.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/features/kanban/domain/list_title.dart';
 
 void main() {
   group('openspec/specs/kanban/lists.md — Requirement: Создание', () {

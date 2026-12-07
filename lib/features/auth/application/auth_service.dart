@@ -1,9 +1,9 @@
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/i_auth_repository.dart';
+import 'package:desks/features/auth/domain/password.dart';
+import 'package:desks/features/auth/domain/user.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
-import 'package:trello_clone/features/auth/domain/i_auth_repository.dart';
-import 'package:trello_clone/features/auth/domain/password.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
 
 /// Registration, sign-in, session restore, and sign-out.
 ///

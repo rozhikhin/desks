@@ -1,6 +1,6 @@
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
 part 'boards_state.freezed.dart';
 

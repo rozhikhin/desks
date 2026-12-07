@@ -1,7 +1,7 @@
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
 
 void main() {
   group('openspec/specs/auth/spec.md — '

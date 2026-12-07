@@ -1,21 +1,21 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/router/app_router.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/user.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
+import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_detail.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/core/router/app_router.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/domain/email_address.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
-import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_detail.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
 void main() {
   setUpAll(() {

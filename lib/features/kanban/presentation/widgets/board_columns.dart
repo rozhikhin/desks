@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/domain/board_detail.dart';
+import 'package:desks/features/kanban/domain/board_list.dart';
+import 'package:desks/features/kanban/domain/kanban_card.dart';
+import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:flutter/material.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/domain/board_detail.dart';
-import 'package:trello_clone/features/kanban/domain/board_list.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
-import 'package:trello_clone/features/kanban/presentation/dnd/kanban_dnd.dart';
 
 const _slotExtent = 24.0;
 const _endSlotExtent = 80.0;

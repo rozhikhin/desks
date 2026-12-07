@@ -1,6 +1,6 @@
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/core/domain/value_object.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/core/domain/value_object.dart';
 
 /// Card description after `trim()`, from 0 to [maxLength] code units.
 ///

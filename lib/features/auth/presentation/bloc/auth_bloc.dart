@@ -1,8 +1,8 @@
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_event.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
 
 /// Session gate the router redirects on.
 ///

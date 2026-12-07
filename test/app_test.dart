@@ -1,15 +1,15 @@
+import 'package:desks/app.dart';
+import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/di/injection.dart';
+import 'package:desks/core/router/app_router.dart';
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/app.dart';
-import 'package:trello_clone/core/database/app_database.dart';
-import 'package:trello_clone/core/di/injection.dart';
-import 'package:trello_clone/core/router/app_router.dart';
-import 'package:trello_clone/features/auth/infrastructure/session_storage.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
 
 void main() {
   setUp(() async {
@@ -24,8 +24,8 @@ void main() {
     await sl.reset();
   });
 
-  testWidgets('TrelloApp renders Russian splash titled Доски', (tester) async {
-    await tester.pumpWidget(const TrelloApp());
+  testWidgets('DesksApp renders Russian splash titled Доски', (tester) async {
+    await tester.pumpWidget(const DesksApp());
 
     expect(find.byType(SplashPage), findsOneWidget);
     expect(sl<AuthBloc>().state, const AuthState.unknown());

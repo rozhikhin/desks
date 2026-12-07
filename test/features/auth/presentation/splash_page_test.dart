@@ -1,6 +1,6 @@
+import 'package:desks/features/auth/presentation/pages/splash_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trello_clone/features/auth/presentation/pages/splash_page.dart';
 
 void main() {
   group('openspec/specs/auth/spec.md — Requirement: Старт и автологин', () {

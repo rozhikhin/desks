@@ -1,8 +1,8 @@
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/user.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/domain/user.dart';
 
 part 'login_form_cubit.freezed.dart';
 

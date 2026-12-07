@@ -1,15 +1,15 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/core/domain/value_object.dart';
+import 'package:desks/features/kanban/domain/board_detail.dart';
+import 'package:desks/features/kanban/domain/board_list.dart';
+import 'package:desks/features/kanban/domain/card_description.dart';
+import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
+import 'package:desks/features/kanban/domain/kanban_card.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/list_title.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/core/domain/value_object.dart';
-import 'package:trello_clone/features/kanban/domain/board_detail.dart';
-import 'package:trello_clone/features/kanban/domain/board_list.dart';
-import 'package:trello_clone/features/kanban/domain/card_description.dart';
-import 'package:trello_clone/features/kanban/domain/card_title.dart';
-import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_card.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
-import 'package:trello_clone/features/kanban/domain/list_title.dart';
 
 /// Open-board reads and column and card changes.
 ///

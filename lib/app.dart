@@ -1,16 +1,16 @@
+import 'package:desks/core/di/injection.dart';
+import 'package:desks/core/theme/app_theme.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/core/di/injection.dart';
-import 'package:trello_clone/core/theme/app_theme.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
 
 /// Root widget mounted after the database opens.
-class TrelloApp extends StatelessWidget {
+class DesksApp extends StatelessWidget {
   /// Uses the router and session bloc from [configureDependencies].
   const new({super.key});
 

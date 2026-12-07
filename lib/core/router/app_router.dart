@@ -1,20 +1,20 @@
 import 'dart:async';
 
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
+import 'package:desks/features/auth/presentation/pages/login_page.dart';
+import 'package:desks/features/auth/presentation/pages/register_page.dart';
+import 'package:desks/features/auth/presentation/pages/splash_page.dart';
+import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
+import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_state.dart';
-import 'package:trello_clone/features/auth/presentation/pages/login_page.dart';
-import 'package:trello_clone/features/auth/presentation/pages/register_page.dart';
-import 'package:trello_clone/features/auth/presentation/pages/splash_page.dart';
-import 'package:trello_clone/features/kanban/presentation/pages/board_detail_page.dart';
-import 'package:trello_clone/features/kanban/presentation/pages/boards_page.dart';
 
-export 'package:trello_clone/features/auth/presentation/pages/login_page.dart';
-export 'package:trello_clone/features/auth/presentation/pages/register_page.dart';
-export 'package:trello_clone/features/auth/presentation/pages/splash_page.dart';
-export 'package:trello_clone/features/kanban/presentation/pages/board_detail_page.dart';
-export 'package:trello_clone/features/kanban/presentation/pages/boards_page.dart';
+export 'package:desks/features/auth/presentation/pages/login_page.dart';
+export 'package:desks/features/auth/presentation/pages/register_page.dart';
+export 'package:desks/features/auth/presentation/pages/splash_page.dart';
+export 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
+export 'package:desks/features/kanban/presentation/pages/boards_page.dart';
 
 /// Builds the router bound to [authBloc].
 ///

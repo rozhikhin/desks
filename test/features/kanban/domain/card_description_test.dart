@@ -1,7 +1,7 @@
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/features/kanban/domain/card_description.dart';
 
 void main() {
   group(

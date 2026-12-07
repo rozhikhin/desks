@@ -1,4 +1,4 @@
-# Trello Clone
+# Desks
 
 Локальный канбан для Ubuntu Desktop. Один пользователь на этой машине работает со своими досками. Сеть, синхронизация и совместный доступ в эту версию не входят.
 
@@ -6,10 +6,11 @@
 
 * Ubuntu 22.04 и 24.04 LTS, x64, Flutter Linux desktop.
 * Android, iOS и Web не собираются и не описываются в спецификациях.
-* Имя пакета Dart: `trello_clone`.
-* Организация: `com.example`.
-* Linux-идентификаторы: `APPLICATION_ID = com.example.trello_clone` (валидный rDNS с точкой, обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` для каталога данных `~/.local/share/com.example.trello_clone`), `BINARY_NAME = trello_clone` (имя исполняемого файла).
+* Имя пакета Dart: `desks`.
+* Организация: `ru.itwk`.
+* Linux-идентификаторы: `APPLICATION_ID = ru.itwk.desks` (валидный rDNS с точкой, обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` для каталога данных `~/.local/share/ru.itwk.desks`), `BINARY_NAME = desks` (имя исполняемого файла).
 * Окно одно. Заголовок окна: «Доски».
+* Поставка в формате `.deb`: пакет `desks` (`amd64`), пути установки `/opt/desks/`, `/usr/bin/desks`, `/usr/share/applications/ru.itwk.desks.desktop` (`StartupWMClass=ru.itwk.desks`). Установка, обновление и удаление пакета не затрагивают пользовательские данные (`~/.local/share/ru.itwk.desks/app.db` и GNOME Keyring). Инструкция сборки — в `linux/packaging/deb.md`.
 
 ## Стек
 
@@ -18,7 +19,7 @@
 * `flutter_localizations` (SDK) с `Locale('ru')` и делегатами локализации Material/Widgets/Cupertino в `MaterialApp.router`, чтобы системные контекстные меню и тултипы были на русском.
 * `drift` и `sqlite3_flutter_libs`.
 * `path_provider`: файл базы `<applicationSupportDirectory>/app.db`.
-* На стандартном XDG каталог приложения — `~/.local/share/com.example.trello_clone` (подтверждено для `path_provider_linux` 2.2.2 по `APPLICATION_ID`).
+* На стандартном XDG каталог приложения — `~/.local/share/ru.itwk.desks` (подтверждено для `path_provider_linux` 2.2.2 по `APPLICATION_ID`).
 * `flutter_secure_storage` через libsecret / GNOME Keyring.
 * `cryptography` для PBKDF2-HMAC-SHA256; вычисление и проверка хеша выносятся вне главного UI-изолята через `Isolate.run(...)`.
 * `go_router`, `fpdart`, `freezed`, `get_it`, `uuid`.

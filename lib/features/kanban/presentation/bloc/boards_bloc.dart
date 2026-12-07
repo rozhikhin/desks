@@ -1,8 +1,8 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
+import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_event.dart';
-import 'package:trello_clone/features/kanban/presentation/bloc/boards_state.dart';
 
 /// Board list for `/boards`.
 ///

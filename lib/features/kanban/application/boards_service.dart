@@ -1,12 +1,12 @@
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/domain/value_failure.dart';
+import 'package:desks/core/domain/value_object.dart';
+import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/board_color.dart';
+import 'package:desks/features/kanban/domain/board_title.dart';
+import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:trello_clone/core/domain/unique_id.dart';
-import 'package:trello_clone/core/domain/value_failure.dart';
-import 'package:trello_clone/core/domain/value_object.dart';
-import 'package:trello_clone/features/kanban/domain/board.dart';
-import 'package:trello_clone/features/kanban/domain/board_color.dart';
-import 'package:trello_clone/features/kanban/domain/board_title.dart';
-import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
-import 'package:trello_clone/features/kanban/domain/kanban_failure.dart';
 
 /// Board list, creation, rename, and deletion for the signed-in user.
 ///

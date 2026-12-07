@@ -1,9 +1,9 @@
 import 'dart:io';
 
+import 'package:desks/core/database/database_bootstrap_failure.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' show immutable;
 import 'package:sqlite3/sqlite3.dart';
-import 'package:trello_clone/core/database/database_bootstrap_failure.dart';
 
 /// Copies [source] into [dest] with the SQLite backup API.
 typedef DatabaseBackupAction = Future<void> Function(

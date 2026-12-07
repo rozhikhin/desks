@@ -1,4 +1,4 @@
-# Trello Clone (Ubuntu Desktop / Flutter)
+# Desks (Ubuntu Desktop / Flutter)
 
 Локальный офлайн-канбан для Ubuntu 22.04 / 24.04 LTS (x64) на Flutter с локальной базой SQLite (`drift`) и хранением сессии в GNOME Keyring (`flutter_secure_storage`).
 
@@ -13,7 +13,7 @@
 * [openspec/specs/kanban/lists.md](openspec/specs/kanban/lists.md) — колонки, перестановка, правила владения.
 * [openspec/specs/kanban/cards.md](openspec/specs/kanban/cards.md) — карточки, превью описаний, перетаскивание.
 * [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–4 на 18 атомарных задач с точными командами проверки и шпаргалкой по сложным узлам.
-* [trello_flutter.md](trello_flutter.md) — архитектура (DDD), контракты слоёв, схема БД, Style Guide, стратегия TDD и поэтапный план реализации (Этапы 0–4).
+* [desks_flutter.md](desks_flutter.md) — архитектура (DDD), контракты слоёв, схема БД, Style Guide, стратегия TDD и поэтапный план реализации (Этапы 0–4).
 * [linux/packaging/deb.md](linux/packaging/deb.md) — сборка, установка и удаление `.deb`-пакета для Ubuntu Desktop (x64).
 
 ## Системные зависимости Ubuntu
@@ -29,7 +29,14 @@ sudo apt-get install -y libsecret-1-dev libjsoncpp-dev
 Инициализация каркаса Flutter выполняется из корня репозитория (рядом с `openspec/`):
 
 ```bash
-flutter create --org com.example --platforms=linux --project-name trello_clone .
+flutter create --org ru.itwk --platforms=linux --project-name desks .
 ```
 
-Подробный порядок этапов и список зависимостей — в [trello_flutter.md](trello_flutter.md).
+Подробный порядок этапов и список зависимостей — в [desks_flutter.md](desks_flutter.md).
+
+## Версионирование и релизы
+
+* Каждая новая версия разрабатывается в отдельной ветке от `main`, проходит полное тестирование (форматирование, анализатор, unit/widget- и integration-тесты, проверку `.deb`) и только после этого вливается в `main`.
+* Для каждой версии ведётся журнал изменений в `CHANGELOG.md` (версия, дата, список изменений и примечания по миграциям БД).
+* Готовые `.deb`-пакеты не коммитятся в git — релизы публикуются в GitHub / GitLab Releases по git-тегу `v<VERSION>` вместе с файлом контрольных сумм `.sha256` и заметками из `CHANGELOG.md`.
+* Инструкция по сборке, публикации, обновлению и откату `.deb`-пакета — в [linux/packaging/deb.md](linux/packaging/deb.md).

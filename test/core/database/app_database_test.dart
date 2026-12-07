@@ -1,9 +1,9 @@
 import 'dart:io';
 
+import 'package:desks/core/database/app_database.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trello_clone/core/database/app_database.dart';
 
 void main() {
   group('openspec/project.md — Надёжность данных', () {

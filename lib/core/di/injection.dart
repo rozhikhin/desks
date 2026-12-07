@@ -1,19 +1,19 @@
+import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/router/app_router.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/i_auth_repository.dart';
+import 'package:desks/features/auth/infrastructure/password_hasher.dart';
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
+import 'package:desks/features/auth/infrastructure/sqlite_auth_repository.dart';
+import 'package:desks/features/auth/infrastructure/users_dao.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
+import 'package:desks/features/kanban/infrastructure/kanban_dao.dart';
+import 'package:desks/features/kanban/infrastructure/sqlite_kanban_repository.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/core/database/app_database.dart';
-import 'package:trello_clone/core/router/app_router.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/domain/i_auth_repository.dart';
-import 'package:trello_clone/features/auth/infrastructure/password_hasher.dart';
-import 'package:trello_clone/features/auth/infrastructure/session_storage.dart';
-import 'package:trello_clone/features/auth/infrastructure/sqlite_auth_repository.dart';
-import 'package:trello_clone/features/auth/infrastructure/users_dao.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/kanban/application/board_detail_service.dart';
-import 'package:trello_clone/features/kanban/application/boards_service.dart';
-import 'package:trello_clone/features/kanban/domain/i_kanban_repository.dart';
-import 'package:trello_clone/features/kanban/infrastructure/kanban_dao.dart';
-import 'package:trello_clone/features/kanban/infrastructure/sqlite_kanban_repository.dart';
 
 /// Service locator filled by [configureDependencies].
 final GetIt sl = GetIt.instance;

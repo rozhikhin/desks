@@ -1,18 +1,18 @@
 # Сборка `.deb`-пакета для Ubuntu Desktop (x64)
 
-Инструкция собирает системный `.deb`-пакет `trello-clone` из релизного Flutter Linux-бандла без сторонних утилит — стандартным `dpkg-deb`.
+Инструкция собирает системный `.deb`-пакет `desks` из релизного Flutter Linux-бандла без сторонних утилит — стандартным `dpkg-deb`.
 
 ## Что и куда устанавливает пакет
 
 | Путь в системе | Назначение |
 | --- | --- |
-| `/opt/trello_clone/` | Исполняемый файл `trello_clone`, библиотеки `lib/` и ресурсы `data/` (`RPATH=$ORIGIN/lib`) |
-| `/usr/bin/trello_clone` | Симлинк на `/opt/trello_clone/trello_clone` (запуск из терминала) |
-| `/usr/share/applications/com.example.trello_clone.desktop` | Ярлык в меню приложений Ubuntu (`StartupWMClass=com.example.trello_clone`) |
+| `/opt/desks/` | Исполняемый файл `desks`, библиотеки `lib/` и ресурсы `data/` (`RPATH=$ORIGIN/lib`) |
+| `/usr/bin/desks` | Симлинк на `/opt/desks/desks` (запуск из терминала) |
+| `/usr/share/applications/ru.itwk.desks.desktop` | Ярлык в меню приложений Ubuntu (`StartupWMClass=ru.itwk.desks`) |
 
 Пользовательские данные пакет не трогает ни при установке, ни при обновлении, ни при удалении:
 
-* База SQLite: `~/.local/share/com.example.trello_clone/app.db`
+* База SQLite: `~/.local/share/ru.itwk.desks/app.db`
 * Ключ сессии `current_user_id`: GNOME Keyring (`libsecret` / `org.freedesktop.secrets`)
 
 ## Предварительные требования
@@ -39,17 +39,17 @@ flutter build linux --release
 
 ```bash
 VERSION=1.0.0
-PKG="build/deb/trello-clone_${VERSION}_amd64"
+PKG="build/deb/desks_${VERSION}_amd64"
 
 rm -rf "$PKG"
 mkdir -p \
   "$PKG/DEBIAN" \
-  "$PKG/opt/trello_clone" \
+  "$PKG/opt/desks" \
   "$PKG/usr/bin" \
   "$PKG/usr/share/applications"
 
-cp -a build/linux/x64/release/bundle/. "$PKG/opt/trello_clone/"
-ln -s /opt/trello_clone/trello_clone "$PKG/usr/bin/trello_clone"
+cp -a build/linux/x64/release/bundle/. "$PKG/opt/desks/"
+ln -s /opt/desks/desks "$PKG/usr/bin/desks"
 ```
 
 ### 3. Создать метаданные `DEBIAN/control`
@@ -58,7 +58,7 @@ ln -s /opt/trello_clone/trello_clone "$PKG/usr/bin/trello_clone"
 INSTALLED_SIZE=$(du -sk "$PKG/opt" | awk '{print $1}')
 
 cat > "$PKG/DEBIAN/control" <<EOF
-Package: trello-clone
+Package: desks
 Version: ${VERSION}
 Section: utils
 Priority: optional
@@ -67,7 +67,7 @@ Installed-Size: ${INSTALLED_SIZE}
 Depends: libgtk-3-0t64 | libgtk-3-0, libsecret-1-0
 Recommends: gnome-keyring
 Maintainer: Local Build <dev@localhost>
-Description: Trello Clone — локальный офлайн-канбан
+Description: Desks — локальный офлайн-канбан
  Локальное десктопное приложение-канбан для Ubuntu Desktop
  с базой SQLite и хранением сессии в GNOME Keyring.
 EOF
@@ -76,66 +76,132 @@ EOF
 ### 4. Создать ярлык `.desktop`
 
 ```bash
-cat > "$PKG/usr/share/applications/com.example.trello_clone.desktop" <<'EOF'
+cat > "$PKG/usr/share/applications/ru.itwk.desks.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Доски
-Comment=Локальный офлайн-канбан (Trello Clone)
-Exec=/usr/bin/trello_clone
+Comment=Локальный офлайн-канбан (Desks)
+Exec=/usr/bin/desks
 Terminal=false
 Categories=Office;ProjectManagement;Utility;
-StartupWMClass=com.example.trello_clone
+StartupWMClass=ru.itwk.desks
 EOF
 ```
 
 ### 5. Выставить права и упаковать `.deb`
 
 ```bash
-chmod 0755 "$PKG/DEBIAN" "$PKG/opt/trello_clone/trello_clone"
+chmod 0755 "$PKG/DEBIAN" "$PKG/opt/desks/desks"
 chmod 0644 \
   "$PKG/DEBIAN/control" \
-  "$PKG/usr/share/applications/com.example.trello_clone.desktop"
+  "$PKG/usr/share/applications/ru.itwk.desks.desktop"
 
 dpkg-deb --root-owner-group --build "$PKG"
 ```
 
-Готовый файл появится по пути `build/deb/trello-clone_1.0.0_amd64.deb` (каталог `build/` уже в `.gitignore`).
+Готовый файл появится по пути `build/deb/desks_1.0.0_amd64.deb` (каталог `build/` уже в `.gitignore`).
+
+## Хранение и публикация релизов (`.deb`)
+
+Готовые `.deb`-пакеты **не коммитятся в git** (иначе бинарники раздуют историю репозитория), а каталог `build/deb/` удаляется при `flutter clean`. Релизные сборки разных версий хранятся в **GitHub / GitLab Releases** с привязкой к git-тегу:
+
+1. После слияния протестированной ветки в `main` создайте аннотированный тег и отправьте его в удалённый репозиторий:
+
+```bash
+git checkout main
+git tag -a "v${VERSION}" -m "Release ${VERSION}"
+git push origin "v${VERSION}"
+```
+
+2. Посчитайте контрольную сумму собранного пакета:
+
+```bash
+(cd build/deb && sha256sum "desks_${VERSION}_amd64.deb" > "desks_${VERSION}_amd64.deb.sha256")
+```
+
+3. Опубликуйте релиз по тегу `v${VERSION}`, прикрепив `.deb`, файл `.sha256` и описание изменений из `CHANGELOG.md` (пример для GitHub CLI):
+
+```bash
+gh release create "v${VERSION}" \
+  "build/deb/desks_${VERSION}_amd64.deb" \
+  "build/deb/desks_${VERSION}_amd64.deb.sha256" \
+  --title "Desks v${VERSION}" \
+  --notes-from-tag
+```
+
+*(Либо скопируйте секцию версии из `CHANGELOG.md` в заметки релиза вручную / через `--notes-file`.)*
 
 ## Установка, обновление и удаление
 
-### Установка (или обновление новой версией)
+### Установка
 
 ```bash
-sudo apt install ./build/deb/trello-clone_1.0.0_amd64.deb
+sudo apt install ./build/deb/desks_1.0.0_amd64.deb
 ```
 
 Проверка содержимого и метаданных пакета до установки:
 
 ```bash
-dpkg-deb --info build/deb/trello-clone_1.0.0_amd64.deb
-dpkg-deb --contents build/deb/trello-clone_1.0.0_amd64.deb
+dpkg-deb --info build/deb/desks_1.0.0_amd64.deb
+dpkg-deb --contents build/deb/desks_1.0.0_amd64.deb
 ```
+
+### Обновление и откат
+
+**Процесс выпуска новой версии:**
+
+* Каждая новая версия разрабатывается в отдельной git-ветке от `main` (например, `feat/<name>` или `release/1.1.0`), а не напрямую в `main`.
+* Для каждой версии ведётся журнал изменений в `CHANGELOG.md` (номер версии, дата, список добавленных возможностей, изменений и исправлений, а также заметки о миграциях БД при смене `schemaVersion`).
+* Перед слиянием в `main` ветка полностью тестируется (`dart format`, `dart analyze`, `flutter test`, `flutter test -d linux integration_test/` и проверка собранного `.deb`). Только после успешной проверки ветка вливается в `main`.
+
+1. Закройте запущенное приложение **«Доски»** перед обновлением.
+2. Поднимите версию в `pubspec.yaml` (например, `1.1.0+2`), обновите `CHANGELOG.md` и задайте новое значение `VERSION` (например, `1.1.0`) при сборке `.deb` — оно попадает в `Version:` внутри `DEBIAN/control`.
+3. Установите новый `.deb` поверх предыдущей версии:
+
+```bash
+sudo apt install ./build/deb/desks_1.1.0_amd64.deb
+```
+
+Если `Version` не менялась (например, пересборка той же `1.0.0`), используйте переустановку:
+
+```bash
+sudo apt install --reinstall ./build/deb/desks_1.0.0_amd64.deb
+```
+
+**Данные и миграции БД при обновлении:**
+
+* `apt`/`dpkg` обновляет только системные файлы в `/opt/desks/`, `/usr/bin/desks` и `/usr/share/applications/ru.itwk.desks.desktop`.
+* База `~/.local/share/ru.itwk.desks/app.db` и сессия в GNOME Keyring не затрагиваются — все доски и автологин сохраняются.
+* Если в новой версии выросла `schemaVersion` базы, при первом запуске `DatabaseBootstrap` автоматически проверит целостность `app.db` (`PRAGMA quick_check`), сохранит резервную копию `~/.local/share/ru.itwk.desks/app.db.pre-migration-v<N>` и выполнит транзакционную миграцию.
+
+**Откат на предыдущую версию:**
+
+```bash
+sudo apt install --allow-downgrades ./build/deb/desks_1.0.0_amd64.deb
+```
+
+Если новая версия уже успела мигрировать схему БД, перед запуском старой версии закройте приложение и замените `app.db` файлом `app.db.pre-migration-v<N>` (предварительно сохранив копию текущей `app.db`).
 
 ### Запуск
 
 * Из меню приложений Ubuntu: **«Доски»**
-* Из терминала: `trello_clone`
+* Из терминала: `desks`
 
 ### Удаление
 
 ```bash
-sudo apt remove trello-clone
+sudo apt remove desks
 ```
 
-База `~/.local/share/com.example.trello_clone/app.db` и запись в GNOME Keyring при этом сохраняются. Если нужно удалить и локальные данные пользователя:
+База `~/.local/share/ru.itwk.desks/app.db` и запись в GNOME Keyring при этом сохраняются. Если нужно удалить и локальные данные пользователя:
 
 ```bash
-rm -rf ~/.local/share/com.example.trello_clone
+rm -rf ~/.local/share/ru.itwk.desks
 ```
 
 ## Опционально: добавить иконку приложения
 
 Если позже добавите PNG-иконку (например, `256x256`):
 
-1. Скопируйте её в `$PKG/usr/share/icons/hicolor/256x256/apps/com.example.trello_clone.png` (`chmod 0644`).
-2. Добавьте в `.desktop`-файл строку `Icon=com.example.trello_clone`.
+1. Скопируйте её в `$PKG/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png` (`chmod 0644`).
+2. Добавьте в `.desktop`-файл строку `Icon=ru.itwk.desks`.

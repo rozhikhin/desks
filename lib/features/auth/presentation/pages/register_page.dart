@@ -1,14 +1,14 @@
 import 'dart:async';
 
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/presentation/auth_failure_mapper.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
+import 'package:desks/features/auth/presentation/cubit/register_form_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:trello_clone/features/auth/application/auth_service.dart';
-import 'package:trello_clone/features/auth/domain/auth_failure.dart';
-import 'package:trello_clone/features/auth/presentation/auth_failure_mapper.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:trello_clone/features/auth/presentation/bloc/auth_event.dart';
-import 'package:trello_clone/features/auth/presentation/cubit/register_form_cubit.dart';
 
 /// Registration form for `/register`.
 class RegisterPage extends StatelessWidget {

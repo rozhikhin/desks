@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:desks/features/auth/infrastructure/password_hasher.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trello_clone/features/auth/infrastructure/password_hasher.dart';
 
 void main() {
   const hasher = PasswordHasher();
