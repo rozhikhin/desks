@@ -17,11 +17,17 @@
 
 ```text
 openspec/
-├── project.md                 # Устав проекта, платформа, стек, границы MVP, надёжность БД, угрозы
+├── project.md                 # Продуктовый устав, границы MVP, правила переносимости
 ├── tasks.md                   # Разбивка Этапов 0–4 и последующих задач (T-01…T-21) с командами проверки
 ├── roadmap.md                 # Запланированные Post-MVP инициативы (не действующий контракт)
 ├── changes/                   # Предложения об изменении принятых контрактов
+├── fixtures/                  # Кросс-стековые тест-векторы (validation_vectors.json, ordering_vectors.json)
+├── platforms/
+│   ├── linux_flutter.md       # Платформенный профиль Ubuntu Desktop / Flutter / SQLite / Keyring
+│   └── web_symfony.md         # Целевой веб-профиль PHP Symfony / Doctrine / PostgreSQL
 └── specs/
+    ├── use_cases.md           # Переносимые контракты команд/запросов и маппинг ошибок
+    ├── data_model.md          # ER-диаграмма и портативный SQL-контракт
     ├── auth/
     │   └── spec.md            # Регистрация, вход, сессия, выход, редиректы, тексты и ошибки Auth
     └── kanban/
@@ -31,7 +37,7 @@ openspec/
         └── cards.md           # Карточки, превью описания, диалоги, перетаскивание
 ```
 
-Изменения уже принятых контрактов оформляются в `openspec/changes/` до правки кода и затем синхронизируются с `openspec/project.md` и `openspec/specs/`.
+Изменения уже принятых контрактов оформляются в `openspec/changes/` до правки кода и затем синхронизируются с `openspec/project.md`, `openspec/specs/` и соответствующим `openspec/platforms/*.md`.
 
 ---
 
@@ -39,7 +45,7 @@ openspec/
 
 * **Фреймворк:** Flutter (`>=3.50.0 <4.0.0`) с поддержкой Linux desktop, Dart 3, Null Safety.
 * **Локализация:** SDK-зависимость `flutter_localizations` с `Locale('ru')` и делегатами Material/Widgets/Cupertino в `MaterialApp.router`.
-* **Linux-идентификаторы и пути:** заданы в `openspec/project.md` (`ru.itwk.desks` / `.dev`, `BINARY_NAME = desks`, каталоги XDG Data/State и ключ GNOME Keyring).
+* **Linux-идентификаторы и пути:** заданы в `openspec/platforms/linux_flutter.md` (`ru.itwk.desks` / `.dev`, `BINARY_NAME = desks`, каталоги XDG Data/State и ключ GNOME Keyring).
 * **База данных:** `drift` (с нативным `libsqlite3.so` из Native Assets hook `sqlite3`), путь через `path_provider` (`<applicationSupport>/app.db`) и `path`.
 * **State management:** `flutter_bloc` + `bloc_concurrency` (`sequential()` для последовательной обработки перемещений в `BoardDetailBloc`) + `bloc_test`.
 * **Ошибки:** `fpdart` (`Either<Failure, Success>`, `Option`, `Unit`).
@@ -227,7 +233,7 @@ CREATE INDEX idx_cards_list_pos ON cards(list_id, position);
 4. **Открытие Drift и миграция:** открывается `AppDatabase` с `PRAGMA foreign_keys = ON` и `PRAGMA busy_timeout = 5000`, выполняется транзакционная `onUpgrade` и контрольный `SELECT 1`. При успехе `markMigrationSucceeded` архивирует backup с UTC-меткой времени и удаляет маркер; при откате миграции показывается фатальный экран, `app.db` не сбрасывается.
 5. **Тестируемость миграций:** `DatabaseBootstrap` принимает целевую `schemaVersion`, часы и обработчик миграции через инъекцию, чтобы файловые тесты и `SchemaVerifier` (по `drift_schemas/`) могли проверять все выпущенные версии.
 
-Политика безопасности данных и модель угроз зафиксированы в `openspec/project.md`.
+Политика безопасности данных, bootstrap-жизненный цикл и модель угроз для десктопной поставки зафиксированы в `openspec/platforms/linux_flutter.md` и `openspec/project.md`.
 
 ---
 

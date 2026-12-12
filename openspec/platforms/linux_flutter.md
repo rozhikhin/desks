@@ -1,0 +1,56 @@
+# Профиль платформы: Linux Desktop (Flutter)
+
+Этот документ задаёт платформенно-зависимую реализацию продуктовых спецификаций (`openspec/specs/`) для целевой десктопной поставки на **Ubuntu 22.04 / 24.04 LTS (x64)**. Архитектура кода по слоям описана в [desks_flutter.md](../../desks_flutter.md), сборка `.deb` — в [linux/packaging/deb.md](../../linux/packaging/deb.md).
+
+## 1. Идентификаторы, процесс и пути хранения
+
+* **ОС и архитектура:** Ubuntu 22.04 / 24.04 LTS, `x64`, Flutter Linux Desktop (Android, iOS и Web в рамках этого профиля не собираются).
+* **Пакет Dart / организация:** `desks` / `ru.itwk`.
+* **Linux-идентификаторы (`linux/CMakeLists.txt`):**
+  * `Release`: `APPLICATION_ID = ru.itwk.desks`
+  * `Debug` / `Profile`: `APPLICATION_ID = ru.itwk.desks.dev` (валидный rDNS для `GtkApplication` / `g_application_id_is_valid`, изолирующий разработку от установленного пакета)
+  * `BINARY_NAME = desks`, заголовок окна — «Доски».
+* **Один экземпляр (`linux/runner/my_application.cc`):** один процесс на пользовательском D-Bus session и одно `GtkWindow` (без `G_APPLICATION_NON_UNIQUE`). Повторный запуск фокусирует существующее окно через `gtk_window_present` и завершается с кодом `0`. Повторная активация, пришедшая до первого кадра, откладывается через `first_frame_received` / `present_after_first_frame` до сигнала `first-frame`. `argc == 0` при разборе `argv` защищён.
+* **Каталоги XDG:**
+  * База SQLite (`path_provider`, `path_provider_linux` 2.2.2): `<applicationSupportDirectory>/app.db` — `~/.local/share/ru.itwk.desks/app.db` (`Release`) или `~/.local/share/ru.itwk.desks.dev/app.db` (`Debug`/`Profile`).
+  * Ротируемый лог (`AppLogger`): `$XDG_STATE_HOME/<appId>/desks.log` (по умолчанию `~/.local/state/ru.itwk.desks/desks.log` или `.dev`), до 2 файлов по 1 МБ, с редактированием email, токенов и PBKDF2-хешей.
+* **GNOME Keyring:** `flutter_secure_storage` через `libsecret` (`org.freedesktop.secrets`), единственный ключ `current_user_id` (`Release`) или `current_user_id.dev` (`Debug`/`Profile`). Фолбэк в открытый файл запрещён.
+
+## 2. Стек и зависимости (`pubspec.yaml`)
+
+* **SDK:** Flutter `>=3.50.0 <4.0.0`, Dart 3, Null Safety, `flutter_localizations` (`Locale('ru')`).
+* **State management:** `flutter_bloc` + `bloc_concurrency` (`sequential()` в `BoardDetailBloc` для `reorderLists` и `moveCard`).
+* **БД:** `drift` с нативным `libsqlite3.so`, поставляемым пакетом `sqlite3` через Native Assets hook Flutter (EOL-пакет `sqlite3_flutter_libs` удалён).
+* **Безопасность и идентификаторы:** `cryptography` (PBKDF2-HMAC-SHA256), `flutter_secure_storage`, `uuid` (UUID v4).
+* **Прочие:** `go_router`, `fpdart`, `freezed`, `get_it` (ручная регистрация; `json_serializable` и `injectable` запрещены), `path_provider`, `path`.
+* **Системные пакеты Ubuntu:** `libsecret-1-dev` (плюс `binutils` и `dpkg` для сборки `.deb`; `dbus-x11` и `xvfb` для e2e-тестов).
+
+## 3. Адаптация правил Auth и валидации
+
+* **Длина строк:** в Dart-домене (`EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`) длина проверяется через `String.length` (UTF-16 code units). В UI-полях `TextField` не задаётся `maxLength`, чтобы пользователь получал явную доменную ошибку вместо тихого усечения. При работе с текстом из BMP (ASCII и кириллица) поведение совпадает с Unicode code points (`openspec/project.md`).
+* **Хеш пароля (`PasswordHasher`):**
+  * Алгоритм: PBKDF2-HMAC-SHA256, `100 000` итераций, соль 16 байт (`Random.secure()`), хеш 32 байта.
+  * Формат в `users.password_hash`: `pbkdf2_sha256$100000$<salt_base64>$<hash_base64>` (Base64 RFC 4648 с padding).
+  * Выполнение вынесено из UI-изолята через `Isolate.run(...)`; сравнение за постоянное время; строки с числом итераций `< 1` или `> 1 000 000` отклоняются до запуска изолята.
+  * В `SqliteAuthRepository.login` при отсутствии пользователя выполняется фиктивная PBKDF2-проверка (`_dummyPasswordHash`) для выравнивания времени ответа.
+* **Сериализация сессии:** `AuthService` сериализует операции чтения/записи сессии и публикует `sessionChanges` в `AuthBloc`, чтобы вход/выход после закрытия формы не терялись. Пароль маскируется (`***`) в `ValueFailure` и `toString()`.
+* **Адаптация маршрутов (`go_router`):** при невалидном `boardId` (ошибка `UniqueId.fromUniqueString`) `BoardDetailPage` перенаправляет на `/boards`.
+
+## 4. Надёжность SQLite, bootstrap и диагностика
+
+* **Версия схемы:** единый источник истины — `AppDatabase.latestSchemaVersion` (`1`), эталон — `drift_schemas/drift_schema_v1.json`, проверка — `SchemaVerifier` (`test/core/database/schema_migration_test.dart`).
+* **Параметры соединения (`beforeOpen`):** `PRAGMA foreign_keys = ON;` и `PRAGMA busy_timeout = 5000;`.
+* **Bootstrap-фаза (`DatabaseBootstrap`) до монтирования `GoRouter`:**
+  1. Для существующего `app.db` проверяется `lengthSync() > 0`, файл открывается в `OpenMode.readWrite` (crash-recovery hot `-journal` или WAL/`-wal`/`-shm`), выполняется `PRAGMA quick_check`, затем соединение переводится в `PRAGMA query_only = ON`.
+  2. Читается `PRAGMA user_version`. Непустая существующая БД с `user_version <= 0` отклоняется как `corruptedDatabase`.
+  3. Если `0 < user_version < targetSchemaVersion`: при наличии активного маркера `app.db.migration-in-progress-v<from>-to-v<to>` и валидного `app.db.pre-migration-v<from>` (проверенного через `quick_check` и `user_version == from`) существующий бэкап сохраняется; иначе создаётся `.tmp` через SQLite backup API, проверяется (`quick_check` + `user_version == from`) и атомарно переименовывается; перед `onUpgrade` записывается маркер незавершённой миграции.
+  4. Открывается `AppDatabase`, выполняется транзакционная `onUpgrade` и контрольный `SELECT 1`. После успеха `DatabaseBootstrap.markMigrationSucceeded(...)` архивирует бэкап с UTC-меткой времени и удаляет маркер.
+  5. Сбои `openFailed` (`SQLITE_PERM`, `SQLITE_BUSY`, `SQLITE_LOCKED`, `SQLITE_READONLY*`, `SQLITE_IOERR`, `SQLITE_CANTOPEN`), `corruptedDatabase` (`SQLITE_CORRUPT`, `SQLITE_NOTADB`, провал `quick_check`, невалидный `user_version`), `backupFailed` и `migrationFailed` / `unsupportedSchemaVersion` перехватываются без модификации `app.db`, логируются в `AppLogger` (вместе с `FlutterError.onError` и `PlatformDispatcher.onError`) и выводят `DatabaseFatalErrorApp` (с причиной, путями к БД и логу и подтверждением неизменности файла).
+
+## 5. UX-детали на Flutter Desktop и поставка
+
+* **Диалоги (`DialogActionCubit`):** все 7 диалогов блокируют кнопку подтверждения (с индикатором прогресса), `Escape` (`PopScope(canPop: !state.isSubmitting)`) и «Отмена» во время отправки. Вне отправки `Escape` закрывает диалог без сохранения; `Enter` отправляет однострочные формы и вставляет перенос в многострочном описании карточки.
+* **Превью карточки:** под названием на плитке отображается до 2 строк (`maxLines: 2, overflow: TextOverflow.ellipsis`).
+* **Прокрутка и DnD:** явные `Scrollbar` по горизонтали для колонок и по вертикали для карточек без конфликта с `Draggable` / `DragTarget` (левая кнопка мыши без long-press).
+* **Локальная модель угроз:** учётные записи разделяют профили одного рабочего места ОС; `app.db` не шифруется и не защищает от чтения пользователем с доступом к домашнему каталогу или разблокированному сеансу.
+* **Упаковка `.deb` и CI:** воспроизводимая сборка `./tool/build_deb.sh` (версия из `pubspec.yaml`, динамический `libc6 (>= ...)`, `DEBIAN/postinst` / `postrm`, `.sha256`, опциональный `lintian`) и GitHub Actions `.github/workflows/ci.yml`. Пути установки: `/opt/desks/`, `/usr/bin/desks`, `/usr/share/applications/ru.itwk.desks.desktop`, `/usr/share/icons/hicolor/{scalable,256x256}/apps/ru.itwk.desks.*`.

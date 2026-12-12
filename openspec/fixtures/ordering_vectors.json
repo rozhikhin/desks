@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "step": 1024.0,
+  "min_gap": 0.001,
+  "cases": [
+    {
+      "name": "empty_container",
+      "neighbors": [],
+      "target_index": 0,
+      "expected_position": 1024.0,
+      "expected_renumbered": null
+    },
+    {
+      "name": "append_to_end",
+      "neighbors": [1024.0, 2048.0],
+      "target_index": 2,
+      "expected_position": 3072.0,
+      "expected_renumbered": null
+    },
+    {
+      "name": "prepend_before_first",
+      "neighbors": [1024.0, 2048.0],
+      "target_index": 0,
+      "expected_position": 512.0,
+      "expected_renumbered": null
+    },
+    {
+      "name": "insert_between_neighbors",
+      "neighbors": [1024.0, 2048.0],
+      "target_index": 1,
+      "expected_position": 1536.0,
+      "expected_renumbered": null
+    },
+    {
+      "name": "move_card_between_b_and_c",
+      "neighbors": [2048.0, 3072.0],
+      "target_index": 1,
+      "expected_position": 2560.0,
+      "expected_renumbered": null
+    },
+    {
+      "name": "prepend_at_exact_min_gap_no_renumber",
+      "neighbors": [0.002],
+      "target_index": 0,
+      "expected_position": 0.001,
+      "expected_renumbered": null
+    },
+    {
+      "name": "prepend_below_min_gap_triggers_renumber",
+      "neighbors": [0.0019],
+      "target_index": 0,
+      "expected_position": 512.0,
+      "expected_renumbered": [1024.0]
+    },
+    {
+      "name": "between_below_min_gap_triggers_renumber",
+      "neighbors": [100.0, 100.0019],
+      "target_index": 1,
+      "expected_position": 1536.0,
+      "expected_renumbered": [1024.0, 2048.0]
+    },
+    {
+      "name": "equal_neighbors_trigger_renumber",
+      "neighbors": [1024.0, 1024.0],
+      "target_index": 1,
+      "expected_position": 1536.0,
+      "expected_renumbered": [1024.0, 2048.0]
+    },
+    {
+      "name": "overflow_append_triggers_renumber",
+      "neighbors": [1e308],
+      "target_index": 1,
+      "expected_position": 2048.0,
+      "expected_renumbered": [1024.0]
+    }
+  ],
+  "range_errors": [
+    {
+      "name": "negative_target_index",
+      "neighbors": [1024.0, 2048.0],
+      "target_index": -1
+    },
+    {
+      "name": "target_index_past_length",
+      "neighbors": [1024.0, 2048.0],
+      "target_index": 3
+    }
+  ]
+}

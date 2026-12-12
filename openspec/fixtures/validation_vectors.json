@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "unicode_length_note": "Test vectors intentionally stay within Unicode BMP (ASCII and Cyrillic) so length checks behave identically in Dart String.length (UTF-16 code units) and PHP mb_strlen(..., 'UTF-8') (Unicode code points).",
+  "email": {
+    "max_length": 254,
+    "valid": [
+      {
+        "name": "simple_lowercase",
+        "input": "user@example.com",
+        "normalized": "user@example.com"
+      },
+      {
+        "name": "trimmed_and_lowercased",
+        "input": "  User.Name+tag@Example.COM \t",
+        "normalized": "user.name+tag@example.com"
+      },
+      {
+        "name": "exact_max_length_254",
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com",
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com"
+      }
+    ],
+    "invalid": [
+      {
+        "name": "empty",
+        "input": "",
+        "error": "invalidEmail"
+      },
+      {
+        "name": "whitespace_only",
+        "input": "   \t\n ",
+        "error": "invalidEmail"
+      },
+      {
+        "name": "missing_tld_dot",
+        "input": "user@example",
+        "error": "invalidEmail"
+      },
+      {
+        "name": "missing_at_sign",
+        "input": "user.example.com",
+        "error": "invalidEmail"
+      },
+      {
+        "name": "internal_whitespace",
+        "input": "user name@example.com",
+        "error": "invalidEmail"
+      },
+      {
+        "name": "multiple_at_signs",
+        "input": "a@b@example.com",
+        "error": "invalidEmail"
+      },
+      {
+        "name": "exceeds_max_length_255",
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com",
+        "error": "invalidEmail"
+      }
+    ]
+  },
+  "password": {
+    "min_length": 8,
+    "max_length": 128,
+    "valid": [
+      {
+        "name": "exact_min_length_8",
+        "input": "Secret1!",
+        "value": "Secret1!"
+      },
+      {
+        "name": "eight_spaces_without_trim",
+        "input": "        ",
+        "value": "        "
+      },
+      {
+        "name": "preserves_edge_spaces",
+        "input": "  Пароль12  ",
+        "value": "  Пароль12  "
+      },
+      {
+        "name": "exact_max_length_128",
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "invalid": [
+      {
+        "name": "empty",
+        "input": "",
+        "error": "invalidPassword"
+      },
+      {
+        "name": "too_short_7_chars",
+        "input": "1234567",
+        "error": "invalidPassword"
+      },
+      {
+        "name": "seven_spaces",
+        "input": "       ",
+        "error": "invalidPassword"
+      },
+      {
+        "name": "too_long_129_chars",
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "error": "invalidPassword"
+      }
+    ]
+  },
+  "title": {
+    "applies_to": [
+      "board",
+      "list",
+      "card"
+    ],
+    "min_trimmed_length": 1,
+    "max_trimmed_length": 100,
+    "valid": [
+      {
+        "name": "single_char",
+        "input": "А",
+        "normalized": "А"
+      },
+      {
+        "name": "trimmed_cyrillic",
+        "input": "  Доска задач №1 \t",
+        "normalized": "Доска задач №1"
+      },
+      {
+        "name": "exact_100_after_trim",
+        "input": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ",
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "invalid": [
+      {
+        "name": "empty",
+        "input": "",
+        "error": "emptyTitle"
+      },
+      {
+        "name": "whitespace_only",
+        "input": "   \t\n  ",
+        "error": "emptyTitle"
+      },
+      {
+        "name": "too_long_101_after_trim",
+        "input": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ",
+        "error": "titleTooLong"
+      }
+    ]
+  },
+  "card_description": {
+    "min_trimmed_length": 0,
+    "max_trimmed_length": 2000,
+    "valid": [
+      {
+        "name": "empty",
+        "input": "",
+        "normalized": ""
+      },
+      {
+        "name": "whitespace_becomes_empty",
+        "input": "   \n\t  ",
+        "normalized": ""
+      },
+      {
+        "name": "trims_edges_keeps_internal_newlines",
+        "input": "\n  Первая строка\n\nВторая строка  \n",
+        "normalized": "Первая строка\n\nВторая строка"
+      }
+    ],
+    "invalid_max_length": 2000
+  },
+  "board_color": {
+    "default": "#0079BF",
+    "valid_palette": [
+      "#0079BF",
+      "#D29034",
+      "#519839",
+      "#B04632",
+      "#89609E",
+      "#CD5A91",
+      "#4BBF6B",
+      "#00AECC"
+    ],
+    "invalid": [
+      {
+        "name": "lowercase_hex",
+        "input": "#0079bf",
+        "error": "invalidColor"
+      },
+      {
+        "name": "missing_hash",
+        "input": "0079BF",
+        "error": "invalidColor"
+      },
+      {
+        "name": "not_in_palette",
+        "input": "#FFFFFF",
+        "error": "invalidColor"
+      },
+      {
+        "name": "empty",
+        "input": "",
+        "error": "invalidColor"
+      },
+      {
+        "name": "trailing_space",
+        "input": "#0079BF ",
+        "error": "invalidColor"
+      }
+    ]
+  },
+  "uuid": {
+    "valid": [
+      "550e8400-e29b-41d4-a716-446655440000",
+      "123e4567-e89b-42d3-a456-426614174000",
+      "123E4567-E89B-42D3-A456-426614174000"
+    ],
+    "invalid": [
+      "",
+      "board-1",
+      "not-a-uuid",
+      "550e8400-e29b-41d4-a716-44665544000",
+      "550e8400-e29b-41d4-a716-446655440000 "
+    ]
+  }
+}

@@ -1,0 +1,109 @@
+# Логическая модель данных
+
+Этот документ задаёт переносимую схему данных Desks (сущности, связи, ограничения, индексы и сортировки), общую для локального SQLite-хранилища (Flutter) и серверной СУБД (PostgreSQL / MySQL в PHP Symfony).
+
+## 1. ER-диаграмма
+
+```mermaid
+erDiagram
+    USERS ||--o{ BOARDS : owns
+    BOARDS ||--o{ BOARD_LISTS : contains
+    BOARD_LISTS ||--o{ CARDS : contains
+
+    USERS {
+        uuid id PK
+        string email UK "UNIQUE case-insensitive"
+        string password_hash
+        int64 created_at "UTC ms"
+    }
+
+    BOARDS {
+        uuid id PK
+        uuid owner_id FK "CASCADE"
+        string title
+        string color_hex
+        int64 created_at "UTC ms"
+    }
+
+    BOARD_LISTS {
+        uuid id PK
+        uuid board_id FK "CASCADE"
+        string title
+        float64 position "position > 0"
+    }
+
+    CARDS {
+        uuid id PK
+        uuid list_id FK "CASCADE"
+        string title
+        text description "DEFAULT ''"
+        float64 position "position > 0"
+        int64 created_at "UTC ms"
+    }
+```
+
+## 2. Портативный SQL-контракт (эталон)
+
+```sql
+CREATE TABLE users (
+  id            VARCHAR(36) PRIMARY KEY,
+  email         VARCHAR(254) NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at    BIGINT NOT NULL
+);
+
+-- Уникальность email без учёта регистра обязательна
+-- SQLite: UNIQUE COLLATE NOCASE
+-- PostgreSQL: CREATE UNIQUE INDEX uq_users_email_lower ON users (LOWER(email)) или тип CITEXT
+-- MySQL 8+: COLLATION utf8mb4_unicode_ci
+
+CREATE TABLE boards (
+  id         VARCHAR(36) PRIMARY KEY,
+  owner_id   VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title      VARCHAR(100) NOT NULL,
+  color_hex  CHAR(7) NOT NULL,
+  created_at BIGINT NOT NULL
+);
+
+CREATE INDEX idx_boards_owner_created ON boards (owner_id, created_at DESC);
+
+CREATE TABLE board_lists (
+  id       VARCHAR(36) PRIMARY KEY,
+  board_id VARCHAR(36) NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  title    VARCHAR(100) NOT NULL,
+  position DOUBLE PRECISION NOT NULL CHECK (position > 0)
+);
+
+CREATE INDEX idx_lists_board_pos ON board_lists (board_id, position);
+
+CREATE TABLE cards (
+  id          VARCHAR(36) PRIMARY KEY,
+  list_id     VARCHAR(36) NOT NULL REFERENCES board_lists(id) ON DELETE CASCADE,
+  title       VARCHAR(100) NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  position    DOUBLE PRECISION NOT NULL CHECK (position > 0),
+  created_at  BIGINT NOT NULL
+);
+
+CREATE INDEX idx_cards_list_pos ON cards (list_id, position);
+```
+
+## 3. Сравнение диалектов и драйверов
+
+| Аспект | SQLite (Desktop / Flutter Drift) | PostgreSQL 16+ (Web / Symfony) | MySQL 8+ (Web / Symfony) |
+| --- | --- | --- | --- |
+| UUID (`id`, `*_id`) | `TEXT` (36 символов) | `UUID` или `CHAR(36)` | `CHAR(36)` / `BINARY(16)` |
+| Регистронезависимый email | `TEXT NOT NULL UNIQUE COLLATE NOCASE` | `CITEXT UNIQUE` или `UNIQUE (LOWER(email))` | `VARCHAR(254)` + `utf8mb4_0900_ai_ci` / `unicode_ci` |
+| Позиция (`position`) | `REAL` (64-bit IEEE-754) | `DOUBLE PRECISION` | `DOUBLE` (64-bit) |
+| Время (`created_at`) | `INTEGER` (Unix ms UTC) | `BIGINT` (Unix ms UTC) или `TIMESTAMPTZ` | `BIGINT` (Unix ms UTC) |
+| Внешние ключи | `PRAGMA foreign_keys = ON` при каждом открытии | Включены по умолчанию | InnoDB, включены по умолчанию |
+| Защита от гонок DnD | Очередь UI (`sequential()`) + `PRAGMA busy_timeout = 5000` | `SELECT ... FROM boards ... FOR UPDATE` в транзакции | `SELECT ... FROM boards ... FOR UPDATE` в транзакции |
+| Схема / миграции | `AppDatabase.latestSchemaVersion` + `drift_schemas/` | Doctrine Migrations | Doctrine Migrations |
+
+## 4. Канонические сортировки и инварианты чтения
+
+* **Доски пользователя:** `WHERE owner_id = :ownerId ORDER BY created_at DESC, id ASC`.
+* **Колонки доски:** `WHERE board_id = :boardId ORDER BY position ASC, id ASC`.
+* **Карточки колонки:** `WHERE list_id = :listId ORDER BY position ASC, id ASC`.
+* Ограничения `UNIQUE` на `position` намеренно нет — при совпадении чисел стабильный порядок гарантирует тай-брейк `id ASC`.
+* Инвариант `position > 0` и конечность числа (`isFinite`) соблюдаются всегда; перенумерация и вставка выполняются атомарно в одной ACID-транзакции.

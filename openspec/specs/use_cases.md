@@ -1,0 +1,143 @@
+# Контракты операций (Use Cases)
+
+Этот документ задаёт платформенно-независимый слой приложения (**Application Ports / Use Cases**): команды и запросы, порядок валидации, транзакционные границы, правила владения и каталог типизированных ошибок. Поведенческие сценарии (`Given/When/Then`) и дословные русские тексты находятся в [auth/spec.md](auth/spec.md) и `kanban/*.md`.
+
+---
+
+## 1. Аутентификация и сессия (`Auth`)
+
+Операции сессии выполняются последовательно (в рамках клиента или сессии пользователя), чтобы избежать гонок чтения/записи состояния сессии.
+
+### `register(email: string, password: string, confirmPassword: string) -> User | AuthFailure`
+* **Валидация (строго в этом порядке, до обращения к хранилищу):**
+  1. Проверка `email` (`trim` + `lowercase`, длина `<= 254`, формат `^[^@\s]+@[^@\s]+\.[^@\s]+$`) -> иначе `invalidEmail`.
+  2. Проверка `password` (без `trim`, длина `8..128`) -> иначе `invalidPassword`.
+  3. Точное равенство `password == confirmPassword` (без `trim`) -> иначе `passwordMismatch`.
+* **Действие:**
+  1. Создать пользователя (`id`: UUID v4, `email`: нормализованный, `passwordHash`: безопасный односторонний хеш, `createdAt`: текущее время UTC в мс). При конфликте уникальности email (`COLLATE NOCASE` / case-insensitive) -> `emailAlreadyInUse`.
+  2. Установить/сохранить сессию нового пользователя.
+* **Обработка сбоев после создания строки пользователя:**
+  * Если пользователь сохранён, а запись сессии завершилась ошибкой: строка пользователя **не удаляется**, возвращается `registrationSessionFailure` (веб-реализация с единой транзакцией/сессией может объединить шаги или сохранить то же поведение при отказе session backend).
+
+### `login(email: string, password: string) -> User | AuthFailure`
+* **Валидация (до обращения к хранилищу):** `email` -> `invalidEmail`, затем `password` -> `invalidPassword`.
+* **Действие:**
+  1. Найти пользователя по нормализованному email.
+  2. Проверить пароль (при отсутствии пользователя выполнить эквивалентную по времени фиктивную проверку, чтобы не различать «email не найден» и «неверный пароль»).
+  3. При несовпадении -> `invalidCredentials` (сессия не меняется).
+  4. Записать новую сессию -> при ошибке записи `storageFailure`.
+* **Результат:** `User`.
+
+### `getCurrentUser() -> User? | AuthFailure`
+* **Действие:**
+  1. Прочитать идентификатор текущей сессии из хранилища сессии. При ошибке чтения -> `storageReadFailure` (ключ сессии не удалять).
+  2. Если сессии нет -> вернуть `null` (состояние `unauthenticated`).
+  3. Загрузить пользователя по `id`. При ошибке БД -> `databaseFailure` (ключ сессии не удалять).
+  4. Если строка пользователя отсутствует -> попытаться удалить осиротевший ключ сессии (при ошибке удаления вернуть `storageFailure`, но пользователь всё равно не остаётся заблокированным на экране загрузки) и вернуть `null`.
+* **Результат:** `User` или `null`.
+
+### `logout() -> Unit | AuthFailure`
+* **Действие:** удалить текущую сессию. Строка пользователя и его доски не меняются. При сбое удаления вернуть `storageFailure` и сохранить сессию открытой.
+
+---
+
+## 2. Доски (`Boards`)
+
+Все операции требуют аутентифицированного `ownerId` (UUID v4). Чужие и отсутствующие доски неразличимы (`boardNotFound`).
+
+### `listBoards(ownerId: UUID) -> List<Board> | KanbanFailure` *(на клиенте с подпиской — поток `watchBoards`)*
+* **Действие:** вернуть все доски, где `boards.owner_id = ownerId`, отсортированные `created_at DESC, id ASC`.
+
+### `createBoard(ownerId: UUID, title: string, colorHex: string) -> Board | KanbanFailure`
+* **Валидация (порядок проверок до обращения к хранилищу):**
+  1. `title` после `trim`: длина `1..100` (`empty` -> `emptyTitle`, `> 100` -> `titleTooLong`).
+  2. `colorHex` строго входит в фиксированную палитру из 8 hex-цветов верхнего регистра (`boards.md`) -> иначе `invalidColor`.
+* **Действие:** вставить строку `boards` (`id`: UUID v4, `owner_id: ownerId`, нормализованный `title`, `color_hex: colorHex`, `created_at`: UTC мс).
+
+### `renameBoard(ownerId: UUID, boardId: UUID, title: string) -> Unit | KanbanFailure`
+* **Валидация:** `title` -> `emptyTitle` / `titleTooLong`.
+* **Действие:** обновить **только** `title` доски, где `id = boardId AND owner_id = ownerId`. `owner_id`, `color_hex` и `created_at` сохраняются. Если затронуто 0 строк -> `boardNotFound`.
+
+### `deleteBoard(ownerId: UUID, boardId: UUID) -> Unit | KanbanFailure`
+* **Действие:** в одной транзакции физически удалить доску (`id = boardId AND owner_id = ownerId`) с каскадным удалением её колонок и карточек. Если доска не найдена / чужая -> `boardNotFound`.
+
+---
+
+## 3. Детали доски, колонки и карточки (`BoardDetail`)
+
+Порядок проверки владения для всех операций на доске:
+1. Если `boardId` отсутствует или `board.owner_id != ownerId` -> `boardNotFound`.
+2. Если указана колонка (`listId` или `targetListId`), и она отсутствует или её `board_id != boardId` -> `listNotFound`.
+3. Если указана карточка (`cardId`), и она отсутствует или не лежит ни в одной колонке доски `boardId` -> `cardNotFound`.
+
+### `getBoardDetail(ownerId: UUID, boardId: UUID) -> BoardDetail | KanbanFailure` *(на клиенте с подпиской — поток `watchBoard`)*
+* **Действие:** если доска не найдена / чужая -> `boardNotFound`. Иначе вернуть доску, все её колонки (`ORDER BY position ASC, id ASC`) и карточки каждой колонки (`ORDER BY position ASC, id ASC`).
+
+### `createList(ownerId: UUID, boardId: UUID, title: string) -> BoardList | KanbanFailure`
+* **Валидация:** `title` -> `emptyTitle` / `titleTooLong`.
+* **Действие (одна ACID-транзакция):**
+  1. Проверить существование и владение доской `boardId`.
+  2. Прочитать текущие позиции колонок доски (`ORDER BY position ASC, id ASC`).
+  3. Вычислить позицию вставки в конец по алгоритму [ordering.md](kanban/ordering.md) (`append`), при зазоре `< 0.001` перенумеровать существующие колонки и пересчитать позицию.
+  4. Вставить колонку (`id`: UUID v4, `board_id: boardId`, `title`, `position`).
+
+### `renameList(ownerId: UUID, boardId: UUID, listId: UUID, title: string) -> Unit | KanbanFailure`
+* **Валидация:** `title` -> `emptyTitle` / `titleTooLong`.
+* **Действие:** обновить **только** `title` колонки `listId` на доске `boardId` (при проверке владения доской и колонкой). Позиция сохраняется.
+
+### `deleteList(ownerId: UUID, boardId: UUID, listId: UUID) -> Unit | KanbanFailure`
+* **Действие:** физически удалить колонку `listId` на доске `boardId` с каскадным удалением её карточек. Позиции соседних колонок не пересчитываются.
+
+### `reorderLists(ownerId: UUID, boardId: UUID, listId: UUID, targetIndex: int) -> Unit | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Проверить доску (`boardNotFound`) и принадлежность `listId` этой доске (`listNotFound`).
+  2. Считать актуальный список всех колонок доски (`ORDER BY position ASC, id ASC`), исключить `listId` и проверить `0 <= targetIndex <= neighbors.length` (выход за диапазон считается ошибкой данных/валидации).
+  3. Вычислить новую позицию (и при зазоре `< 0.001` — перенумерацию соседей с шагом `1024.0`, затем пересчёт новой позиции).
+  4. Записать обновлённые позиции. При любом сбое транзакция целиком откатывается.
+
+### `createCard(ownerId: UUID, boardId: UUID, listId: UUID, title: string, description: string) -> KanbanCard | KanbanFailure`
+* **Валидация (порядок до обращения к хранилищу):**
+  1. `title` -> `emptyTitle` / `titleTooLong` (ошибка заголовка выигрывает у слишком длинного описания).
+  2. `description` после `trim` длиной `0..2000` (внутренние переводы строк сохраняются) -> иначе `descriptionTooLong`.
+* **Действие (одна ACID-транзакция):**
+  1. Проверить владение `boardId` и принадлежность `listId` к `boardId`.
+  2. Прочитать актуальные позиции карточек в `listId` (`ORDER BY position ASC, id ASC`), рассчитать `append` (с перенумерацией при зазоре `< 0.001`).
+  3. Вставить карточку (`id`: UUID v4, `list_id: listId`, `title`, `description`, `position`, `created_at`: UTC мс).
+
+### `updateCard(ownerId: UUID, boardId: UUID, cardId: UUID, title: string, description: string) -> Unit | KanbanFailure`
+* **Валидация:** `title` -> `emptyTitle` / `titleTooLong`, затем `description` -> `descriptionTooLong`.
+* **Действие:** обновить **только** `title` и `description` карточки `cardId` на доске `boardId`. `list_id`, `position` и `created_at` не меняются.
+
+### `deleteCard(ownerId: UUID, boardId: UUID, cardId: UUID) -> Unit | KanbanFailure`
+* **Действие:** физически удалить карточку `cardId` на доске `boardId`. Позиции остальных карточек колонки не пересчитываются.
+
+### `moveCard(ownerId: UUID, boardId: UUID, cardId: UUID, targetListId: UUID, targetIndex: int) -> Unit | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Проверить владение `boardId` (`boardNotFound`), принадлежность `targetListId` к `boardId` (`listNotFound`) и принадлежность `cardId` к `boardId` (`cardNotFound`). Перенос между досками запрещён.
+  2. Прочитать актуальные карточки `targetListId` (`ORDER BY position ASC, id ASC`), исключить `cardId` (если перенос внутри той же колонки) и проверить `0 <= targetIndex <= neighbors.length`.
+  3. Вычислить новую позицию (и при зазоре `< 0.001` — перенумерацию соседей целевой колонки с шагом `1024.0`, затем пересчёт новой позиции). Позиции исходной колонки (при переносе в другую колонку) не меняются.
+  4. Записать новый `list_id` и `position` переносимой карточки (и новые позиции соседей целевой колонки при перенумерации).
+
+---
+
+## 4. Каталог ошибок и соответствие HTTP-статусам (для веб-адаптера)
+
+| Ошибка | Сообщение UI (RU) | HTTP-статус (Web) |
+| --- | --- | --- |
+| `AuthFailure.invalidEmail` | Введите корректный email | `422` |
+| `AuthFailure.invalidPassword` | Пароль должен быть от 8 до 128 символов | `422` |
+| `AuthFailure.passwordMismatch` | Пароли не совпадают | `422` |
+| `AuthFailure.emailAlreadyInUse` | Этот email уже зарегистрирован | `409` |
+| `AuthFailure.invalidCredentials` | Неверный email или пароль | `401` |
+| `AuthFailure.registrationSessionFailure` | Аккаунт создан, но сессия не сохранена. Войдите с теми же данными. | `201` / `500` *(предупреждение + `/login`)* |
+| `AuthFailure.storageFailure` | Не удалось изменить сохранённую сессию | `500` |
+| `AuthFailure.storageReadFailure` | Не удалось восстановить сессию | `500` |
+| `AuthFailure.databaseFailure` | Не удалось выполнить операцию с данными | `500` |
+| `KanbanFailure.emptyTitle` | Название не может быть пустым | `422` |
+| `KanbanFailure.titleTooLong` | Название не может быть длиннее 100 символов | `422` |
+| `KanbanFailure.descriptionTooLong` | Описание не может быть длиннее 2000 символов | `422` |
+| `KanbanFailure.invalidColor` | Выберите цвет из палитры | `422` |
+| `KanbanFailure.boardNotFound` | Доска не найдена | `404` |
+| `KanbanFailure.listNotFound` | Колонка не найдена | `404` |
+| `KanbanFailure.cardNotFound` | Карточка не найдена | `404` |
+| `KanbanFailure.databaseFailure` | Не удалось сохранить изменения | `500` |
