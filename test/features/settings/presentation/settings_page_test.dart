@@ -1,0 +1,315 @@
+import 'dart:async';
+
+import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/platform/desktop_platform_channel.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/user.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
+import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_result.dart';
+import 'package:desks/features/settings/domain/backup_settings.dart';
+import 'package:desks/features/settings/presentation/pages/settings_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
+
+final class _MockAuthService extends Mock implements AuthService;
+
+final class _MockBackupService extends Mock implements BackupService;
+
+final class _MockDirectoryPicker extends Mock implements IDirectoryPicker;
+
+final class _MockUrlLauncher extends Mock implements IExternalUrlLauncher;
+
+final _user = User(
+  id: const UniqueId.fromTrustedString('550e8400-e29b-41d4-a716-446655440000'),
+  email: EmailAddress.fromTrustedString('user@example.com'),
+  createdAt: DateTime.utc(2026, 12, 12),
+);
+
+void main() {
+  group('openspec/specs/settings/spec.md — SettingsPage', () {
+    late _MockAuthService authService;
+    late _MockBackupService backupService;
+    late _MockDirectoryPicker directoryPicker;
+    late _MockUrlLauncher urlLauncher;
+    late StreamController<BackupRunStatus> statusController;
+    late AuthBloc authBloc;
+    late GoRouter router;
+
+    setUp(() {
+      authService = _MockAuthService();
+      backupService = _MockBackupService();
+      directoryPicker = _MockDirectoryPicker();
+      urlLauncher = _MockUrlLauncher();
+      statusController = StreamController<BackupRunStatus>.broadcast();
+
+      when(() => authService.sessionChanges)
+          .thenAnswer((_) => const Stream<SessionChange>.empty());
+      when(() => backupService.statusStream)
+          .thenAnswer((_) => statusController.stream);
+      when(() => backupService.currentStatus)
+          .thenReturn(const BackupRunStatus.idle());
+      when(() => backupService.isRunning).thenReturn(false);
+
+      authBloc = AuthBloc(authService)..emit(AuthState.authenticated(_user));
+      router = GoRouter(
+        initialLocation: '/settings',
+        routes: [
+          GoRoute(
+            path: '/boards',
+            builder: (_, _) => const Scaffold(body: Text('boards_root')),
+          ),
+          GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+        ],
+      );
+    });
+
+    tearDown(() async {
+      router.dispose();
+      await authBloc.close();
+      await statusController.close();
+    });
+
+    Future<void> pumpSettings(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<AuthService>.value(value: authService),
+            RepositoryProvider<BackupService>.value(value: backupService),
+            RepositoryProvider<IDirectoryPicker>.value(value: directoryPicker),
+            RepositoryProvider<IExternalUrlLauncher>.value(value: urlLauncher),
+          ],
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Scenario: Состояние по умолчанию на чистой установке — '
+        'master checkbox off, fields & manual backup disabled, default 30 '
+        'days, no TextField.maxLength', (tester) async {
+      when(() => backupService.loadSettings())
+          .thenAnswer((_) async => const Right(BackupSettings.defaults));
+
+      await pumpSettings(tester);
+
+      final enabledBox = tester.widget<CheckboxListTile>(
+        find.byKey(const Key('backup_enabled_checkbox')),
+      );
+      final startupBox = tester.widget<CheckboxListTile>(
+        find.byKey(const Key('backup_on_startup_checkbox')),
+      );
+      final dirField = tester.widget<TextField>(
+        find.byKey(const Key('backup_directory_field')),
+      );
+      final daysField = tester.widget<TextField>(
+        find.byKey(const Key('backup_retention_days_field')),
+      );
+      final pickButton = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('backup_pick_directory_button')),
+      );
+      final saveButton = tester.widget<FilledButton>(
+        find.byKey(const Key('backup_save_button')),
+      );
+      final runButton = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('backup_run_now_button')),
+      );
+
+      expect(enabledBox.value, isFalse);
+      expect(startupBox.value, isFalse);
+      expect(startupBox.onChanged, isNull);
+      expect(dirField.enabled, isFalse);
+      expect(dirField.maxLength, isNull);
+      expect(daysField.enabled, isFalse);
+      expect(daysField.maxLength, isNull);
+      expect(daysField.controller?.text, '30');
+      expect(pickButton.onPressed, isNull);
+      expect(runButton.onPressed, isNull);
+      // Save stays enabled so user can persist the disabled state.
+      expect(saveButton.onPressed, isNotNull);
+    });
+
+    testWidgets(
+      'Scenario: Отключение резервного копирования — preserves visible values '
+      'while disabling controls',
+      (tester) async {
+        const stored = BackupSettings(
+          isEnabled: true,
+          directoryPath: '/home/alex/backups',
+          backupOnStartup: true,
+          retentionDays: 14,
+        );
+        when(() => backupService.loadSettings())
+            .thenAnswer((_) async => const Right(stored));
+        when(
+          () => backupService.saveSettings(
+            isEnabled: false,
+            directoryPath: '/home/alex/backups',
+            backupOnStartup: true,
+            retentionDaysInput: '14',
+          ),
+        ).thenAnswer((_) async => Right(stored.copyWith(isEnabled: false)));
+
+        await pumpSettings(tester);
+
+        expect(find.text('/home/alex/backups'), findsOneWidget);
+        expect(find.text('14'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('backup_enabled_checkbox')));
+        await tester.pump();
+
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('backup_directory_field')),
+              )
+              .enabled,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<ButtonStyleButton>(
+                find.byKey(const Key('backup_run_now_button')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        await tester.tap(find.byKey(const Key('backup_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Настройки сохранены'), findsOneWidget);
+        expect(find.text('/home/alex/backups'), findsOneWidget);
+        expect(find.text('14'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'enabling backup unlocks fields, supports picker, validation, and manual '
+      'backup',
+      (tester) async {
+        when(() => backupService.loadSettings())
+            .thenAnswer((_) async => const Right(BackupSettings.defaults));
+        when(
+          () => directoryPicker.pickDirectory(
+            initialDirectory: any(named: 'initialDirectory'),
+          ),
+        ).thenAnswer((_) async => const Right('/home/alex/my-backups'));
+        const saved = BackupSettings(
+          isEnabled: true,
+          directoryPath: '/home/alex/my-backups',
+          backupOnStartup: true,
+          retentionDays: 7,
+        );
+        when(
+          () => backupService.saveSettings(
+            isEnabled: true,
+            directoryPath: '/home/alex/my-backups',
+            backupOnStartup: true,
+            retentionDaysInput: '7',
+          ),
+        ).thenAnswer((_) async => const Right(saved));
+        when(() => backupService.runManualBackup()).thenAnswer(
+          (_) async => Right(
+            BackupResult(
+              backupFilePath:
+                  '/home/alex/my-backups/desks-backup-20261212T210000Z.db',
+              createdAtUtc: DateTime.utc(2026, 12, 12, 21),
+              deletedExpiredCount: 2,
+            ),
+          ),
+        );
+
+        await pumpSettings(tester);
+
+        await tester.tap(find.byKey(const Key('backup_enabled_checkbox')));
+        await tester.pump();
+
+        await tester.tap(find.byKey(const Key('backup_pick_directory_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('/home/alex/my-backups'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('backup_on_startup_checkbox')));
+        await tester.pump();
+
+        await tester.enterText(
+          find.byKey(const Key('backup_retention_days_field')),
+          '7',
+        );
+        await tester.pump();
+
+        // While edits are unsaved, manual backup button is disabled with hint.
+        final runButtonFinder = find.byKey(const Key('backup_run_now_button'));
+        expect(
+          tester.widget<ButtonStyleButton>(runButtonFinder).onPressed,
+          isNull,
+        );
+        expect(
+          find.text('Сохраните изменения настроек перед ручным копированием'),
+          findsOneWidget,
+        );
+
+        // Save first -> button unlocks and hint disappears.
+        final saveButtonFinder = find.byKey(const Key('backup_save_button'));
+        await tester.ensureVisible(saveButtonFinder);
+        await tester.tap(saveButtonFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Настройки сохранены'), findsOneWidget);
+        expect(
+          find.text('Сохраните изменения настроек перед ручным копированием'),
+          findsNothing,
+        );
+        expect(
+          tester.widget<ButtonStyleButton>(runButtonFinder).onPressed,
+          isNotNull,
+        );
+
+        await tester.ensureVisible(runButtonFinder);
+        await tester.tap(runButtonFinder);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Резервная копия создана: desks-backup-20261212T210000Z.db. '
+            'Удалено устаревших копий: 2.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('shows startup backup failure status when opened after error', (
+      tester,
+    ) async {
+      when(() => backupService.loadSettings())
+          .thenAnswer((_) async => const Right(BackupSettings.defaults));
+      when(() => backupService.currentStatus).thenReturn(
+        const BackupRunStatus.failed(
+          trigger: BackupTrigger.startup,
+          failure: BackupFailure.directoryNotAccessible(),
+        ),
+      );
+
+      await pumpSettings(tester);
+
+      expect(
+        find.text(
+          'Ошибка копирования при запуске: '
+          'Не удалось открыть или создать каталог резервных копий',
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+}

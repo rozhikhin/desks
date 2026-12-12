@@ -6,6 +6,7 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/auth/presentation/cubit/login_form_cubit.dart';
+import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -44,76 +45,91 @@ class _LoginForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: BlocBuilder<LoginFormCubit, LoginFormState>(
-              builder: (context, state) {
-                final cubit = context.read<LoginFormCubit>();
-                final failure = state.failure;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: 'Email',
-                        errorText: state.emailError,
-                      ),
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      onChanged: cubit.emailChanged,
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: 'Пароль',
-                        errorText: state.passwordError,
-                      ),
-                      obscureText: true,
-                      textInputAction: TextInputAction.done,
-                      onChanged: cubit.passwordChanged,
-                      onSubmitted: (_) => _submit(context),
-                    ),
-                    const SizedBox(height: 12),
-                    const _TransientAuthFailure(),
-                    if (failure != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          mapAuthFailureToMessage(failure),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+      body: Stack(
+        children: [
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: BlocBuilder<LoginFormCubit, LoginFormState>(
+                  builder: (context, state) {
+                    final cubit = context.read<LoginFormCubit>();
+                    final failure = state.failure;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          decoration: InputDecoration(
+                            labelText: 'Email',
+                            errorText: state.emailError,
                           ),
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          onChanged: cubit.emailChanged,
                         ),
-                      ),
-                    FilledButton(
-                      onPressed: state.isSubmitting
-                          ? null
-                          : () => _submit(context),
-                      child: state.isSubmitting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Войти'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: state.isSubmitting
-                          ? null
-                          : () => _openRegister(context),
-                      child: const Text('Создать аккаунт'),
-                    ),
-                  ],
-                );
-              },
+                        const SizedBox(height: 12),
+                        TextField(
+                          decoration: InputDecoration(
+                            labelText: 'Пароль',
+                            errorText: state.passwordError,
+                          ),
+                          obscureText: true,
+                          textInputAction: TextInputAction.done,
+                          onChanged: cubit.passwordChanged,
+                          onSubmitted: (_) => _submit(context),
+                        ),
+                        const SizedBox(height: 12),
+                        const _TransientAuthFailure(),
+                        if (failure != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              mapAuthFailureToMessage(failure),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        FilledButton(
+                          onPressed: state.isSubmitting
+                              ? null
+                              : () => _submit(context),
+                          child: state.isSubmitting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Войти'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: state.isSubmitting
+                              ? null
+                              : () => _openRegister(context),
+                          child: const Text('Создать аккаунт'),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
           ),
-        ),
+          const SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: AppMenuButton(showSettings: false),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

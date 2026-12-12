@@ -51,9 +51,10 @@
 * `specs/kanban/boards.md` — доски, палитра, диалоги, удаление.
 * `specs/kanban/lists.md` — колонки, перестановка, правила владения.
 * `specs/kanban/cards.md` — карточки, превью описаний, перетаскивание.
+* `specs/settings/spec.md` — главное меню приложения, диалог «О программе», ссылка на документацию, экран `/settings` и резервное копирование БД с политикой срока хранения.
 * `specs/use_cases.md` — переносимые контракты команд и запросов, каталог ошибок и HTTP-статусы.
 * `specs/data_model.md` — ER-диаграмма, портативный SQL-контракт и сравнение SQLite / PostgreSQL / MySQL.
 * `fixtures/validation_vectors.json` и `fixtures/ordering_vectors.json` — кросс-стековые тест-векторы.
 * `platforms/linux_flutter.md` и `platforms/web_symfony.md` — профили десктопной и веб-платформ.
-* `tasks.md` — трекинг этапов и задач (Этапы 0–4, `T-01…T-21`) для текущего Flutter-клиента.
+* `tasks.md` — трекинг этапов и задач (Этапы 0–5, `T-01…T-26`) для текущего Flutter-клиента.
 * `changes/` — журнал зафиксированных изменений контрактов.

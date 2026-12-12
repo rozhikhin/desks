@@ -21,6 +21,7 @@ import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog
 import 'package:desks/features/kanban/presentation/widgets/edit_card_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/rename_board_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/rename_list_dialog.dart';
+import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -155,6 +156,7 @@ class _BoardDetailScaffold extends StatelessWidget {
                   icon: const Icon(Icons.delete_outline),
                 ),
               ],
+              AppMenuButton(iconColor: foreground),
             ],
           ),
           body: _BoardDetailBody(

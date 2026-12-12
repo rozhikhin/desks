@@ -59,7 +59,7 @@ def generate_architecture_diagram() -> Path:
     spec_cards = [
         (
             "Продуктовое ядро",
-            "openspec/project.md\nopenspec/specs/\n  • auth/spec.md\n  • kanban/{boards,lists,cards}\n  • kanban/ordering.md\n  • use_cases.md\n  • data_model.md",
+            "openspec/project.md\nopenspec/specs/\n  • auth/spec.md\n  • kanban/{boards,lists,cards}\n  • kanban/ordering.md\n  • settings/spec.md\n  • use_cases.md, data_model.md",
         ),
         (
             "Кросс-стековые фикстуры",
@@ -118,9 +118,9 @@ def generate_architecture_diagram() -> Path:
             "#92400E",
             "1. Presentation Layer (Flutter UI + BLoC / Cubit)",
             [
-                ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/:boardId"),
-                ("State Management", "AuthBloc, BoardsBloc,\nBoardDetailBloc (sequential),\nForm & DialogAction Cubits"),
-                ("UI и маппинг ошибок", "Страницы, 7 диалогов, DnD,\nFailure → русские строки"),
+                ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/:boardId,\n/settings"),
+                ("State Management", "AuthBloc, BoardsBloc,\nBoardDetailBloc (sequential),\nBackupSettingsCubit, Dialogs"),
+                ("UI и маппинг ошибок", "Меню, «О программе», доски,\nнастройки бэкапа, Failure → RU"),
             ],
         ),
         (
@@ -132,8 +132,8 @@ def generate_architecture_diagram() -> Path:
             "2. Application Layer (Use-Case Services)",
             [
                 ("AuthService", "register, login, logout,\ngetCurrentUser,\nsessionChanges"),
-                ("BoardsService", "watchBoards, createBoard,\nrenameBoard, deleteBoard"),
-                ("BoardDetailService", "watchBoard, CRUD колонок\nи карточек, reorderLists,\nmoveCard"),
+                ("Boards & BoardDetail", "watchBoards/watchBoard,\nCRUD досок/колонок/карточек,\nreorderLists, moveCard"),
+                ("BackupService", "load/saveSettings,\nrunManualBackup,\nrunStartupBackupIfEnabled"),
             ],
         ),
         (
@@ -144,9 +144,9 @@ def generate_architecture_diagram() -> Path:
             "#166534",
             "3. Domain Layer (Pure Dart — без Flutter и SQLite; fpdart + freezed)",
             [
-                ("Entities & Aggregates", "User, Board, BoardList,\nKanbanCard, BoardDetail"),
-                ("Value Objects & Math", "UniqueId, EmailAddress,\nPassword, Titles, BoardColor,\nPosition, PositionCalculator"),
-                ("Ports & Failures", "IAuthRepository,\nIKanbanRepository,\nAuthFailure, KanbanFailure"),
+                ("Entities & Aggregates", "User, Board, BoardList,\nKanbanCard, BoardDetail,\nBackupSettings, BackupResult"),
+                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, Position, DirectoryPath,\nRetentionDays, FilenamePolicy"),
+                ("Ports & Failures", "IAuth/IKanban/IBackup*,\nAuthFailure, KanbanFailure,\nBackupFailure"),
             ],
         ),
         (
@@ -155,11 +155,11 @@ def generate_architecture_diagram() -> Path:
             "#F1F5F9",
             "#475569",
             "#1E293B",
-            "4. Infrastructure & Core Layer (Linux Desktop / Drift / libsecret)",
+            "4. Infrastructure & Core Layer (Linux Desktop / Drift v2 / GTK3)",
             [
-                ("SQLite & Bootstrap", "AppDatabase (Drift v1),\nDatabaseBootstrap (quick_check,\npre-migration backup), DAOs"),
+                ("SQLite & Backup API", "AppDatabase (Drift v2),\nDatabaseBootstrap, DAOs,\nSqliteBackupExecutor (Isolate)"),
                 ("Безопасность и сессия", "PasswordHasher (PBKDF2 100k\nв Isolate.run), GNOME Keyring\n(current_user_id / .dev)"),
-                ("Платформа Linux", "AppLogger (XDG state, ротация),\nGetIt DI, GTK single-instance\n(ru.itwk.desks / .dev)"),
+                ("Платформа Linux / GTK3", "AppLogger (XDG state), GetIt,\nGTK single-instance, канал\nru.itwk.desks/desktop"),
             ],
         ),
     ]
@@ -241,7 +241,7 @@ def generate_architecture_diagram() -> Path:
 
 
 def generate_er_diagram() -> Path:
-    width, height = 1120, 465
+    width, height = 1220, 480
     canvas = Canvas.png(width, height, scale=2.0)
 
     canvas.rect(0, 0, width, height, fill="#F8FAFC")
@@ -249,7 +249,7 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         30,
         18,
-        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 1)",
+        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 2)",
         width=width - 60,
         font="Noto Sans Bold 17.5",
         color="#0F172A",
@@ -257,9 +257,9 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         30,
         46,
-        "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; физическое каскадное удаление ON DELETE CASCADE",
+        "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; физическое каскадное удаление ON DELETE CASCADE; синглтон backup_settings (id = 1)",
         width=width - 60,
-        font="Noto Sans 11",
+        font="Noto Sans 10.6",
         color="#475569",
     )
 
@@ -311,13 +311,25 @@ def generate_er_diagram() -> Path:
             ],
             "IDX: (list_id,\nposition ASC)",
         ),
+        (
+            "backup_settings",
+            "#0369A1",
+            [
+                ("PK", "id", "INTEGER CHECK (id=1)"),
+                ("", "is_enabled", "BOOL (DEFAULT 0)"),
+                ("", "directory_path", "TEXT (DEFAULT '')"),
+                ("", "backup_on_startup", "BOOL (DEFAULT 0)"),
+                ("", "retention_days", "INT (1..3650, def 30)"),
+            ],
+            "Синглтон настроек\n(миграция v1 → v2)",
+        ),
     ]
 
-    margin_x = 28
-    gap = 34
-    tw = (width - 2 * margin_x - 3 * gap) / 4.0
+    margin_x = 24
+    gap = 26
+    tw = (width - 2 * margin_x - 4 * gap) / 5.0
     ty = 84
-    th = 316
+    th = 326
 
     positions: list[tuple[float, float, float, float]] = []
     for i, (tname, header_col, cols, footer) in enumerate(tables):
@@ -333,11 +345,11 @@ def generate_er_diagram() -> Path:
         canvas.rect(tx, ty, tw, 36, fill=header_col, radius=10)
         canvas.rect(tx, ty + 24, tw, 12, fill=header_col)
         canvas.draw_text(
-            tx + 12,
+            tx + 10,
             ty + 8,
             tname,
-            width=tw - 24,
-            font="Noto Sans Mono Bold 12",
+            width=tw - 20,
+            font="Noto Sans Mono Bold 11.2",
             color="#FFFFFF",
         )
 
@@ -354,44 +366,44 @@ def generate_er_diagram() -> Path:
                     if badge == "PK"
                     else ("#92400E" if badge == "FK" else "#3730A3")
                 )
-                canvas.rect(tx + 8, ry + 1, 24, 16, fill=badge_bg, radius=4)
+                canvas.rect(tx + 7, ry + 1, 22, 16, fill=badge_bg, radius=4)
                 canvas.draw_text(
-                    tx + 8,
+                    tx + 7,
                     ry + 2,
                     badge,
-                    width=24,
-                    font="Noto Sans Bold 8",
+                    width=22,
+                    font="Noto Sans Bold 7.8",
                     color=badge_fg,
                     align=PANGO_ALIGN_CENTER,
                 )
             canvas.draw_text(
-                tx + 36,
+                tx + 33,
                 ry,
                 f"<b>{col_name}</b>",
-                width=tw - 44,
-                font="Noto Sans Mono 9.2",
+                width=tw - 40,
+                font="Noto Sans Mono 8.6",
                 color="#0F172A",
                 markup=True,
             )
             canvas.draw_text(
-                tx + 36,
+                tx + 33,
                 ry + 14,
                 col_type,
-                width=tw - 44,
-                font="Noto Sans 8.4",
+                width=tw - 40,
+                font="Noto Sans 7.9",
                 color="#64748B",
             )
-            ry += 33
+            ry += 34
 
         canvas.rect(
             tx + 8, ty + th - 48, tw - 16, 40, fill="#F1F5F9", radius=6
         )
         canvas.draw_text(
-            tx + 14,
+            tx + 12,
             ty + th - 43,
             footer,
-            width=tw - 28,
-            font="Noto Sans Mono 8.2",
+            width=tw - 24,
+            font="Noto Sans Mono 7.8",
             color="#334155",
             spacing=1.5,
         )
@@ -399,34 +411,34 @@ def generate_er_diagram() -> Path:
     for i in range(3):
         x1 = positions[i][0] + positions[i][2]
         x2 = positions[i + 1][0]
-        ym = ty + 146
+        ym = ty + 148
         canvas.arrow(x1 + 2, ym, x2 - 2, ym, color="#475569", width=2.0)
         canvas.draw_text(
             x1,
-            ym - 20,
-            "1 : N",
+            ym - 19,
+            "1:N",
             width=x2 - x1,
-            font="Noto Sans Bold 9",
+            font="Noto Sans Bold 8.5",
             color="#334155",
             align=PANGO_ALIGN_CENTER,
         )
 
     canvas.rect(
-        28,
-        416,
-        width - 56,
-        32,
+        24,
+        426,
+        width - 48,
+        34,
         fill="#EFF6FF",
         stroke="#BFDBFE",
         line_width=1.0,
         radius=6,
     )
     canvas.draw_text(
-        40,
-        424,
-        "Канонические сортировки: boards → created_at DESC, id ASC  |  board_lists & cards → position ASC, id ASC  (шаг 1024.0, порог перенумерации < 0.001)",
-        width=width - 80,
-        font="Noto Sans 9.8",
+        36,
+        435,
+        "Канонические сортировки: boards → created_at DESC, id ASC  |  board_lists & cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  backup_settings — 1 строка (id = 1)",
+        width=width - 72,
+        font="Noto Sans 9.4",
         color="#1E3A8A",
     )
 

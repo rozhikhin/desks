@@ -46,7 +46,7 @@
 * Текущая целевая платформа: Ubuntu 22.04 / 24.04 LTS `x64` (Flutter Linux Desktop, `.deb`).
 * Не добавляйте несогласованные пакеты. Запрещены `json_serializable`, `injectable`, `sqlite3_flutter_libs`.
 * Сохраняйте `APPLICATION_ID = ru.itwk.desks` (`Release`), `ru.itwk.desks.dev` (`Debug`/`Profile`) и `BINARY_NAME = desks`.
-* Слои DDD: `domain` (pure Dart, только `fpdart`/`freezed`) → `application` (`AuthService`, `BoardsService`, `BoardDetailService`) → `infrastructure` → `presentation`.
+* Слои DDD: `domain` (pure Dart, только `fpdart`/`freezed`) → `application` (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) → `infrastructure` → `presentation`.
 * Импорты только `package:desks/...`; форматирование `dart format --line-length 80`; соблюдайте `very_good_analysis` + strict analyzer.
 * Presentation отображает типизированные `Failure` 1-в-1 в русские строки из `openspec/specs/`; не парсит тексты исключений и не задаёт `TextField.maxLength`.
 * Придерживайтесь TDD (Red → Green → Refactor) со ссылкой в `group`/`test` на `Requirement`/`Scenario` из OpenSpec.

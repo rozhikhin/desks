@@ -38,7 +38,7 @@
 
 ## 4. Надёжность SQLite, bootstrap и диагностика
 
-* **Версия схемы:** единый источник истины — `AppDatabase.latestSchemaVersion` (`1`), эталон — `drift_schemas/drift_schema_v1.json`, проверка — `SchemaVerifier` (`test/core/database/schema_migration_test.dart`).
+* **Версия схемы:** единый источник истины — `AppDatabase.latestSchemaVersion` (`2`), эталоны — `drift_schemas/drift_schema_v1.json` и `drift_schemas/drift_schema_v2.json`, проверка — `SchemaVerifier` (`test/core/database/schema_migration_test.dart`, включая миграцию `v1 → v2` с добавлением таблицы `backup_settings`).
 * **Параметры соединения (`beforeOpen`):** `PRAGMA foreign_keys = ON;` и `PRAGMA busy_timeout = 5000;`.
 * **Bootstrap-фаза (`DatabaseBootstrap`) до монтирования `GoRouter`:**
   1. Для существующего `app.db` проверяется `lengthSync() > 0`, файл открывается в `OpenMode.readWrite` (crash-recovery hot `-journal` или WAL/`-wal`/`-shm`), выполняется `PRAGMA quick_check`, затем соединение переводится в `PRAGMA query_only = ON`.
@@ -53,4 +53,10 @@
 * **Превью карточки:** под названием на плитке отображается до 2 строк (`maxLines: 2, overflow: TextOverflow.ellipsis`).
 * **Прокрутка и DnD:** явные `Scrollbar` по горизонтали для колонок и по вертикали для карточек без конфликта с `Draggable` / `DragTarget` (левая кнопка мыши без long-press).
 * **Локальная модель угроз:** учётные записи разделяют профили одного рабочего места ОС; `app.db` не шифруется и не защищает от чтения пользователем с доступом к домашнему каталогу или разблокированному сеансу.
+* **Метаданные версии и системный GTK3-канал (`ru.itwk.desks/desktop`):**
+  * Версия в диалоге «О программе» и ссылка на документацию (`https://github.com/rozhikhin/desks/blob/main/docs/user/linux-deb/user-guide.md`) заданы в `AppInfo` (`lib/core/config/app_info.dart`), проверяются тестом синхронности с `pubspec.yaml`, а `./tool/build_deb.sh` передаёт `--dart-define=DESKS_APP_VERSION=<VERSION>` в релизную сборку.
+  * Открытие HTTPS-ссылки документации в системном браузере (`gtk_show_uri_on_window`) и нативный выбор каталога резервных копий (`GtkFileChooserNative` с `GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER`) реализованы в `linux/runner/desktop_platform_channel.cc` на уже подключённом `gtk+-3.0` без добавления внешних пакетов в `pubspec.yaml`.
+* **Резервное копирование (`SqliteBackupExecutor`):**
+  * Единственный критичный файл данных — `app.db`. Копирование выполняется в `Isolate.run(...)` через SQLite Online Backup API с открытием исходного файла в `OpenMode.readOnly` + `PRAGMA busy_timeout = 5000`, проверкой уникального `.tmp` через `PRAGMA quick_check == 'ok'`, ограничением прав `chmod 0600` на файл копии (и `chmod 0700` только для вновь созданного каталога; на non-POSIX ФС ошибка `chmod` логируется как предупреждение и не срывает копирование) и атомарным `rename`.
+  * Именование копий изолировано между сборками: `desks-backup-YYYYMMDDTHHMMSSZ.db` (`Release`) и `desks-dev-backup-YYYYMMDDTHHMMSSZ.db` (`Debug`/`Profile`), чтобы очистка по сроку хранения (`retentionDays`) в dev-режиме никогда не затрагивала копии установленного Release-пакета.
 * **Упаковка `.deb` и CI:** воспроизводимая сборка `./tool/build_deb.sh` (версия из `pubspec.yaml`, динамический `libc6 (>= ...)`, `DEBIAN/postinst` / `postrm`, `.sha256`, опциональный `lintian`) и GitHub Actions `.github/workflows/ci.yml`. Пути установки: `/opt/desks/`, `/usr/bin/desks`, `/usr/share/applications/ru.itwk.desks.desktop`, `/usr/share/icons/hicolor/{scalable,256x256}/apps/ru.itwk.desks.*`.

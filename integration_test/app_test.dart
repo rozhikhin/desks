@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:desks/app.dart';
+import 'package:desks/core/config/app_info.dart';
 import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
 import 'package:desks/core/di/injection.dart';
@@ -11,6 +12,9 @@ import 'package:desks/features/auth/presentation/pages/login_page.dart';
 import 'package:desks/features/auth/presentation/pages/register_page.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/domain/backup_filename_policy.dart';
+import 'package:desks/features/settings/presentation/pages/settings_page.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -198,7 +202,153 @@ void main() {
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    testWidgets(
+      'settings/spec.md — меню «О программе», настройки, ручное и стартовое '
+      'резервное копирование с удалением устаревших копий и отключением',
+      (tester) async {
+        await launch(tester);
+        await openRegister(tester);
+        await submitRegister(
+          tester,
+          email: 'backup@example.com',
+          password: _password,
+        );
+        await pumpUntilFound(
+          tester,
+          textWidget('У вас пока нет досок'),
+          timeout: _authTimeout,
+        );
+
+        // Open menu -> About dialog shows current version.
+        await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+        await pumpUntilFound(tester, textWidget('О программе'));
+        await tapText(tester, 'О программе');
+        await pumpUntilFound(tester, textWidget('Версия ${AppInfo.version}'));
+        await tapText(tester, 'Закрыть');
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Open menu -> Settings.
+        await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+        await pumpUntilFound(tester, textWidget('Настройки'));
+        await tapText(tester, 'Настройки');
+        await pumpUntilFound(tester, find.byType(SettingsPage));
+        await pumpUntilFound(
+          tester,
+          find.byKey(const Key('backup_enabled_checkbox')),
+        );
+
+        final backupDir = Directory(path.join(_tempDir!.path, 'e2e_backups'))
+          ..createSync(recursive: true);
+        const devPolicy = BackupFilenamePolicy(
+          prefix: BackupFilenamePolicy.devPrefix,
+        );
+        final expiredManual = File(
+          path.join(
+            backupDir.path,
+            devPolicy.formatFilename(
+              DateTime.now().toUtc().subtract(const Duration(days: 40)),
+            ),
+          ),
+        )..writeAsStringSync('expired-before-manual');
+        final keepOther = File(path.join(backupDir.path, 'readme.txt'))
+          ..writeAsStringSync('keep');
+
+        // Enable backups, set dir + startup checkbox, keep default 30 days.
+        await tapFinder(
+          tester,
+          find.byKey(const Key('backup_enabled_checkbox')),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        await enterLabeled(
+          tester,
+          'Каталог для резервных копий',
+          backupDir.path,
+        );
+        await tapFinder(
+          tester,
+          find.byKey(const Key('backup_on_startup_checkbox')),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Unsaved changes disable manual backup until explicitly saved.
+        expect(
+          textWidget('Сохраните изменения настроек перед ручным копированием'),
+          findsOneWidget,
+        );
+        await tapFinder(tester, find.byKey(const Key('backup_save_button')));
+        await pumpUntilFound(tester, textWidget('Настройки сохранены'));
+
+        // Manual backup creates copy and prunes expired copy.
+        await tapFinder(tester, find.byKey(const Key('backup_run_now_button')));
+        await pumpUntilFound(
+          tester,
+          find.textContaining('Резервная копия создана:'),
+          timeout: _authTimeout,
+        );
+        expect(expiredManual.existsSync(), isFalse);
+        expect(keepOther.existsSync(), isTrue);
+        expect(_backupDbFiles(backupDir), hasLength(1));
+
+        // Seed another expired file and restart -> startup backup runs
+        // and prunes it.
+        final expiredStartup = File(
+          path.join(
+            backupDir.path,
+            devPolicy.formatFilename(
+              DateTime.now().toUtc().subtract(const Duration(days: 35)),
+            ),
+          ),
+        )..writeAsStringSync('expired-before-startup');
+
+        await restart(tester);
+        await pumpUntilFound(tester, textWidget('У вас пока нет досок'));
+        final deadline = DateTime.now().add(_uiTimeout);
+        while (sl<BackupService>().currentStatus is BackupRunIdle ||
+            sl<BackupService>().currentStatus is BackupRunRunning) {
+          if (DateTime.now().isAfter(deadline)) {
+            fail('Startup backup did not finish');
+          }
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(sl<BackupService>().currentStatus, isA<BackupRunSucceeded>());
+        expect(expiredStartup.existsSync(), isFalse);
+        expect(_backupDbFiles(backupDir).length, greaterThanOrEqualTo(2));
+
+        // Disable master checkbox, save, restart -> no new backup created.
+        final countBeforeDisable = _backupDbFiles(backupDir).length;
+        await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+        await pumpUntilFound(tester, textWidget('Настройки'));
+        await tapText(tester, 'Настройки');
+        await pumpUntilFound(
+          tester,
+          find.byKey(const Key('backup_enabled_checkbox')),
+        );
+        await tapFinder(
+          tester,
+          find.byKey(const Key('backup_enabled_checkbox')),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        await tapFinder(tester, find.byKey(const Key('backup_save_button')));
+        await pumpUntilFound(tester, textWidget('Настройки сохранены'));
+
+        await restart(tester);
+        await pumpUntilFound(tester, textWidget('У вас пока нет досок'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(sl<BackupService>().currentStatus, const BackupRunStatus.idle());
+        expect(_backupDbFiles(backupDir), hasLength(countBeforeDisable));
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
   });
+}
+
+List<File> _backupDbFiles(Directory dir) {
+  return dir
+      .listSync()
+      .whereType<File>()
+      .where((file) => file.path.endsWith('.db'))
+      .toList();
 }
 
 Future<void> launch(WidgetTester tester) async {
@@ -240,8 +390,13 @@ Future<void> boot(WidgetTester tester) async {
     reason: 'DatabaseBootstrap.prepare($_dbPath) вернул $prepared',
   );
   final database = AppDatabase(NativeDatabase(File(_dbPath)));
-  configureDependencies(database: database, sessionStorage: _session);
+  configureDependencies(
+    database: database,
+    dbPath: _dbPath,
+    sessionStorage: _session,
+  );
   sl<AuthBloc>().add(const AuthEvent.started());
+  await sl<BackupService>().runStartupBackupIfEnabled();
   await tester.pumpWidget(DesksApp(key: UniqueKey()));
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
@@ -9,6 +10,7 @@ import 'package:desks/core/di/injection.dart';
 import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
+import 'package:desks/features/settings/application/backup_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
@@ -47,13 +49,14 @@ Future<Widget> buildRootApp({
   final resolveDir = getSupportDirectory ?? getApplicationSupportDirectory;
   final bootstrapper = bootstrap ?? DatabaseBootstrap();
   final openDb = openDatabase ?? _defaultOpenDatabase;
-  final wireDependencies =
-      registerDependencies ??
-      ((db) => configureDependencies(database: db, logger: activeLogger));
+  final wireDependencies = registerDependencies;
   final resetDeps = resetDependencies ?? sl.reset;
   final onReady =
       onDependenciesReady ??
-      (() => sl<AuthBloc>().add(const AuthEvent.started()));
+      (() {
+        sl<AuthBloc>().add(const AuthEvent.started());
+        unawaited(sl<BackupService>().runStartupBackupIfEnabled());
+      });
   final appBuilder = buildApp ?? (() => const DesksApp());
 
   AppDatabase? database;
@@ -98,7 +101,15 @@ Future<Widget> buildRootApp({
     }
 
     dependenciesWired = true;
-    wireDependencies(database);
+    if (wireDependencies != null) {
+      wireDependencies(database);
+    } else {
+      configureDependencies(
+        database: database,
+        dbPath: dbPath,
+        logger: activeLogger,
+      );
+    }
     onReady();
     return appBuilder();
   } on Object catch (error, stackTrace) {

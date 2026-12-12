@@ -12,14 +12,37 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/kanban/application/board_detail_service.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/settings/domain/backup_directory_path.dart';
+import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_result.dart';
+import 'package:desks/features/settings/domain/i_backup_executor.dart';
+import 'package:desks/features/settings/domain/retention_days.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 
 const _outputDir = 'docs/screenshots/linux-deb';
+
+final class _DemoBackupExecutor implements IBackupExecutor {
+  @override
+  Future<Either<BackupFailure, BackupResult>> executeBackup({
+    required BackupDirectoryPath directoryPath,
+    required RetentionDays retentionDays,
+  }) async {
+    return Right(
+      BackupResult(
+        backupFilePath:
+            '${directoryPath.getOrCrash()}/desks-backup-20261212T213000Z.db',
+        createdAtUtc: DateTime.utc(2026, 12, 12, 21, 30),
+        deletedExpiredCount: 2,
+      ),
+    );
+  }
+}
 
 final class _InMemorySessionStorage implements ISessionStorage {
   String? _userId;
@@ -148,7 +171,11 @@ void main() {
 
     final database = AppDatabase(NativeDatabase.memory());
     final sessionStorage = _InMemorySessionStorage();
-    configureDependencies(database: database, sessionStorage: sessionStorage);
+    configureDependencies(
+      database: database,
+      sessionStorage: sessionStorage,
+      backupExecutor: _DemoBackupExecutor(),
+    );
     addTearDown(() async {
       await sl.reset();
     });
@@ -385,7 +412,55 @@ void main() {
     await tester.tap(find.text('Отмена'));
     await _settleFrames(tester);
 
-    // 11. Database fatal error diagnostic screen
+    // 11. Application menu open on /boards
+    await _setSurface(tester, width: 1120, height: 640);
+    sl<GoRouter>().go('/boards');
+    await _settleFrames(tester, 10);
+    await tester.tap(find.byKey(const Key('app_menu_button')));
+    await _settleFrames(tester, 8);
+    expect(find.text('Настройки'), findsOneWidget);
+    expect(find.text('Документация'), findsOneWidget);
+    expect(find.text('О программе'), findsOneWidget);
+    await _capture(tester, boundaryKey, '12-app-menu.png');
+
+    // 12. About dialog
+    await tester.tap(find.text('О программе'));
+    await _settleFrames(tester, 8);
+    expect(find.text('О программе'), findsOneWidget);
+    await _capture(tester, boundaryKey, '13-about-dialog.png');
+
+    await tester.tap(find.text('Закрыть'));
+    await _settleFrames(tester);
+
+    // 13. Settings screen — backup disabled by default
+    await _setSurface(tester, width: 960, height: 680);
+    sl<GoRouter>().go('/settings');
+    await _settleFrames(tester, 10);
+    expect(find.text('Резервное копирование'), findsOneWidget);
+    await _capture(tester, boundaryKey, '14-settings-backup-disabled.png');
+
+    // 14. Settings screen — backup enabled, configured, saved & manual backup
+    await tester.tap(find.byKey(const Key('backup_enabled_checkbox')));
+    await _settleFrames(tester, 4);
+    await tester.enterText(
+      find.byKey(const Key('backup_directory_field')),
+      '/home/alex/Backups/desks',
+    );
+    await tester.tap(find.byKey(const Key('backup_on_startup_checkbox')));
+    await _settleFrames(tester, 4);
+    final saveBtn = find.byKey(const Key('backup_save_button'));
+    await tester.ensureVisible(saveBtn);
+    await tester.tap(saveBtn);
+    await _settleFrames(tester, 8);
+    expect(find.text('Настройки сохранены'), findsOneWidget);
+    final runBtn = find.byKey(const Key('backup_run_now_button'));
+    await tester.ensureVisible(runBtn);
+    await tester.tap(runBtn);
+    await _settleFrames(tester, 10);
+    expect(find.textContaining('Резервная копия создана:'), findsOneWidget);
+    await _capture(tester, boundaryKey, '15-settings-backup-enabled.png');
+
+    // 15. Database fatal error diagnostic screen
     await _setSurface(tester, width: 960, height: 340);
     await tester.pumpWidget(
       RepaintBoundary(

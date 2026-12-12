@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (21 / 21)
+## Прогресс (26 / 26)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -36,6 +36,11 @@
 - [x] `T-19` — (`P0-1`) Crash-recovery SQLite в `DatabaseBootstrap` и покрытие веток отказов
 - [x] `T-20` — (`P0-2`) Изоляция секретов, обработка ошибок запуска/`Isolate` и владение сессией в `AuthService`
 - [x] `T-21` — (`P0-3`) Single-instance на Linux, разделение dev/release `APPLICATION_ID` и ключа Keyring
+- [x] `T-22` — Схема БД `v2` (`backup_settings`), миграция `v1 → v2`, `drift_schema_v2.json` и `SchemaVerifier`
+- [x] `T-23` — `AppInfo` (версия + GitHub URL) и Linux GTK3-канал (`openUrl`, `pickDirectory`)
+- [x] `T-24` — Settings & Backup Domain, Infrastructure (`SettingsDao`, `SqliteBackupExecutor`) и Application (`BackupService`)
+- [x] `T-25` — Главное меню, диалог «О программе», экран `/settings`, роутер и стартовый бэкап
+- [x] `T-26` — Сквозной `integration_test`, синхронизация документации, скриншотов, диаграмм и `.pdf`
 
 ---
 
@@ -276,3 +281,49 @@
   * Обновить `openspec/project.md`, `.cursor/rules/project.mdc`, `desks_flutter.md`.
 * **Проверка:**
   `flutter test test/features/auth/infrastructure/session_storage_test.dart && flutter build linux --debug`
+
+---
+
+## Этап 5. Меню приложения, настройки и резервное копирование (`v1.1.0`)
+
+### `T-22` — Схема БД `v2` (`backup_settings`), миграция `v1 → v2`, `drift_schema_v2.json` и `SchemaVerifier`
+* **Читать:** `openspec/changes/app-menu-and-backup-settings.md`, `openspec/specs/data_model.md`, `openspec/specs/settings/spec.md`.
+* **Сделать:**
+  * Добавить таблицу `BackupSettingsTable` (`backup_settings`, `id = 1`) и `SettingsDao` в `AppDatabase`, поднять `AppDatabase.latestSchemaVersion = 2` и реализовать транзакционный `onUpgrade` (`1 → 2`).
+  * Сгенерировать `drift_schemas/drift_schema_v2.json` и `test/core/database/generated_migrations/`.
+  * Покрыть тестами миграцию `v1 → v2` (сохранение всех пользовательских данных и pre-migration backup в `DatabaseBootstrap`).
+* **Проверка:**
+  `dart run build_runner build --delete-conflicting-outputs && dart analyze && flutter test test/core/database/`
+
+### `T-23` — `AppInfo` (версия + GitHub URL) и Linux GTK3-канал (`openUrl`, `pickDirectory`)
+* **Читать:** `openspec/specs/settings/spec.md`, `openspec/platforms/linux_flutter.md`.
+* **Сделать:**
+  * Добавить `AppInfo` (`lib/core/config/app_info.dart`) с unit-тестом синхронности с `pubspec.yaml`.
+  * Добавить `IExternalUrlLauncher` / `IDirectoryPicker` (`lib/core/platform/desktop_platform_channel.dart`) и нативный GTK3 `FlMethodChannel` (`linux/runner/desktop_platform_channel.{h,cc}`) для `gtk_show_uri_on_window` и `GtkFileChooserNative`.
+* **Проверка:**
+  `dart analyze && flutter test test/core/config/ test/core/platform/ && flutter build linux --debug`
+
+### `T-24` — Settings & Backup Domain, Infrastructure (`SettingsDao`, `SqliteBackupExecutor`) и Application (`BackupService`)
+* **Читать:** `openspec/specs/settings/spec.md`, `openspec/specs/use_cases.md`.
+* **Сделать:**
+  * Реализовать pure Dart домен (`BackupDirectoryPath`, `RetentionDays`, `BackupSettings`, `BackupResult`, `BackupFailure`, `BackupFilenamePolicy`, интерфейсы портов).
+  * Реализовать `SqliteBackupSettingsRepository` и `SqliteBackupExecutor` (SQLite Online Backup API в `Isolate.run`, `OpenMode.readOnly`, `PRAGMA quick_check`, атомарный `rename`, очистка копий старше `retentionDays` строго после успеха).
+  * Реализовать `BackupService` (сериализация запусков, `statusStream`, запрет копирования при `isEnabled == false`, ручной и стартовый запуск).
+* **Проверка:**
+  `dart run build_runner build --delete-conflicting-outputs && dart analyze && flutter test test/features/settings/domain/ test/features/settings/infrastructure/ test/features/settings/application/`
+
+### `T-25` — Главное меню, диалог «О программе», экран `/settings`, роутер и стартовый бэкап
+* **Читать:** `openspec/specs/settings/spec.md`, `openspec/specs/auth/spec.md`.
+* **Сделать:**
+  * Добавить защищённый маршрут `/settings` в `GoRouter`, `AppMenuButton`, `AboutAppDialog`, `BackupSettingsCubit` и `SettingsPage`.
+  * Встроить `AppMenuButton` на `/boards`, `/boards/:boardId`, `/settings`, `/login`, `/register` и подключить фоновый `runStartupBackupIfEnabled()` в `lib/main.dart`.
+* **Проверка:**
+  `dart analyze && flutter test test/core/router/ test/features/settings/presentation/ test/features/kanban/presentation/ test/features/auth/presentation/`
+
+### `T-26` — Сквозной `integration_test`, синхронизация документации, скриншотов, диаграмм и `.pdf`
+* **Читать:** `AGENTS.md`, `openspec/specs/settings/spec.md`.
+* **Сделать:**
+  * Добавить e2e-сценарий меню, настроек, ручного/стартового бэкапа, очистки устаревших копий и отключения бэкапа в `integration_test/app_test.dart`.
+  * Обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `linux/packaging/deb.md`, `docs/README.md`, `docs/user/linux-deb/user-guide.md`, `docs/developer/linux-deb/developer-guide.md`, `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` и пересобрать артефакты через `./tool/build_docs.sh --with-screenshots`.
+* **Проверка:**
+  `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart analyze && flutter test --coverage && dbus-run-session -- flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots && ./tool/build_deb.sh`

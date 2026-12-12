@@ -2,6 +2,7 @@
 
 #include <flutter_linux/flutter_linux.h>
 
+#include "desktop_platform_channel.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
@@ -9,6 +10,7 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   gboolean first_frame_received;
   gboolean present_after_first_frame;
+  FlMethodChannel* desktop_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -81,6 +83,11 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  FlEngine* engine = fl_view_get_engine(view);
+  FlBinaryMessenger* messenger = fl_engine_get_binary_messenger(engine);
+  g_clear_object(&self->desktop_channel);
+  self->desktop_channel = desks_desktop_channel_register(messenger, window);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -130,6 +137,7 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  g_clear_object(&self->desktop_channel);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
@@ -146,6 +154,7 @@ static void my_application_class_init(MyApplicationClass* klass) {
 static void my_application_init(MyApplication* self) {
   self->first_frame_received = FALSE;
   self->present_after_first_frame = FALSE;
+  self->desktop_channel = nullptr;
 }
 
 MyApplication* my_application_new() {

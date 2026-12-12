@@ -52,3 +52,6 @@ linux/flutter/ephemeral/
 # Environment / secrets
 .env
 .env.*
+
+# Local workspace notes and scratch files
+/local/

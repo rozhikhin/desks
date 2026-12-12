@@ -1,9 +1,11 @@
 import 'package:desks/core/di/injection.dart';
+import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/core/theme/app_theme.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/kanban/application/board_detail_service.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/settings/application/backup_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -22,6 +24,13 @@ class DesksApp extends StatelessWidget {
         RepositoryProvider<BoardsService>.value(value: sl<BoardsService>()),
         RepositoryProvider<BoardDetailService>.value(
           value: sl<BoardDetailService>(),
+        ),
+        RepositoryProvider<BackupService>.value(value: sl<BackupService>()),
+        RepositoryProvider<IExternalUrlLauncher>.value(
+          value: sl<IExternalUrlLauncher>(),
+        ),
+        RepositoryProvider<IDirectoryPicker>.value(
+          value: sl<IDirectoryPicker>(),
         ),
       ],
       child: BlocProvider<AuthBloc>.value(
