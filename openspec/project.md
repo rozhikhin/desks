@@ -8,8 +8,8 @@
 * Android, iOS и Web не собираются и не описываются в спецификациях.
 * Имя пакета Dart: `desks`.
 * Организация: `ru.itwk`.
-* Linux-идентификаторы: `APPLICATION_ID = ru.itwk.desks` (валидный rDNS с точкой, обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` для каталога данных `~/.local/share/ru.itwk.desks`), `BINARY_NAME = desks` (имя исполняемого файла).
-* Окно одно. Заголовок окна: «Доски».
+* Linux-идентификаторы: `APPLICATION_ID = ru.itwk.desks` для `Release` (`ru.itwk.desks.dev` для `Debug` и `Profile` — валидный rDNS с точкой, обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` для каталога данных `~/.local/share/ru.itwk.desks` или `~/.local/share/ru.itwk.desks.dev`), `BINARY_NAME = desks` (имя исполняемого файла). Ключ сессии Keyring изолирован аналогично: `current_user_id` в Release и `current_user_id.dev` в Debug/Profile.
+* Один процесс на пользовательском D-Bus session и одно `GtkWindow`: повторный запуск фокусирует/показывает существующее окно через `gtk_window_present` и завершается с кодом `0`. Заголовок окна: «Доски».
 * Поставка в формате `.deb`: пакет `desks` (`amd64`), пути установки `/opt/desks/`, `/usr/bin/desks`, `/usr/share/applications/ru.itwk.desks.desktop` (`StartupWMClass=ru.itwk.desks`), `/usr/share/icons/hicolor/scalable/apps/ru.itwk.desks.svg` и `/usr/share/icons/hicolor/256x256/apps/ru.itwk.desks.png` (`Icon=ru.itwk.desks`). Установка, обновление и удаление пакета не затрагивают пользовательские данные (`~/.local/share/ru.itwk.desks/app.db` и GNOME Keyring). Инструкция сборки — в `linux/packaging/deb.md`.
 
 ## Стек
@@ -49,12 +49,12 @@
 
 * Начальная `schemaVersion` базы — 1. Каждое следующее изменение схемы выполняется явной транзакционной миграцией; автоматическое удаление или пересоздание пользовательской базы запрещено.
 * До монтирования `GoRouter` выполняется явная bootstrap-фаза `AppDatabase`:
-  1. Проверка целостности существующего файла базы через `PRAGMA quick_check` (чтобы повреждённый файл обнаруживался на старте, а не лениво на первом запросе).
+  1. Проверка целостности существующего файла базы: файл открывается в режиме `readWrite`, чтобы движок SQLite смог выполнить штатный crash-recovery (hot `-journal` или WAL/`-wal`/`-shm`), сразу выполняется `PRAGMA quick_check` (чтобы повреждённый файл обнаруживался на старте, а не лениво на первом запросе), затем соединение переводится в `PRAGMA query_only = ON` для чтения метаданных.
   2. Чтение `PRAGMA user_version` до запуска транзакции Drift `onUpgrade`.
   3. Если `0 < user_version < targetSchemaVersion`, до начала миграции создаётся резервная копия `app.db.pre-migration-v<user_version>` через SQLite backup API: сначала во временный файл `app.db.pre-migration-v<user_version>.tmp`, затем атомарным переименованием. Если валидный непустой файл `app.db.pre-migration-v<user_version>` уже существует (после прошлой неудачной попытки), он сохраняется без перезаписи. При сбое копирования `.tmp` удаляется, миграция не запускается, исходная база не меняется.
   4. Открытие Drift `AppDatabase` с `PRAGMA foreign_keys = ON` и выполнение транзакционной миграции `onUpgrade`.
 * Runner bootstrap/миграций принимает целевую версию и шаг миграции через инъекцию, чтобы файловые тесты проверяли миграции со всех выпущенных версий и откаты при сбое backup уже на стартовой `schemaVersion = 1`.
-* Любая ошибка открытия, `PRAGMA quick_check`, резервного копирования или миграции не приводит к перезаписи `app.db`. Приложение не монтирует `GoRouter`, показывает экран «Не удалось открыть данные. Файл базы не изменён.» и не запускает обычные сценарии.
+* Любая ошибка открытия/блокировки (`openFailed`: `SQLITE_PERM`, `SQLITE_BUSY`, `SQLITE_LOCKED`, `SQLITE_READONLY*`, `SQLITE_IOERR`, `SQLITE_CANTOPEN`), повреждения (`corruptedDatabase`: `SQLITE_CORRUPT`, `SQLITE_NOTADB`, провал `PRAGMA quick_check` или `PRAGMA user_version`), резервного копирования (`backupFailed`) или миграции (`migrationFailed` / `unsupportedSchemaVersion`) не приводит к перезаписи `app.db`. Приложение не монтирует `GoRouter`, показывает экран «Не удалось открыть данные. Файл базы не изменён.» и не запускает обычные сценарии.
 * Резервная копия перед миграцией не заменяет полноценный экспорт; ручной экспорт и восстановление не входят в MVP.
 
 ## Модель безопасности

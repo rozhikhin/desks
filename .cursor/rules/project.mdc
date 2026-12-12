@@ -13,7 +13,7 @@ alwaysApply: true
 - Target: Ubuntu 22.04/24.04 LTS x64 Flutter Linux desktop only (no Android/iOS/Web).
 - Do not add unapproved packages. Forbidden: `json_serializable`, `injectable`.
 - Use `flutter_bloc` + `bloc_concurrency` (`sequential()` for DnD), `drift` + `sqlite3_flutter_libs`, `fpdart`, `freezed`, manual `get_it`, `go_router`, `flutter_localizations` (`Locale('ru')`), `cryptography` (PBKDF2 via `Isolate.run`), `flutter_secure_storage`, `uuid`.
-- Keep Linux `APPLICATION_ID = ru.itwk.desks` (rDNS) and `BINARY_NAME = desks`.
+- Keep Linux `APPLICATION_ID = ru.itwk.desks` for Release (`ru.itwk.desks.dev` for Debug/Profile) and `BINARY_NAME = desks`.
 
 ## DDD, Style & TDD
 - Layers: `domain` (pure Dart, `fpdart`/`freezed` only) -> `application` (3 services: `AuthService`, `BoardsService`, `BoardDetailService`) -> `infrastructure` -> `presentation`.

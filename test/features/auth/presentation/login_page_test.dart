@@ -1,10 +1,16 @@
 import 'dart:async';
 
 import 'package:desks/core/router/app_router.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/i_auth_repository.dart';
+import 'package:desks/features/auth/domain/password.dart';
 import 'package:desks/features/auth/domain/user.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
@@ -121,6 +127,10 @@ void main() {
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
+      expect(
+        tester.widget<TextButton>(find.byType(TextButton)).onPressed,
+        isNull,
+      );
 
       await tester.tap(find.byType(FilledButton), warnIfMissed: false);
       await tester.showKeyboard(fieldLabeled('Пароль'));
@@ -192,7 +202,11 @@ void main() {
           email: any(named: 'email'),
           password: any(named: 'password'),
         ),
-      ).thenAnswer((_) async => Right(sampleAuthUser()));
+      ).thenAnswer((_) async {
+        final user = sampleAuthUser();
+        flow.sessionChanges.add(SessionChange.authenticated(user));
+        return Right(user);
+      });
       await flow.pump(tester);
       await _fillLogin(tester);
 
@@ -304,6 +318,64 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.text(_sessionSaved), findsNothing);
     });
+
+    testWidgets('unmounting LoginPage before login Completer finishes still '
+        'authenticates AuthBloc', (tester) async {
+      registerFallbackValue(EmailAddress('user@example.com'));
+      registerFallbackValue(Password('Secret123!'));
+      final repository = _MockAuthRepository();
+      final authService = AuthService(repository);
+      final authBloc = AuthBloc(authService)
+        ..emit(const AuthState.unauthenticated());
+      final gate = Completer<Either<AuthFailure, User>>();
+      when(
+        () => repository.login(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) => gate.future);
+
+      addTearDown(() async {
+        await authBloc.close();
+        await authService.dispose();
+      });
+
+      await tester.pumpWidget(
+        RepositoryProvider<AuthService>.value(
+          value: authService,
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: const MaterialApp(home: LoginPage()),
+          ),
+        ),
+      );
+      await _fillLogin(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
+      await tester.pump();
+
+      // Unmount LoginPage while AuthService.login is still awaiting.
+      await tester.pumpWidget(
+        RepositoryProvider<AuthService>.value(
+          value: authService,
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: const MaterialApp(home: Scaffold(body: Text('Other'))),
+          ),
+        ),
+      );
+      expect(find.byType(LoginPage), findsNothing);
+
+      gate.complete(Right(sampleAuthUser()));
+      await tester.pump();
+
+      expect(authBloc.state, AuthState.authenticated(sampleAuthUser()));
+      verify(
+        () => repository.login(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).called(1);
+    });
   });
 }
 
@@ -311,3 +383,5 @@ Future<void> _fillLogin(WidgetTester tester) async {
   await tester.enterText(fieldLabeled('Email'), 'user@example.com');
   await tester.enterText(fieldLabeled('Пароль'), 'Secret123!');
 }
+
+final class _MockAuthRepository extends Mock implements IAuthRepository;

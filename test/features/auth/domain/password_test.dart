@@ -14,7 +14,7 @@ void main() {
       expect(
         password.value,
         const Left<ValueFailure, String>(
-          ValueFailure.tooShort(failedValue: input, minLength: 8),
+          ValueFailure.tooShort(failedValue: '***', minLength: 8),
         ),
       );
     });
@@ -50,8 +50,8 @@ void main() {
       expect(password.isValid(), isFalse);
       expect(
         password.value,
-        Left<ValueFailure, String>(
-          ValueFailure.exceedingLength(failedValue: input, maxLength: 128),
+        const Left<ValueFailure, String>(
+          ValueFailure.exceedingLength(failedValue: '***', maxLength: 128),
         ),
       );
     });
@@ -85,7 +85,16 @@ void main() {
 
         const shortSecret = 'secret7';
         expect(shortSecret.length, 7);
-        expect(Password(shortSecret).toString(), isNot(contains(shortSecret)));
+        final shortPassword = Password(shortSecret);
+        expect(shortPassword.toString(), isNot(contains(shortSecret)));
+        final shortFailure = shortPassword.value.getLeft().toNullable();
+        expect(shortFailure.toString(), isNot(contains(shortSecret)));
+
+        final longSecret = 'LongSecret_${'x' * 120}';
+        final longPassword = Password(longSecret);
+        expect(longPassword.toString(), isNot(contains(longSecret)));
+        final longFailure = longPassword.value.getLeft().toNullable();
+        expect(longFailure.toString(), isNot(contains(longSecret)));
       },
     );
   });

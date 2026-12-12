@@ -56,13 +56,14 @@ extension AuthEventPatterns on AuthEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AuthStarted value)?  started,TResult Function( AuthSignedIn value)?  signedIn,TResult Function( AuthRegistrationSessionFailed value)?  registrationSessionFailed,TResult Function( AuthLogoutRequested value)?  logoutRequested,TResult Function( AuthFailureCleared value)?  failureCleared,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AuthStarted value)?  started,TResult Function( AuthSignedIn value)?  signedIn,TResult Function( AuthRegistrationSessionFailed value)?  registrationSessionFailed,TResult Function( AuthSignedOut value)?  signedOut,TResult Function( AuthLogoutRequested value)?  logoutRequested,TResult Function( AuthFailureCleared value)?  failureCleared,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case AuthStarted() when started != null:
 return started(_that);case AuthSignedIn() when signedIn != null:
 return signedIn(_that);case AuthRegistrationSessionFailed() when registrationSessionFailed != null:
-return registrationSessionFailed(_that);case AuthLogoutRequested() when logoutRequested != null:
+return registrationSessionFailed(_that);case AuthSignedOut() when signedOut != null:
+return signedOut(_that);case AuthLogoutRequested() when logoutRequested != null:
 return logoutRequested(_that);case AuthFailureCleared() when failureCleared != null:
 return failureCleared(_that);case _:
   return orElse();
@@ -82,13 +83,14 @@ return failureCleared(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AuthStarted value)  started,required TResult Function( AuthSignedIn value)  signedIn,required TResult Function( AuthRegistrationSessionFailed value)  registrationSessionFailed,required TResult Function( AuthLogoutRequested value)  logoutRequested,required TResult Function( AuthFailureCleared value)  failureCleared,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AuthStarted value)  started,required TResult Function( AuthSignedIn value)  signedIn,required TResult Function( AuthRegistrationSessionFailed value)  registrationSessionFailed,required TResult Function( AuthSignedOut value)  signedOut,required TResult Function( AuthLogoutRequested value)  logoutRequested,required TResult Function( AuthFailureCleared value)  failureCleared,}){
 final _that = this;
 switch (_that) {
 case AuthStarted():
 return started(_that);case AuthSignedIn():
 return signedIn(_that);case AuthRegistrationSessionFailed():
-return registrationSessionFailed(_that);case AuthLogoutRequested():
+return registrationSessionFailed(_that);case AuthSignedOut():
+return signedOut(_that);case AuthLogoutRequested():
 return logoutRequested(_that);case AuthFailureCleared():
 return failureCleared(_that);}
 }
@@ -104,13 +106,14 @@ return failureCleared(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AuthStarted value)?  started,TResult? Function( AuthSignedIn value)?  signedIn,TResult? Function( AuthRegistrationSessionFailed value)?  registrationSessionFailed,TResult? Function( AuthLogoutRequested value)?  logoutRequested,TResult? Function( AuthFailureCleared value)?  failureCleared,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AuthStarted value)?  started,TResult? Function( AuthSignedIn value)?  signedIn,TResult? Function( AuthRegistrationSessionFailed value)?  registrationSessionFailed,TResult? Function( AuthSignedOut value)?  signedOut,TResult? Function( AuthLogoutRequested value)?  logoutRequested,TResult? Function( AuthFailureCleared value)?  failureCleared,}){
 final _that = this;
 switch (_that) {
 case AuthStarted() when started != null:
 return started(_that);case AuthSignedIn() when signedIn != null:
 return signedIn(_that);case AuthRegistrationSessionFailed() when registrationSessionFailed != null:
-return registrationSessionFailed(_that);case AuthLogoutRequested() when logoutRequested != null:
+return registrationSessionFailed(_that);case AuthSignedOut() when signedOut != null:
+return signedOut(_that);case AuthLogoutRequested() when logoutRequested != null:
 return logoutRequested(_that);case AuthFailureCleared() when failureCleared != null:
 return failureCleared(_that);case _:
   return null;
@@ -129,12 +132,13 @@ return failureCleared(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  started,TResult Function( User user)?  signedIn,TResult Function()?  registrationSessionFailed,TResult Function()?  logoutRequested,TResult Function()?  failureCleared,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  started,TResult Function( User user)?  signedIn,TResult Function()?  registrationSessionFailed,TResult Function()?  signedOut,TResult Function()?  logoutRequested,TResult Function()?  failureCleared,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case AuthStarted() when started != null:
 return started();case AuthSignedIn() when signedIn != null:
 return signedIn(_that.user);case AuthRegistrationSessionFailed() when registrationSessionFailed != null:
-return registrationSessionFailed();case AuthLogoutRequested() when logoutRequested != null:
+return registrationSessionFailed();case AuthSignedOut() when signedOut != null:
+return signedOut();case AuthLogoutRequested() when logoutRequested != null:
 return logoutRequested();case AuthFailureCleared() when failureCleared != null:
 return failureCleared();case _:
   return orElse();
@@ -154,12 +158,13 @@ return failureCleared();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  started,required TResult Function( User user)  signedIn,required TResult Function()  registrationSessionFailed,required TResult Function()  logoutRequested,required TResult Function()  failureCleared,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  started,required TResult Function( User user)  signedIn,required TResult Function()  registrationSessionFailed,required TResult Function()  signedOut,required TResult Function()  logoutRequested,required TResult Function()  failureCleared,}) {final _that = this;
 switch (_that) {
 case AuthStarted():
 return started();case AuthSignedIn():
 return signedIn(_that.user);case AuthRegistrationSessionFailed():
-return registrationSessionFailed();case AuthLogoutRequested():
+return registrationSessionFailed();case AuthSignedOut():
+return signedOut();case AuthLogoutRequested():
 return logoutRequested();case AuthFailureCleared():
 return failureCleared();}
 }
@@ -175,12 +180,13 @@ return failureCleared();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  started,TResult? Function( User user)?  signedIn,TResult? Function()?  registrationSessionFailed,TResult? Function()?  logoutRequested,TResult? Function()?  failureCleared,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  started,TResult? Function( User user)?  signedIn,TResult? Function()?  registrationSessionFailed,TResult? Function()?  signedOut,TResult? Function()?  logoutRequested,TResult? Function()?  failureCleared,}) {final _that = this;
 switch (_that) {
 case AuthStarted() when started != null:
 return started();case AuthSignedIn() when signedIn != null:
 return signedIn(_that.user);case AuthRegistrationSessionFailed() when registrationSessionFailed != null:
-return registrationSessionFailed();case AuthLogoutRequested() when logoutRequested != null:
+return registrationSessionFailed();case AuthSignedOut() when signedOut != null:
+return signedOut();case AuthLogoutRequested() when logoutRequested != null:
 return logoutRequested();case AuthFailureCleared() when failureCleared != null:
 return failureCleared();case _:
   return null;
@@ -323,6 +329,38 @@ int get hashCode => runtimeType.hashCode;
 @override
 String toString() {
     return 'AuthEvent.registrationSessionFailed()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class AuthSignedOut implements AuthEvent {
+  const AuthSignedOut();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthSignedOut);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'AuthEvent.signedOut()';
 }
 
 

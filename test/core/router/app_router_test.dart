@@ -47,6 +47,8 @@ void main() {
     String? boardId,
   }) async {
     final authService = _MockAuthService();
+    when(() => authService.sessionChanges)
+        .thenAnswer((_) => const Stream<SessionChange>.empty());
     final boardsService = _MockBoardsService();
     final boardDetailService = _MockBoardDetailService();
     _stubKanban(boardsService, boardDetailService);
@@ -241,6 +243,8 @@ void main() {
       tester,
     ) async {
       final authService = _MockAuthService();
+      when(() => authService.sessionChanges)
+          .thenAnswer((_) => const Stream<SessionChange>.empty());
       final boardsService = _MockBoardsService();
       final boardDetailService = _MockBoardDetailService();
       _stubKanban(boardsService, boardDetailService);

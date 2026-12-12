@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/auth_failure.dart';
@@ -502,6 +504,107 @@ void main() {
       );
       verify(repository.logout).called(1);
       verifyNoMoreInteractions(repository);
+    });
+  });
+
+  group('session serialization and sessionChanges stream', () {
+    test('serializes register/login/logout/getCurrentUser and emits SessionChanges', () async {
+      final loginGate = Completer<Either<AuthFailure, User>>();
+      final events = <String>[];
+      final emitted = <SessionChange>[];
+      final subscription = service.sessionChanges.listen(emitted.add);
+      addTearDown(subscription.cancel);
+
+      when(
+        () => repository.login(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) {
+        events.add('login-start');
+        return loginGate.future;
+      });
+      when(repository.logout).thenAnswer((_) async {
+        events.add('logout');
+        return const Right(unit);
+      });
+      when(repository.getCurrentUser).thenAnswer((_) async {
+        events.add('restore');
+        return const Right(None());
+      });
+
+      final loginFuture = service.login(
+        email: _normalizedEmail,
+        password: _rawPassword,
+      );
+      final logoutFuture = service.logout();
+      final restoreFuture = service.getCurrentUser();
+
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['login-start']);
+
+      loginGate.complete(Right(_sampleUser()));
+      await Future.wait([loginFuture, logoutFuture, restoreFuture]);
+
+      expect(events, ['login-start', 'logout', 'restore']);
+      expect(emitted, [
+        SessionChange.authenticated(_sampleUser()),
+        const SessionChange.unauthenticated(),
+      ]);
+    });
+
+    test(
+      'emits registrationPersistenceFailed on RegistrationSessionFailure',
+      () async {
+        final emitted = <SessionChange>[];
+        final subscription = service.sessionChanges.listen(emitted.add);
+        addTearDown(subscription.cancel);
+
+        when(
+          () => repository.register(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+          ),
+        ).thenAnswer(
+          (_) async => const Left(AuthFailure.registrationSessionFailure()),
+        );
+
+        final result = await service.register(
+          email: _normalizedEmail,
+          password: _rawPassword,
+          confirmPassword: _rawPassword,
+        );
+
+        expect(
+          result,
+          const Left<AuthFailure, User>(
+            AuthFailure.registrationSessionFailure(),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(emitted, [const SessionChange.registrationPersistenceFailed()]);
+      },
+    );
+
+    test('dispose prevents late emissions cleanly without throwing', () async {
+      final gate = Completer<Either<AuthFailure, User>>();
+      when(
+        () => repository.login(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) => gate.future);
+
+      final pending = service.login(
+        email: _normalizedEmail,
+        password: _rawPassword,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await service.dispose();
+      gate.complete(Right(_sampleUser()));
+
+      final result = await pending;
+      expect(result, Right<AuthFailure, User>(_sampleUser()));
     });
   });
 }

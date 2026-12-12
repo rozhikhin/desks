@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.email,_this.password,_this.isSubmitting,_this.emailError,_this.passwordError,_this.failure,_this.user);
 }
 
-@override
-String toString() {
-  final _this = this as LoginFormState;
-  return 'LoginFormState(email: ${_this.email}, password: ${_this.password}, isSubmitting: ${_this.isSubmitting}, emailError: ${_this.emailError}, passwordError: ${_this.passwordError}, failure: ${_this.failure}, user: ${_this.user})';
-}
 
 
 }
@@ -235,8 +230,8 @@ return $default(_that.email,_that.password,_that.isSubmitting,_that.emailError,_
 /// @nodoc
 
 
-class _LoginFormState implements LoginFormState {
-  const _LoginFormState({this.email = '', this.password = '', this.isSubmitting = false, this.emailError, this.passwordError, this.failure, this.user});
+class _LoginFormState extends LoginFormState {
+  const _LoginFormState({this.email = '', this.password = '', this.isSubmitting = false, this.emailError, this.passwordError, this.failure, this.user}): super._();
   
 
 @override@JsonKey() final  String email;
@@ -266,10 +261,6 @@ int get hashCode {
     return Object.hash(runtimeType,email,password,isSubmitting,emailError,passwordError,failure,user);
 }
 
-@override
-String toString() {
-    return 'LoginFormState(email: $email, password: $password, isSubmitting: $isSubmitting, emailError: $emailError, passwordError: $passwordError, failure: $failure, user: $user)';
-}
 
 
 }

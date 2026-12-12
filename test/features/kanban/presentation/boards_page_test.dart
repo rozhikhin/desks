@@ -886,6 +886,8 @@ Board _board({
 final class _BoardsHarness {
   new({AuthState? auth}) {
     authService = _MockAuthService();
+    when(() => authService.sessionChanges)
+        .thenAnswer((_) => const Stream<SessionChange>.empty());
     boardsService = _MockBoardsService();
     boardDetailService = _MockBoardDetailService();
     boards = StreamController<Either<KanbanFailure, List<Board>>>.broadcast();

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:desks/features/auth/infrastructure/password_hasher.dart';
@@ -159,6 +161,27 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'propagates injected isolateRunner failure deterministically',
+      () async {
+        Future<R> failingRunner<R>(FutureOr<R> Function() computation) {
+          return Future<R>.error(IsolateSpawnException('spawn blocked'));
+        }
+
+        final failingHasher = PasswordHasher(isolateRunner: failingRunner);
+        final validHash = await hasher.hashPassword(password);
+
+        await expectLater(
+          failingHasher.hashPassword(password),
+          throwsA(isA<IsolateSpawnException>()),
+        );
+        await expectLater(
+          failingHasher.verify(password: password, storedHash: validHash),
+          throwsA(isA<IsolateSpawnException>()),
+        );
+      },
+    );
   });
 }
 

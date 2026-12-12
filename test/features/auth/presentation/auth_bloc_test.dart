@@ -23,11 +23,18 @@ final _user = User(
 
 void main() {
   late _MockAuthService service;
+  late StreamController<SessionChange> sessionChanges;
   late Completer<Either<AuthFailure, Unit>> logoutGate;
 
   setUp(() {
     service = _MockAuthService();
+    sessionChanges = StreamController<SessionChange>.broadcast();
+    when(() => service.sessionChanges).thenAnswer((_) => sessionChanges.stream);
     logoutGate = Completer<Either<AuthFailure, Unit>>();
+  });
+
+  tearDown(() async {
+    await sessionChanges.close();
   });
 
   group('openspec/specs/auth/spec.md — Requirement: Старт и автологин', () {
@@ -126,7 +133,10 @@ void main() {
       seed: () => const AuthState.unauthenticated(),
       act: (bloc) => bloc.add(AuthEvent.signedIn(_user)),
       expect: () => [AuthState.authenticated(_user)],
-      verify: (_) => verifyZeroInteractions(service),
+      verify: (_) {
+        verify(() => service.sessionChanges).called(1);
+        verifyNoMoreInteractions(service);
+      },
     );
   });
 
@@ -150,7 +160,10 @@ void main() {
           failure: AuthFailure.registrationSessionFailure(),
         ),
       ],
-      verify: (_) => verifyZeroInteractions(service),
+      verify: (_) {
+        verify(() => service.sessionChanges).called(1);
+        verifyNoMoreInteractions(service);
+      },
     );
 
     blocTest<AuthBloc, AuthState>(
@@ -280,6 +293,62 @@ void main() {
       act: (bloc) => bloc.add(const AuthEvent.logoutRequested()),
       expect: () => <AuthState>[],
       verify: (_) => verifyNever(() => service.logout()),
+    );
+  });
+
+  group('sessionChanges stream ownership', () {
+    blocTest<AuthBloc, AuthState>(
+      'реактивно реагирует на sessionChanges: authenticated, '
+      'unauthenticated и registrationPersistenceFailed',
+      build: () => AuthBloc(service),
+      act: (_) async {
+        sessionChanges.add(SessionChange.authenticated(_user));
+        await Future<void>.delayed(Duration.zero);
+        sessionChanges.add(const SessionChange.unauthenticated());
+        await Future<void>.delayed(Duration.zero);
+        sessionChanges.add(const SessionChange.registrationPersistenceFailed());
+      },
+      expect: () => [
+        AuthState.authenticated(_user),
+        const AuthState.unauthenticated(),
+        const AuthState.unauthenticated(
+          failure: AuthFailure.registrationSessionFailure(),
+        ),
+      ],
+    );
+
+    test('отменяет подписку на sessionChanges при close()', () async {
+      final bloc = AuthBloc(service);
+      await bloc.close();
+
+      sessionChanges.add(SessionChange.authenticated(_user));
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state, const AuthState.unknown());
+    });
+
+    blocTest<AuthBloc, AuthState>(
+      'позднее завершение AuthStarted не перезаписывает новую сессию',
+      setUp: () {
+        final startedGate = Completer<Either<AuthFailure, Option<User>>>();
+        when(() => service.getCurrentUser()).thenAnswer((_) async {
+          final result = await startedGate.future;
+          return result;
+        });
+        unawaited(
+          Future<void>.delayed(Duration.zero)
+              .then((_) {
+                sessionChanges.add(SessionChange.authenticated(_user));
+                return Future<void>.delayed(Duration.zero);
+              })
+              .then((_) {
+                startedGate.complete(const Right(None()));
+              }),
+        );
+      },
+      build: () => AuthBloc(service),
+      act: (bloc) => bloc.add(const AuthEvent.started()),
+      wait: const Duration(milliseconds: 20),
+      expect: () => [AuthState.authenticated(_user)],
     );
   });
 }

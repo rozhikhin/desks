@@ -1,8 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+
+/// Runs CPU-intensive hashing/verification outside the calling isolate.
+typedef IsolateRunner = Future<R> Function<R>(
+  FutureOr<R> Function() computation,
+);
 
 const _algorithm = 'pbkdf2_sha256';
 const _iterations = 100000;
@@ -20,11 +26,14 @@ final _standardBase64 = RegExp(r'^[A-Za-z0-9+/]*={0,2}$');
 /// comparison walks every byte and does not return on the first mismatch.
 final class PasswordHasher {
   /// Stateless hasher. Safe to share.
-  const new();
+  const new({this.isolateRunner = Isolate.run});
+
+  /// Runner used to offload PBKDF2 work outside the calling isolate.
+  final IsolateRunner isolateRunner;
 
   /// Hashes [password] as given, with no `trim()`.
   Future<String> hashPassword(String password) {
-    return Isolate.run(() => _computeHash(password));
+    return isolateRunner(() => _computeHash(password));
   }
 
   /// True when [password] matches [storedHash].
@@ -40,7 +49,7 @@ final class PasswordHasher {
     final salt = List<int>.from(parsed.salt);
     final expectedHash = List<int>.from(parsed.hash);
     final iterations = parsed.iterations;
-    return Isolate.run(
+    return isolateRunner(
       () => _computeVerify(
         password: password,
         salt: salt,

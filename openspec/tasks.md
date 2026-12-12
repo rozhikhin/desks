@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (18 / 18)
+## Прогресс (21 / 21)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -33,6 +33,9 @@
 - [x] `T-16` — Техпрототип и интеграция DnD на `/boards/:boardId`
 - [x] `T-17` — Сквозные `integration_test` на Linux
 - [x] `T-18` — Финальный аудит качества и ручная проверка на Ubuntu
+- [x] `T-19` — (`P0-1`) Crash-recovery SQLite в `DatabaseBootstrap` и покрытие веток отказов
+- [x] `T-20` — (`P0-2`) Изоляция секретов, обработка ошибок запуска/`Isolate` и владение сессией в `AuthService`
+- [x] `T-21` — (`P0-3`) Single-instance на Linux, разделение dev/release `APPLICATION_ID` и ключа Keyring
 
 ---
 
@@ -244,3 +247,32 @@
   * Выполнить ручную проверку на Ubuntu Desktop: GNOME Keyring, путь `~/.local/share/ru.itwk.desks/app.db`, русские контекстные меню, перетаскивание мышью с автопрокруткой, неизменность `app.db` при сбое backup.
 * **Проверка:**
   `dart format --set-exit-if-changed --line-length 80 lib test integration_test && dart analyze && flutter test --coverage`
+
+---
+
+### `T-19` — (`P0-1`) Crash-recovery SQLite в `DatabaseBootstrap` и покрытие веток отказов
+* **Читать:** `openspec/project.md`, `openspec/changes/fix-sqlite-crash-recovery.md`.
+* **Сделать:**
+  * Разрешить SQLite crash-recovery (hot `-journal` / WAL `-shm`) при старте в `DatabaseBootstrap` (`OpenMode.readWrite`, затем `PRAGMA quick_check` и `PRAGMA query_only = ON`).
+  * Классифицировать ошибки открытия/блокировки (`SQLITE_BUSY`, `SQLITE_LOCKED`, `SQLITE_CANTOPEN`, `SQLITE_READONLY*`, `SQLITE_PERM`, `SQLITE_IOERR`) как `openFailed`, а `SQLITE_CORRUPT`/`SQLITE_NOTADB` как `corruptedDatabase`.
+  * Добавить тесты hot-journal recovery, файловых прав (`chmod 444`/`555`) и всех веток отказов `DatabaseBootstrap`.
+* **Проверка:**
+  `flutter test test/core/database/database_bootstrap_test.dart`
+
+### `T-20` — (`P0-2`) Изоляция секретов, обработка ошибок запуска/`Isolate` и владение сессией в `AuthService`
+* **Читать:** `openspec/specs/auth/spec.md`, `openspec/changes/fix-auth-session-and-secrets.md`.
+* **Сделать:**
+  * Замаскировать пароль в `Password` (`failedValue: '***'`) и в `toString()` у `LoginFormState`/`RegisterFormState`.
+  * Защитить весь `buildRootApp()` в `lib/main.dart` блоком `try / on Object` с показом `DatabaseFatalErrorApp`, а также обернуть `PasswordHasher` calls в `SqliteAuthRepository` (`try / on Object`).
+  * Перенести сериализованное владение записью/удалением сессии и broadcast-поток `sessionChanges` в `AuthService`, подписать `AuthBloc`, заблокировать кнопки перехода во время отправки форм.
+* **Проверка:**
+  `flutter test test/features/auth/ test/core/`
+
+### `T-21` — (`P0-3`) Single-instance на Linux, разделение dev/release `APPLICATION_ID` и ключа Keyring
+* **Читать:** `openspec/project.md`, `openspec/changes/fix-linux-single-instance.md`.
+* **Сделать:**
+  * Убрать `G_APPLICATION_NON_UNIQUE` в `linux/runner/my_application.cc`, защитить `gtk_window_present` с учётом версии GLib (`my_application_activate` / `my_application_local_command_line`).
+  * Разделить `APPLICATION_ID` в `linux/CMakeLists.txt` (`ru.itwk.desks` в `Release`, `ru.itwk.desks.dev` в `Debug`/`Profile`) и ключ `SecureSessionStorage.currentUserIdKey` (`kReleaseMode ? 'current_user_id' : 'current_user_id.dev'`).
+  * Обновить `openspec/project.md`, `.cursor/rules/project.mdc`, `desks_flutter.md`.
+* **Проверка:**
+  `flutter test test/features/auth/infrastructure/session_storage_test.dart && flutter build linux --debug`

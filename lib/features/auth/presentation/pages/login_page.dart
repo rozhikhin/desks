@@ -49,15 +49,7 @@ class _LoginForm extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
-            child: BlocConsumer<LoginFormCubit, LoginFormState>(
-              listenWhen: (previous, current) => previous.user != current.user,
-              listener: (context, state) {
-                final user = state.user;
-                if (user == null) {
-                  return;
-                }
-                context.read<AuthBloc>().add(AuthEvent.signedIn(user));
-              },
+            child: BlocBuilder<LoginFormCubit, LoginFormState>(
               builder: (context, state) {
                 final cubit = context.read<LoginFormCubit>();
                 final failure = state.failure;
@@ -112,7 +104,9 @@ class _LoginForm extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     TextButton(
-                      onPressed: () => _openRegister(context),
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () => _openRegister(context),
                       child: const Text('Создать аккаунт'),
                     ),
                   ],

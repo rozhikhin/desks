@@ -50,7 +50,12 @@ final class SqliteAuthRepository implements IAuthRepository {
       return const Left(AuthFailure.emailAlreadyInUse());
     }
 
-    final passwordHash = await _passwordHasher.hashPassword(plainPassword);
+    final String passwordHash;
+    try {
+      passwordHash = await _passwordHasher.hashPassword(plainPassword);
+    } on Object {
+      return const Left(AuthFailure.databaseFailure());
+    }
     final id = UniqueId();
     final createdAt = _nowUtc();
     try {
@@ -104,10 +109,15 @@ final class SqliteAuthRepository implements IAuthRepository {
       return const Left(AuthFailure.invalidCredentials());
     }
 
-    final matches = await _passwordHasher.verify(
-      password: plainPassword,
-      storedHash: row.passwordHash,
-    );
+    final bool matches;
+    try {
+      matches = await _passwordHasher.verify(
+        password: plainPassword,
+        storedHash: row.passwordHash,
+      );
+    } on Object {
+      return const Left(AuthFailure.databaseFailure());
+    }
     if (!matches) {
       return const Left(AuthFailure.invalidCredentials());
     }

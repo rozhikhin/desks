@@ -5,9 +5,6 @@ project(runner LANGUAGES CXX)
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "desks")
-# The unique GTK application identifier for this application. See:
-# https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "ru.itwk.desks")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -32,6 +29,16 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     STRING "Flutter build mode" FORCE)
   set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
     "Debug" "Profile" "Release")
+endif()
+
+# The unique GTK application identifier for this application. See:
+# https://wiki.gnome.org/HowDoI/ChooseApplicationID
+# Keep Debug/Profile isolated from the installed Release app on D-Bus, XDG
+# storage, and GNOME Keyring.
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+  set(APPLICATION_ID "ru.itwk.desks")
+else()
+  set(APPLICATION_ID "ru.itwk.desks.dev")
 endif()
 
 # Compilation settings that should be applied to most targets.

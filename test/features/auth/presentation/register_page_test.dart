@@ -1,10 +1,16 @@
 import 'dart:async';
 
 import 'package:desks/core/router/app_router.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/auth_failure.dart';
+import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/i_auth_repository.dart';
+import 'package:desks/features/auth/domain/password.dart';
 import 'package:desks/features/auth/domain/user.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
@@ -135,6 +141,10 @@ void main() {
           tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
         );
+        expect(
+          tester.widget<TextButton>(find.byType(TextButton)).onPressed,
+          isNull,
+        );
 
         await tester.tap(find.byType(FilledButton), warnIfMissed: false);
         await tester.showKeyboard(fieldLabeled('Повторите пароль'));
@@ -209,7 +219,11 @@ void main() {
           password: any(named: 'password'),
           confirmPassword: any(named: 'confirmPassword'),
         ),
-      ).thenAnswer((_) async => Right(sampleAuthUser()));
+      ).thenAnswer((_) async {
+        final user = sampleAuthUser();
+        flow.sessionChanges.add(SessionChange.authenticated(user));
+        return Right(user);
+      });
       await flow.pump(tester);
       await _fillRegister(tester);
 
@@ -236,9 +250,12 @@ void main() {
           password: any(named: 'password'),
           confirmPassword: any(named: 'confirmPassword'),
         ),
-      ).thenAnswer(
-        (_) async => const Left(AuthFailure.registrationSessionFailure()),
-      );
+      ).thenAnswer((_) async {
+        flow.sessionChanges.add(
+          const SessionChange.registrationPersistenceFailed(),
+        );
+        return const Left(AuthFailure.registrationSessionFailure());
+      });
       await flow.pump(tester);
       await _fillRegister(tester);
 
@@ -283,6 +300,74 @@ void main() {
       expect(find.text(_sessionSaved), findsNothing);
       expect(flow.bloc.state, const AuthState.unauthenticated());
     });
+
+    testWidgets(
+      'unmounting RegisterPage before registrationSessionFailure still '
+      'updates AuthBloc',
+      (tester) async {
+        registerFallbackValue(EmailAddress('user@example.com'));
+        registerFallbackValue(Password('Secret123!'));
+        final repository = _MockAuthRepository();
+        final authService = AuthService(repository);
+        final authBloc = AuthBloc(authService)
+          ..emit(const AuthState.unauthenticated());
+        final gate = Completer<Either<AuthFailure, User>>();
+        when(
+          () => repository.register(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+          ),
+        ).thenAnswer((_) => gate.future);
+
+        addTearDown(() async {
+          await authBloc.close();
+          await authService.dispose();
+        });
+
+        await tester.pumpWidget(
+          RepositoryProvider<AuthService>.value(
+            value: authService,
+            child: BlocProvider<AuthBloc>.value(
+              value: authBloc,
+              child: const MaterialApp(home: RegisterPage()),
+            ),
+          ),
+        );
+        await _fillRegister(tester);
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Зарегистрироваться'),
+        );
+        await tester.pump();
+
+        // Unmount RegisterPage while AuthService.register is still awaiting.
+        await tester.pumpWidget(
+          RepositoryProvider<AuthService>.value(
+            value: authService,
+            child: BlocProvider<AuthBloc>.value(
+              value: authBloc,
+              child: const MaterialApp(home: Scaffold(body: Text('Other'))),
+            ),
+          ),
+        );
+        expect(find.byType(RegisterPage), findsNothing);
+
+        gate.complete(const Left(AuthFailure.registrationSessionFailure()));
+        await tester.pump();
+
+        expect(
+          authBloc.state,
+          const AuthState.unauthenticated(
+            failure: AuthFailure.registrationSessionFailure(),
+          ),
+        );
+        verify(
+          () => repository.register(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+          ),
+        ).called(1);
+      },
+    );
   });
 }
 
@@ -291,3 +376,5 @@ Future<void> _fillRegister(WidgetTester tester) async {
   await tester.enterText(fieldLabeled('Пароль'), 'Secret123!');
   await tester.enterText(fieldLabeled('Повторите пароль'), 'Secret123!');
 }
+
+final class _MockAuthRepository extends Mock implements IAuthRepository;

@@ -19,6 +19,20 @@ sealed class LoginFormState with _$LoginFormState {
     AuthFailure? failure,
     User? user,
   }) = _LoginFormState;
+
+  const new _();
+
+  @override
+  String toString() {
+    return 'LoginFormState('
+        'email: $email, '
+        'password: ***, '
+        'isSubmitting: $isSubmitting, '
+        'emailError: $emailError, '
+        'passwordError: $passwordError, '
+        'failure: $failure, '
+        'user: $user)';
+  }
 }
 
 /// Empty-field checks, then [AuthService.login].

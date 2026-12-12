@@ -15,39 +15,63 @@ import 'package:path_provider/path_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(await buildRootApp());
+}
 
-  final supportDirectory = await getApplicationSupportDirectory();
-  final dbPath = path.join(supportDirectory.path, 'app.db');
-  // Integrity check and pre-migration backup finish before any router exists.
-  final prepared = await DatabaseBootstrap().prepare(dbPath);
+/// Prepares storage, opens the database, wires DI, and builds the root widget.
+///
+/// Any failure (including [Error] / [StateError] during directory lookup,
+/// bootstrap, database open, or `onUpgrade`) closes an opened handle and
+/// returns [DatabaseFatalErrorApp] instead of throwing or mounting `GoRouter`.
+Future<Widget> buildRootApp({
+  Future<Directory> Function()? getSupportDirectory,
+  DatabaseBootstrap? bootstrap,
+  AppDatabase Function(String dbPath)? openDatabase,
+  void Function(AppDatabase database)? registerDependencies,
+  void Function()? onDependenciesReady,
+  Widget Function()? buildApp,
+}) async {
+  final resolveDir = getSupportDirectory ?? getApplicationSupportDirectory;
+  final bootstrapper = bootstrap ?? DatabaseBootstrap();
+  final openDb = openDatabase ?? _defaultOpenDatabase;
+  final wireDependencies =
+      registerDependencies ?? ((db) => configureDependencies(database: db));
+  final onReady =
+      onDependenciesReady ??
+      (() => sl<AuthBloc>().add(const AuthEvent.started()));
+  final appBuilder = buildApp ?? (() => const DesksApp());
 
-  switch (prepared) {
-    case Left():
-      runApp(const DatabaseFatalErrorApp());
-    case Right():
-      await _openDatabase(dbPath);
+  AppDatabase? database;
+  try {
+    final supportDirectory = await resolveDir();
+    final dbPath = path.join(supportDirectory.path, 'app.db');
+    // Integrity check and pre-migration backup finish before any router exists.
+    final prepared = await bootstrapper.prepare(dbPath);
+    if (prepared is Left<Object, Object>) {
+      return const DatabaseFatalErrorApp();
+    }
+
+    database = openDb(dbPath);
+    await database.customSelect('SELECT 1').get();
+    wireDependencies(database);
+    onReady();
+    return appBuilder();
+  } on Object {
+    if (database != null) {
+      await _closeQuietly(database);
+    }
+    return const DatabaseFatalErrorApp();
   }
 }
 
-Future<void> _openDatabase(String dbPath) async {
-  final database = AppDatabase(NativeDatabase(File(dbPath)));
-  try {
-    await database.customSelect('SELECT 1').get();
-  } on Exception {
-    await _closeQuietly(database);
-    runApp(const DatabaseFatalErrorApp());
-    return;
-  }
-
-  configureDependencies(database: database);
-  sl<AuthBloc>().add(const AuthEvent.started());
-  runApp(const DesksApp());
+AppDatabase _defaultOpenDatabase(String dbPath) {
+  return AppDatabase(NativeDatabase(File(dbPath)));
 }
 
 Future<void> _closeQuietly(AppDatabase database) async {
   try {
     await database.close();
-  } on Exception {
+  } on Object {
     // Opening already failed. Still show the fatal screen.
   }
 }

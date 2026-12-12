@@ -439,7 +439,350 @@ void main() {
         'DatabaseBootstrapResult(previousVersion: 1, backupPath: a)',
       );
     });
+
+    test(
+      'recovers hot rollback journal left after crash without failing startup',
+      () async {
+        _writeHotJournalFixture(dbPath);
+
+        final prepared = await DatabaseBootstrap().prepare(dbPath);
+        final result = _success(prepared);
+
+        expect(result.previousVersion, 1);
+        expect(result.backupPath, isNull);
+        expect(File('$dbPath-journal').existsSync(), isFalse);
+        _expectDatabase(path: dbPath, userVersion: 1, names: ['committed']);
+      },
+    );
+
+    test('read-only app.db without hot journal still passes via read-only '
+        'fallback', () async {
+      final isRoot =
+          Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
+      if (isRoot) {
+        return;
+      }
+      _createDatabase(path: dbPath, userVersion: 1, names: ['alice']);
+      Process.runSync('chmod', ['444', dbPath]);
+      addTearDown(() => Process.runSync('chmod', ['644', dbPath]));
+
+      final prepared = await DatabaseBootstrap().prepare(dbPath);
+      final result = _success(prepared);
+      expect(result.previousVersion, 1);
+      expect(result.backupPath, isNull);
+    });
+
+    test('read-only directory with hot journal reports openFailed, not '
+        'corruptedDatabase', () async {
+      final isRoot =
+          Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
+      if (isRoot) {
+        return;
+      }
+      final roDir = Directory('${tempDir.path}/readonly_dir')..createSync();
+      final roDbPath = '${roDir.path}/app.db';
+      _writeHotJournalFixture(roDbPath);
+      Process.runSync('chmod', ['555', roDir.path]);
+      addTearDown(() => Process.runSync('chmod', ['755', roDir.path]));
+
+      final prepared = await DatabaseBootstrap().prepare(roDbPath);
+      _expectFailure(
+        prepared,
+        (failure) => expect(failure, isA<DatabaseOpenFailed>()),
+      );
+    });
+
+    test('classifies open-time SqliteException codes into openFailed vs '
+        'corruptedDatabase', () async {
+      _createDatabase(path: dbPath, userVersion: 1, names: ['alice']);
+
+      for (final code in <int>[
+        SqlError.SQLITE_BUSY,
+        SqlError.SQLITE_LOCKED,
+        SqlError.SQLITE_CANTOPEN,
+        SqlExtendedError.SQLITE_READONLY_ROLLBACK,
+        SqlError.SQLITE_PERM,
+        SqlError.SQLITE_IOERR,
+        999,
+      ]) {
+        final bootstrap = DatabaseBootstrap(
+          openAction: (_) => throw SqliteException(
+            extendedResultCode: code,
+            message: 'err $code',
+          ),
+        );
+        final result = await bootstrap.prepare(dbPath);
+        _expectFailure(
+          result,
+          (failure) => expect(
+            failure,
+            isA<DatabaseOpenFailed>(),
+            reason: 'code $code should map to openFailed',
+          ),
+        );
+      }
+
+      for (final code in <int>[
+        SqlError.SQLITE_CORRUPT,
+        SqlError.SQLITE_NOTADB,
+      ]) {
+        final bootstrap = DatabaseBootstrap(
+          openAction: (_) => throw SqliteException(
+            extendedResultCode: code,
+            message: 'corrupt $code',
+          ),
+        );
+        final result = await bootstrap.prepare(dbPath);
+        _expectFailure(
+          result,
+          (failure) => expect(
+            failure,
+            isA<DatabaseCorrupted>(),
+            reason: 'code $code should map to corruptedDatabase',
+          ),
+        );
+      }
+    });
+
+    test(
+      'classifies quick_check and metadata failures and checks close errors',
+      () async {
+        _createDatabase(path: dbPath, userVersion: 1, names: ['alice']);
+
+        // quick_check throws SQLITE_BUSY -> openFailed.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (sql) {
+                if (sql == 'PRAGMA quick_check;') {
+                  throw SqliteException(
+                    extendedResultCode: SqlError.SQLITE_BUSY,
+                    message: 'locked',
+                  );
+                }
+                return _emptyResultSet();
+              },
+            ),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseOpenFailed>()),
+        );
+
+        // quick_check returns empty rows -> corruptedDatabase.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) =>
+                _StubDatabase(onSelect: (_) => _emptyResultSet()),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseCorrupted>()),
+        );
+
+        // PRAGMA user_version returns non-int -> corruptedDatabase.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (sql) => sql == 'PRAGMA quick_check;'
+                  ? _singleValueResultSet('ok')
+                  : _singleValueResultSet('not-an-int'),
+            ),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseCorrupted>()),
+        );
+
+        // PRAGMA user_version throws SQLITE_IOERR -> openFailed.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (sql) {
+                if (sql == 'PRAGMA quick_check;') {
+                  return _singleValueResultSet('ok');
+                }
+                throw SqliteException(
+                  extendedResultCode: SqlError.SQLITE_IOERR,
+                  message: 'disk io',
+                );
+              },
+            ),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseOpenFailed>()),
+        );
+
+        // PRAGMA quick_check throws unclassified code 999 -> openFailed.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (_) => throw SqliteException(
+                extendedResultCode: 999,
+                message: 'operational error',
+              ),
+            ),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseOpenFailed>()),
+        );
+
+        // PRAGMA query_only throws unexpected Exception -> openFailed.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (sql) => sql == 'PRAGMA quick_check;'
+                  ? _singleValueResultSet('ok')
+                  : _singleValueResultSet(1),
+              onExecute: (_) => throw Exception('unexpected'),
+            ),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseOpenFailed>()),
+        );
+
+        // sourceDb.close() throwing after successful inspection -> openFailed.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (sql) => sql == 'PRAGMA quick_check;'
+                  ? _singleValueResultSet('ok')
+                  : _singleValueResultSet(1),
+              onClose: () => throw SqliteException(
+                extendedResultCode: SqlError.SQLITE_BUSY,
+                message: 'busy',
+              ),
+            ),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseOpenFailed>()),
+        );
+
+        // sourceDb.close() throwing after corruption keeps primary failure.
+        _expectFailure(
+          await DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (_) => _singleValueResultSet('malformed'),
+              onClose: () => throw SqliteException(
+                extendedResultCode: SqlError.SQLITE_BUSY,
+                message: 'busy',
+              ),
+            ),
+          ).prepare(dbPath),
+          (failure) => expect(failure, isA<DatabaseCorrupted>()),
+        );
+      },
+    );
+
+    test('backup handles existing backup dir and closes destination errors '
+        'safely', () async {
+      _createDatabase(path: dbPath, userVersion: 1, names: ['alice']);
+      // Creating a directory at backupPath makes File.lengthSync throw.
+      Directory('$dbPath.pre-migration-v1').createSync();
+
+      final dirCollision = await DatabaseBootstrap(targetSchemaVersion: 2)
+          .prepare(dbPath);
+      _expectFailure(
+        dirCollision,
+        (failure) => expect(failure, isA<DatabaseBackupFailed>()),
+      );
+      Directory('$dbPath.pre-migration-v1').deleteSync();
+
+      // Non-empty existing backup with undeletable .tmp-journal fails cleanup.
+      final isRoot =
+          Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
+      if (!isRoot) {
+        final lockedDir = Directory('${tempDir.path}/locked_cleanup')
+          ..createSync();
+        final lockedDbPath = '${lockedDir.path}/app.db';
+        _createDatabase(path: lockedDbPath, userVersion: 1, names: ['alice']);
+        File('$lockedDbPath.pre-migration-v1').writeAsStringSync('valid');
+        File('$lockedDbPath.pre-migration-v1.tmp-journal')
+            .writeAsStringSync('stale');
+        Process.runSync('chmod', ['555', lockedDir.path]);
+        addTearDown(() => Process.runSync('chmod', ['755', lockedDir.path]));
+
+        final cleanupFail = await DatabaseBootstrap(targetSchemaVersion: 2)
+            .prepare(lockedDbPath);
+        _expectFailure(
+          cleanupFail,
+          (failure) => expect(failure, isA<DatabaseBackupFailed>()),
+        );
+      }
+
+      // backupAction fails and destination.close() runs in cleanup.
+      final counters = _HookCounters();
+      final backupAndCloseFail = await DatabaseBootstrap(
+        targetSchemaVersion: 2,
+        backupAction: counters.failBackup,
+      ).prepare(dbPath);
+      _expectFailure(
+        backupAndCloseFail,
+        (failure) => expect(failure, isA<DatabaseBackupFailed>()),
+      );
+      expect(counters.backups, 1);
+    });
   });
+}
+
+void _writeHotJournalFixture(String targetDbPath) {
+  final stagingDir = Directory.systemTemp.createTempSync('hot_journal_stage_');
+  try {
+    final stagedDbPath = '${stagingDir.path}/app.db';
+    final stagedJournalPath = '$stagedDbPath-journal';
+    final writer = sqlite3.open(stagedDbPath);
+    try {
+      writer
+        ..execute('PRAGMA journal_mode = DELETE;')
+        ..execute('PRAGMA synchronous = FULL;')
+        ..execute('PRAGMA user_version = 1;')
+        ..execute(
+          'CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL);',
+        )
+        ..execute("INSERT INTO items (name) VALUES ('committed');")
+        ..execute('PRAGMA cache_size = 1;')
+        ..execute('BEGIN IMMEDIATE;');
+      for (var i = 0; i < 40; i++) {
+        writer.execute(
+          "INSERT INTO items (name) VALUES ('uncommitted_${'x' * 200}_$i');",
+        );
+      }
+      File(targetDbPath).writeAsBytesSync(File(stagedDbPath).readAsBytesSync());
+      File('$targetDbPath-journal')
+          .writeAsBytesSync(File(stagedJournalPath).readAsBytesSync());
+    } finally {
+      writer
+        ..execute('ROLLBACK;')
+        ..close();
+    }
+  } finally {
+    stagingDir.deleteSync(recursive: true);
+  }
+}
+
+ResultSet _emptyResultSet() => ResultSet(const <String>[], null, const []);
+
+ResultSet _singleValueResultSet(Object? value) {
+  return ResultSet(
+    const <String>['value'],
+    null,
+    <List<Object?>>[
+      <Object?>[value],
+    ],
+  );
+}
+
+final class _StubDatabase extends Fake implements Database {
+  new({required this.onSelect, this.onExecute, this.onClose});
+
+  final ResultSet Function(String sql) onSelect;
+  final void Function(String sql)? onExecute;
+  final void Function()? onClose;
+
+  @override
+  ResultSet select(String sql, [List<Object?> parameters = const []]) {
+    return onSelect(sql);
+  }
+
+  @override
+  void execute(String sql, [List<Object?> parameters = const []]) {
+    onExecute?.call(sql);
+  }
+
+  @override
+  void close() {
+    onClose?.call();
+  }
 }
 
 List<int> _tinyDatabaseBytes() {

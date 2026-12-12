@@ -2544,6 +2544,8 @@ void _verifyMoveNever(_DetailHarness harness) {
 final class _DetailHarness {
   new({AuthState? auth}) {
     authService = _MockAuthService();
+    when(() => authService.sessionChanges)
+        .thenAnswer((_) => const Stream<SessionChange>.empty());
     boardsService = _MockBoardsService();
     detailService = _MockBoardDetailService();
     details = StreamController<Either<KanbanFailure, BoardDetail>>.broadcast();

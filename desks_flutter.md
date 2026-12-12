@@ -37,7 +37,7 @@ openspec/
 
 * **Фреймворк:** Flutter (последняя стабильная версия с поддержкой Linux desktop), Dart 3, Null Safety.
 * **Локализация:** SDK-зависимость `flutter_localizations` с `Locale('ru')` и делегатами Material/Widgets/Cupertino в `MaterialApp.router`.
-* **Linux-идентификаторы:** `APPLICATION_ID = ru.itwk.desks` (валидный rDNS с точкой — обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` 2.2.2 для каталога `~/.local/share/ru.itwk.desks`), `BINARY_NAME = desks` (имя исполняемого файла).
+* **Linux-идентификаторы:** `APPLICATION_ID = ru.itwk.desks` в `Release` (`ru.itwk.desks.dev` в `Debug`/`Profile` — валидный rDNS с точкой — обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` 2.2.2 для каталога `~/.local/share/ru.itwk.desks` или `~/.local/share/ru.itwk.desks.dev`), `BINARY_NAME = desks` (имя исполняемого файла). Ключ Keyring: `current_user_id` (Release) / `current_user_id.dev` (Debug/Profile).
 * **База данных:** `drift`, `sqlite3_flutter_libs`, путь через `path_provider` (`<applicationSupport>/app.db`) и `path`.
 * **State management:** `flutter_bloc` + `bloc_concurrency` (`sequential()` для последовательной обработки перемещений в `BoardDetailBloc`) + `bloc_test`.
 * **Ошибки:** `fpdart` (`Either<Failure, Success>`, `Option`, `Unit`).
@@ -286,7 +286,7 @@ linter:
 ### Этап 0. Каркас
 
 1. `flutter create --org ru.itwk --platforms=linux --project-name desks .` (из корня репозитория, рядом с `openspec/`).
-2. Проверить в `linux/CMakeLists.txt`: `APPLICATION_ID` остаётся валидным rDNS `ru.itwk.desks`, `BINARY_NAME` — `desks`; `getApplicationSupportDirectory()` на Ubuntu возвращает `~/.local/share/ru.itwk.desks`.
+2. Проверить в `linux/CMakeLists.txt`: `APPLICATION_ID` остаётся валидным rDNS `ru.itwk.desks` для `Release` (`ru.itwk.desks.dev` для `Debug`/`Profile`), `BINARY_NAME` — `desks`; `getApplicationSupportDirectory()` на Ubuntu возвращает `~/.local/share/ru.itwk.desks` в Release (и `~/.local/share/ru.itwk.desks.dev` в Debug/Profile).
 3. Зависимости: `flutter_localizations` (SDK), `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`, `flutter_bloc`, `bloc_concurrency`, `fpdart`, `freezed_annotation`, `get_it`, `flutter_secure_storage`, `cryptography`, `go_router`, `uuid`.
 4. Dev-зависимости: `build_runner`, `drift_dev`, `freezed`, `very_good_analysis`, `mocktail`, `bloc_test`, `integration_test`.
 5. `analysis_options.yaml` и проверка, что Linux-сборка видит `libsecret`.

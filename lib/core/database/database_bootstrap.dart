@@ -5,6 +5,9 @@ import 'package:fpdart/fpdart.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' show immutable;
 import 'package:sqlite3/sqlite3.dart';
 
+/// Opens an existing SQLite database for bootstrap inspection.
+typedef DatabaseOpenAction = Database Function(String dbPath);
+
 /// Copies [source] into [dest] with the SQLite backup API.
 typedef DatabaseBackupAction = Future<void> Function(
   Database source,
@@ -13,8 +16,8 @@ typedef DatabaseBackupAction = Future<void> Function(
 
 /// Schema step invoked after a successful pre-migration backup.
 ///
-/// Runs only when `0 < user_version < targetSchemaVersion`. The read-only
-/// bootstrap connection is already closed, so the runner can open [dbPath].
+/// Runs only when `0 < user_version < targetSchemaVersion`. The bootstrap
+/// connection is already closed, so the runner can open [dbPath].
 typedef DatabaseMigrationRunner = Future<void> Function({
   required String dbPath,
   required int fromVersion,
@@ -59,22 +62,33 @@ final class DatabaseBootstrapResult {
 final class DatabaseBootstrap {
   /// [targetSchemaVersion] defaults to the initial schema version `1`.
   ///
+  /// [openAction] defaults to `OpenMode.readWrite` so SQLite can finish
+  /// crash-recovery (hot `-journal` or WAL/`-shm`) before `PRAGMA quick_check`.
   /// [backupAction] defaults to `source.backup(dest).drain<void>()`.
   /// [migrationRunner] is called only after a successful backup.
   new({
     this.targetSchemaVersion = 1,
     DatabaseBackupAction? backupAction,
     this.migrationRunner,
-  }) : backupAction = backupAction ?? _defaultBackup;
+    DatabaseOpenAction? openAction,
+  }) : backupAction = backupAction ?? _defaultBackup,
+       openAction = openAction ?? _defaultOpen;
 
   /// Schema version this build can open and migrate to.
   final int targetSchemaVersion;
+
+  /// Injected so tests can simulate open errors or custom handles.
+  final DatabaseOpenAction openAction;
 
   /// Injected so tests can fail the copy without touching `app.db`.
   final DatabaseBackupAction backupAction;
 
   /// Injected transactional migration. Drift supplies this in production.
   final DatabaseMigrationRunner? migrationRunner;
+
+  static Database _defaultOpen(String dbPath) {
+    return sqlite3.open(dbPath, mode: OpenMode.readWrite);
+  }
 
   static Future<void> _defaultBackup(Database source, Database dest) {
     return source.backup(dest).drain<void>();
@@ -93,8 +107,8 @@ final class DatabaseBootstrap {
 
     try {
       if (databaseFile.lengthSync() == 0) {
-        // Read-only open of a 0-byte file reports `quick_check` = ok and
-        // does not turn it into a database. Reject it without opening.
+        // An empty 0-byte file reports `quick_check` = ok in SQLite and
+        // must not be turned into a database. Reject it without opening.
         return _corrupted(dbPath, 'Database file is empty.');
       }
     } on FileSystemException catch (error) {
@@ -103,8 +117,10 @@ final class DatabaseBootstrap {
 
     final Database sourceDb;
     try {
-      sourceDb = sqlite3.open(dbPath, mode: OpenMode.readOnly);
+      sourceDb = openAction(dbPath);
     } on SqliteException catch (error) {
+      return Left(_classifySqliteError(dbPath, error));
+    } on Exception catch (error) {
       return _openFailed(dbPath, error.toString());
     }
 
@@ -150,11 +166,45 @@ final class DatabaseBootstrap {
   }
 
   Future<_InspectOutcome> _inspect(Database sourceDb, String dbPath) async {
+    var closed = false;
+    try {
+      final outcome = await _inspectBody(sourceDb, dbPath);
+      try {
+        sourceDb.close();
+        closed = true;
+      } on Exception catch (closeError) {
+        closed = true;
+        if (outcome is! _BootstrapFailed) {
+          return _BootstrapFailed(
+            DatabaseBootstrapFailure.openFailed(
+              dbPath: dbPath,
+              message: closeError.toString(),
+            ),
+          );
+        }
+      }
+      return outcome;
+    } finally {
+      if (!closed) {
+        try {
+          sourceDb.close();
+        } on Exception {
+          // Do not mask an unexpected error escaping _inspectBody.
+        }
+      }
+    }
+  }
+
+  Future<_InspectOutcome> _inspectBody(Database sourceDb, String dbPath) async {
     try {
       final quickCheck = _quickCheckFailure(sourceDb, dbPath);
       if (quickCheck != null) {
         return _BootstrapFailed(quickCheck);
       }
+
+      // Lock down writes right after quick_check (which may replay a hot
+      // journal or WAL) so subsequent metadata inspection cannot mutate app.db.
+      sourceDb.execute('PRAGMA query_only = ON;');
 
       final versionEither = _readUserVersion(sourceDb, dbPath);
       final int userVersion;
@@ -199,16 +249,14 @@ final class DatabaseBootstrap {
           );
       }
     } on SqliteException catch (error) {
+      return _BootstrapFailed(_classifySqliteError(dbPath, error));
+    } on Exception catch (error) {
       return _BootstrapFailed(
-        DatabaseBootstrapFailure.corruptedDatabase(
+        DatabaseBootstrapFailure.openFailed(
           dbPath: dbPath,
           message: error.toString(),
         ),
       );
-    } finally {
-      // Release the read-only connection before this method returns.
-      // migrationRunner and Drift open the file only after that.
-      sourceDb.close();
     }
   }
 
@@ -232,8 +280,15 @@ final class DatabaseBootstrap {
         );
       }
       return null;
-    } on Exception catch (error) {
+    } on SqliteException catch (error) {
+      return _classifySqliteError(dbPath, error);
+    } on FormatException catch (error) {
       return DatabaseBootstrapFailure.corruptedDatabase(
+        dbPath: dbPath,
+        message: error.toString(),
+      );
+    } on Exception catch (error) {
+      return DatabaseBootstrapFailure.openFailed(
         dbPath: dbPath,
         message: error.toString(),
       );
@@ -258,7 +313,7 @@ final class DatabaseBootstrap {
       }
       return Right(value);
     } on SqliteException catch (error) {
-      return _corrupted(dbPath, error.toString());
+      return Left(_classifySqliteError(dbPath, error));
     }
   }
 
@@ -302,7 +357,7 @@ final class DatabaseBootstrap {
       if (opened != null) {
         try {
           opened.close();
-        } on SqliteException {
+        } on Exception {
           // Closing must not hide the backup error returned below.
         }
       }
@@ -371,6 +426,23 @@ Either<DatabaseBootstrapFailure, T> _corrupted<T>(
       message: message,
     ),
   );
+}
+
+DatabaseBootstrapFailure _classifySqliteError(
+  String dbPath,
+  SqliteException error,
+) {
+  return switch (error.resultCode) {
+    SqlError.SQLITE_CORRUPT ||
+    SqlError.SQLITE_NOTADB => DatabaseBootstrapFailure.corruptedDatabase(
+      dbPath: dbPath,
+      message: error.toString(),
+    ),
+    _ => DatabaseBootstrapFailure.openFailed(
+      dbPath: dbPath,
+      message: error.toString(),
+    ),
+  };
 }
 
 Either<DatabaseBootstrapFailure, DatabaseBootstrapResult> _openFailed(

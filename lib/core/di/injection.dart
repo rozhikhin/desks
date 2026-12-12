@@ -44,7 +44,10 @@ void configureDependencies({
         sessionStorage: sl<ISessionStorage>(),
       ),
     )
-    ..registerSingleton<AuthService>(AuthService(sl<IAuthRepository>()))
+    ..registerSingleton<AuthService>(
+      AuthService(sl<IAuthRepository>()),
+      dispose: (service) => service.dispose(),
+    )
     ..registerSingleton<KanbanDao>(database.kanbanDao)
     ..registerSingleton<IKanbanRepository>(
       SqliteKanbanRepository(kanbanDao: sl<KanbanDao>()),
