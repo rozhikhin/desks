@@ -10,13 +10,13 @@ final class Password extends ValueObject<String> {
   /// Validates [input] and stores it unchanged when it is valid.
   factory(String input) {
     if (input.length < 8) {
-      return Password._(
-        Left(ValueFailure.tooShort(failedValue: input, minLength: 8)),
+      return const Password._(
+        Left(ValueFailure.tooShort(failedValue: '***', minLength: 8)),
       );
     }
     if (input.length > 128) {
-      return Password._(
-        Left(ValueFailure.exceedingLength(failedValue: input, maxLength: 128)),
+      return const Password._(
+        Left(ValueFailure.exceedingLength(failedValue: '***', maxLength: 128)),
       );
     }
 

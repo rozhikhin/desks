@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/features/auth/presentation/auth_failure_mapper.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
@@ -9,6 +10,7 @@ import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_bloc.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
+import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_board_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
@@ -32,7 +34,7 @@ class BoardsPage extends StatelessWidget {
           return BoardsBloc(context.read<BoardsService>())
             ..add(BoardsEvent.started(user.id));
         },
-        child: const _BoardsView(),
+        child: _BoardsView(ownerId: user.id),
       ),
       AuthUnknown() || AuthUnauthenticated() => const Scaffold(),
     };
@@ -40,7 +42,9 @@ class BoardsPage extends StatelessWidget {
 }
 
 class _BoardsView extends StatelessWidget {
-  const new();
+  const new({required this.ownerId});
+
+  final UniqueId ownerId;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +57,7 @@ class _BoardsView extends StatelessWidget {
               if (state.boards.isNotEmpty)
                 IconButton(
                   tooltip: 'Создать доску',
-                  onPressed: () => _openCreateBoardDialog(context),
+                  onPressed: () => _openCreateBoardDialog(context, ownerId),
                   icon: const Icon(Icons.add),
                 ),
               const _LogoutButton(),
@@ -72,7 +76,9 @@ class _BoardsView extends StatelessWidget {
                     ),
                   ),
                 ),
-              Expanded(child: _BoardsBody(state: state)),
+              Expanded(
+                child: _BoardsBody(ownerId: ownerId, state: state),
+              ),
             ],
           ),
         );
@@ -82,8 +88,9 @@ class _BoardsView extends StatelessWidget {
 }
 
 class _BoardsBody extends StatelessWidget {
-  const new({required this.state});
+  const new({required this.ownerId, required this.state});
 
+  final UniqueId ownerId;
   final BoardsState state;
 
   @override
@@ -103,7 +110,7 @@ class _BoardsBody extends StatelessWidget {
             const Text('У вас пока нет досок'),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: () => _openCreateBoardDialog(context),
+              onPressed: () => _openCreateBoardDialog(context, ownerId),
               child: const Text('Создайте первую доску'),
             ),
           ],
@@ -120,7 +127,7 @@ class _BoardsBody extends StatelessWidget {
       ),
       itemCount: state.boards.length,
       itemBuilder: (context, index) {
-        return _BoardTile(board: state.boards[index]);
+        return _BoardTile(ownerId: ownerId, board: state.boards[index]);
       },
     );
   }
@@ -129,8 +136,9 @@ class _BoardsBody extends StatelessWidget {
 enum _BoardAction { rename, delete }
 
 class _BoardTile extends StatelessWidget {
-  const new({required this.board});
+  const new({required this.ownerId, required this.board});
 
+  final UniqueId ownerId;
   final Board board;
 
   @override
@@ -143,7 +151,10 @@ class _BoardTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => context.go('/boards/${board.id.getOrCrash()}'),
+        onTap: () {
+          context.read<AuthBloc>().add(const AuthEvent.failureCleared());
+          context.go('/boards/${board.id.getOrCrash()}');
+        },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 4, 16),
           child: Row(
@@ -154,6 +165,8 @@ class _BoardTile extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     board.title.getOrCrash(),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: foreground, fontSize: 18),
                   ),
                 ),
@@ -164,9 +177,9 @@ class _BoardTile extends StatelessWidget {
                 onSelected: (action) {
                   switch (action) {
                     case _BoardAction.rename:
-                      _openRenameBoardDialog(context, board);
+                      _openRenameBoardDialog(context, ownerId, board);
                     case _BoardAction.delete:
-                      _openDeleteBoardDialog(context, board);
+                      _openDeleteBoardDialog(context, ownerId, board);
                   }
                 },
                 itemBuilder: (_) => const [
@@ -239,98 +252,60 @@ class _LogoutFailureText extends StatelessWidget {
   }
 }
 
-void _openCreateBoardDialog(BuildContext context) {
-  final bloc = context.read<BoardsBloc>()
-    ..add(const BoardsEvent.submitFailureCleared());
+void _openCreateBoardDialog(BuildContext context, UniqueId ownerId) {
+  final service = context.read<BoardsService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardsBloc>.value(
-          value: bloc,
-          child: const CreateBoardDialog(),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardsEvent.submitFailureCleared());
-      }
-    }),
+      builder: (_) => CreateBoardDialog(
+        onSubmit: ({required title, required colorHex}) => service.createBoard(
+          ownerId: ownerId,
+          title: title,
+          colorHex: colorHex,
+        ),
+      ),
+    ),
   );
 }
 
-void _openRenameBoardDialog(BuildContext context, Board board) {
-  final bloc = context.read<BoardsBloc>()
-    ..add(const BoardsEvent.renameFailureCleared());
+void _openRenameBoardDialog(
+  BuildContext context,
+  UniqueId ownerId,
+  Board board,
+) {
+  final service = context.read<BoardsService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardsBloc>.value(
-          value: bloc,
-          child: BlocConsumer<BoardsBloc, BoardsState>(
-            listenWhen: (previous, current) =>
-                previous.renamedNonce != current.renamedNonce,
-            listener: (context, state) => Navigator.of(context).pop(),
-            builder: (context, state) {
-              return RenameBoardDialog(
-                initialTitle: board.title.getOrCrash(),
-                isSubmitting: state.isRenaming,
-                failure: state.renameFailure,
-                onSubmit: (title) {
-                  bloc.add(
-                    BoardsEvent.renameBoardRequested(
-                      boardId: board.id,
-                      title: title,
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardsEvent.renameFailureCleared());
-      }
-    }),
+      builder: (_) => RenameBoardDialog(
+        initialTitle: board.title.getOrCrash(),
+        onSubmit: (title) => service.renameBoard(
+          ownerId: ownerId,
+          boardId: board.id,
+          title: title,
+        ),
+      ),
+    ),
   );
 }
 
-void _openDeleteBoardDialog(BuildContext context, Board board) {
-  final bloc = context.read<BoardsBloc>()
-    ..add(const BoardsEvent.deleteFailureCleared());
+void _openDeleteBoardDialog(
+  BuildContext context,
+  UniqueId ownerId,
+  Board board,
+) {
+  final service = context.read<BoardsService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardsBloc>.value(
-          value: bloc,
-          child: BlocConsumer<BoardsBloc, BoardsState>(
-            listenWhen: (previous, current) =>
-                previous.deletedNonce != current.deletedNonce,
-            listener: (context, state) => Navigator.of(context).pop(),
-            builder: (context, state) {
-              return DeleteConfirmDialog(
-                title: 'Удалить доску?',
-                message:
-                    'Доска и все её колонки и карточки будут удалены без '
-                    'возможности восстановления.',
-                isDeleting: state.isDeleting,
-                failure: state.deleteFailure,
-                onConfirm: () {
-                  bloc.add(BoardsEvent.deleteBoardRequested(boardId: board.id));
-                },
-              );
-            },
-          ),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardsEvent.deleteFailureCleared());
-      }
-    }),
+      builder: (_) => DeleteConfirmDialog(
+        title: 'Удалить доску?',
+        message:
+            'Доска и все её колонки и карточки будут удалены без '
+            'возможности восстановления.',
+        onConfirm: () =>
+            service.deleteBoard(ownerId: ownerId, boardId: board.id),
+      ),
+    ),
   );
 }

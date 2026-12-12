@@ -7,7 +7,7 @@ void main() {
 
   group('openspec/project.md — Модель безопасности', () {
     test('secure storage без файлового fallback, '
-        'единственный ключ current_user_id', () async {
+        'изолирует dev-ключ от release-ключа', () async {
       expect(LinuxOptions.defaultOptions.toMap(), isEmpty);
 
       final values = <String, String>{};
@@ -18,16 +18,38 @@ void main() {
 
       await storage.writeCurrentUserId('user-1');
 
-      expect(values.keys, ['current_user_id']);
-      expect(values['current_user_id'], 'user-1');
-      expect(SecureSessionStorage.currentUserIdKey, 'current_user_id');
+      expect(values.keys, ['current_user_id.dev']);
+      expect(values['current_user_id.dev'], 'user-1');
+      expect(SecureSessionStorage.currentUserIdKey, 'current_user_id.dev');
       expect(await storage.readCurrentUserId(), 'user-1');
 
       await storage.deleteCurrentUserId();
 
-      expect(values.containsKey('current_user_id'), isFalse);
+      expect(values.containsKey('current_user_id.dev'), isFalse);
       expect(await storage.readCurrentUserId(), isNull);
     });
+
+    test(
+      'выбирает current_user_id в release и current_user_id.dev в dev',
+      () async {
+        final values = <String, String>{};
+        FlutterSecureStorage.setMockInitialValues(values);
+        const releaseStorage = SecureSessionStorage(isReleaseMode: true);
+        const devStorage = SecureSessionStorage();
+
+        await releaseStorage.writeCurrentUserId('release-user');
+        await devStorage.writeCurrentUserId('dev-user');
+
+        expect(values['current_user_id'], 'release-user');
+        expect(values['current_user_id.dev'], 'dev-user');
+        expect(await releaseStorage.readCurrentUserId(), 'release-user');
+        expect(await devStorage.readCurrentUserId(), 'dev-user');
+
+        await devStorage.deleteCurrentUserId();
+        expect(values.containsKey('current_user_id.dev'), isFalse);
+        expect(await releaseStorage.readCurrentUserId(), 'release-user');
+      },
+    );
   });
 
   group('openspec/specs/auth/spec.md — '

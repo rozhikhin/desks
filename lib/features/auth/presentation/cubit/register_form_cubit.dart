@@ -21,6 +21,22 @@ sealed class RegisterFormState with _$RegisterFormState {
     AuthFailure? failure,
     User? user,
   }) = _RegisterFormState;
+
+  const new _();
+
+  @override
+  String toString() {
+    return 'RegisterFormState('
+        'email: $email, '
+        'password: ***, '
+        'confirmPassword: ***, '
+        'isSubmitting: $isSubmitting, '
+        'emailError: $emailError, '
+        'passwordError: $passwordError, '
+        'confirmPasswordError: $confirmPasswordError, '
+        'failure: $failure, '
+        'user: $user)';
+  }
 }
 
 /// Empty-field checks, then [AuthService.register].

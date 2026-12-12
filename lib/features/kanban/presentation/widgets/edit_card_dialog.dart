@@ -1,11 +1,13 @@
+import 'dart:async';
+
 import 'package:desks/features/kanban/domain/kanban_card.dart';
-import 'package:desks/features/kanban/presentation/bloc/board_detail_bloc.dart';
-import 'package:desks/features/kanban/presentation/bloc/board_detail_event.dart';
-import 'package:desks/features/kanban/presentation/bloc/board_detail_state.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/presentation/cubit/dialog_action_cubit.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' show Either, Unit;
 
 /// Dialog «Редактировать карточку».
 ///
@@ -14,10 +16,25 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// Clicking «Удалить» opens a nested confirmation [AlertDialog].
 class EditCardDialog extends StatefulWidget {
   /// Edit dialog prefilled with [card]'s current title and description.
-  const new({required this.card, super.key});
+  const new({
+    required this.card,
+    required this.onUpdate,
+    required this.onDelete,
+    super.key,
+  });
 
   /// Card being edited or deleted.
   final KanbanCard card;
+
+  /// Saves edits to the card's title and description.
+  final Future<Either<KanbanFailure, Unit>> Function({
+    required String title,
+    required String description,
+  })
+  onUpdate;
+
+  /// Deletes the card after nested confirmation.
+  final Future<Either<KanbanFailure, Unit>> Function() onDelete;
 
   @override
   State<EditCardDialog> createState() => _EditCardDialogState();
@@ -37,147 +54,126 @@ class _EditCardDialogState extends State<EditCardDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final bloc = context.read<BoardDetailBloc>();
-    if (bloc.state.isUpdatingCard) {
-      return;
-    }
-    bloc.add(
-      BoardDetailEvent.updateCardRequested(
-        cardId: widget.card.id,
+  Future<void> _submit(BuildContext context) async {
+    final cubit = context.read<DialogActionCubit>();
+    final succeeded = await cubit.run(
+      () => widget.onUpdate(
         title: _titleController.text,
         description: _descriptionController.text,
       ),
     );
+    if (succeeded && context.mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
-  Future<void> _openDeleteConfirm() async {
-    final bloc = context.read<BoardDetailBloc>();
-    if (bloc.state.isUpdatingCard) {
+  Future<void> _openDeleteConfirm(BuildContext context) async {
+    final cubit = context.read<DialogActionCubit>();
+    if (cubit.state.isSubmitting) {
       return;
     }
-    bloc.add(const BoardDetailEvent.cardDeleteFailureCleared());
     final deleted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: BlocConsumer<BoardDetailBloc, BoardDetailState>(
-            listenWhen: (previous, current) =>
-                previous.cardDeletedNonce != current.cardDeletedNonce,
-            listener: (context, state) => Navigator.of(context).pop(true),
-            builder: (context, state) {
-              return DeleteConfirmDialog(
-                title: 'Удалить карточку?',
-                message:
-                    'Карточка будет удалена без возможности восстановления.',
-                isDeleting: state.isDeletingCard,
-                failure: state.cardDeleteFailure,
-                onCancel: () => Navigator.of(context).pop(false),
-                onConfirm: () {
-                  bloc.add(
-                    BoardDetailEvent.deleteCardRequested(
-                      cardId: widget.card.id,
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        );
-      },
+      builder: (_) => DeleteConfirmDialog(
+        title: 'Удалить карточку?',
+        message: 'Карточка будет удалена без возможности восстановления.',
+        onConfirm: widget.onDelete,
+      ),
     );
-    if (!bloc.isClosed) {
-      bloc.add(const BoardDetailEvent.cardDeleteFailureCleared());
-    }
-    if ((deleted ?? false) && mounted) {
-      Navigator.of(context).pop();
+    if ((deleted ?? false) && context.mounted) {
+      Navigator.of(context).pop(true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return BlocListener<BoardDetailBloc, BoardDetailState>(
-      listenWhen: (previous, current) =>
-          previous.cardUpdatedNonce != current.cardUpdatedNonce,
-      listener: (context, state) => Navigator.of(context).pop(),
-      child: BlocBuilder<BoardDetailBloc, BoardDetailState>(
+    return BlocProvider(
+      create: (_) => DialogActionCubit(),
+      child: BlocBuilder<DialogActionCubit, DialogActionState>(
         builder: (context, state) {
-          final failure = state.cardUpdateFailure;
-          return Dialog(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Редактировать карточку',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _titleController,
-                        decoration: const InputDecoration(
-                          labelText: 'Название',
-                        ),
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _descriptionController,
-                        decoration: const InputDecoration(
-                          labelText: 'Описание',
-                        ),
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        minLines: 4,
-                        maxLines: 8,
-                      ),
-                      if (failure != null) ...[
-                        const SizedBox(height: 12),
+          final failure = state.failure;
+          return PopScope(
+            canPop: !state.isSubmitting,
+            child: Dialog(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         Text(
-                          mapKanbanFailureToMessage(failure),
-                          style: TextStyle(color: colorScheme.error),
+                          'Редактировать карточку',
+                          style: Theme.of(context).textTheme.headlineSmall,
                         ),
-                      ],
-                      const SizedBox(height: 24),
-                      Row(
-                        children: [
-                          TextButton(
-                            onPressed: state.isUpdatingCard
-                                ? null
-                                : _openDeleteConfirm,
-                            style: TextButton.styleFrom(
-                              foregroundColor: colorScheme.error,
-                            ),
-                            child: const Text('Удалить'),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: _titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Название',
                           ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('Отмена'),
+                          textInputAction: TextInputAction.next,
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _descriptionController,
+                          decoration: const InputDecoration(
+                            labelText: 'Описание',
                           ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: state.isUpdatingCard ? null : _submit,
-                            child: state.isUpdatingCard
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Text('Сохранить'),
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.newline,
+                          minLines: 4,
+                          maxLines: 8,
+                        ),
+                        if (failure != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            mapKanbanFailureToMessage(failure),
+                            style: TextStyle(color: colorScheme.error),
                           ),
                         ],
-                      ),
-                    ],
+                        const SizedBox(height: 24),
+                        Row(
+                          children: [
+                            TextButton(
+                              onPressed: state.isSubmitting
+                                  ? null
+                                  : () =>
+                                        unawaited(_openDeleteConfirm(context)),
+                              style: TextButton.styleFrom(
+                                foregroundColor: colorScheme.error,
+                              ),
+                              child: const Text('Удалить'),
+                            ),
+                            const Spacer(),
+                            TextButton(
+                              onPressed: state.isSubmitting
+                                  ? null
+                                  : () => Navigator.of(context).pop(false),
+                              child: const Text('Отмена'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: state.isSubmitting
+                                  ? null
+                                  : () => unawaited(_submit(context)),
+                              child: state.isSubmitting
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Сохранить'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -19,15 +19,29 @@
 
 ## Предварительные требования
 
-На сборочной машине должны быть установлены Flutter Linux desktop toolchain, `dpkg-deb` (входит в `dpkg`) и системные dev-пакеты:
+На сборочной машине должны быть установлены Flutter Linux desktop toolchain, `dpkg-deb` (входит в `dpkg`), `readelf` (входит в `binutils`) и системные пакеты:
 
 ```bash
-sudo apt-get install -y libsecret-1-dev libjsoncpp-dev
+sudo apt-get install -y binutils dpkg libsecret-1-dev
 ```
 
-> **Совместимость `glibc`:** бинарник, собранный на Ubuntu 24.04, работает на Ubuntu 24.04 и новее. Если пакет нужен и для Ubuntu 22.04, собирайте его в среде Ubuntu 22.04.
+> **Совместимость `glibc`:** скрипт сборки вычисляет минимальную версию `libc6 (>= ...)` автоматически через `readelf -V` по собранным ELF-бинарникам. Бинарник, собранный на Ubuntu 24.04, требует соответствующий `glibc` (например, `2.38`) и работает на Ubuntu 24.04 и новее.
 
-## Пошаговая сборка `.deb`
+## Быстрая воспроизводимая сборка (рекомендуется)
+
+Используйте скрипт [tool/build_deb.sh](../../tool/build_deb.sh): он читает версию из `pubspec.yaml`, собирает релизный бандл (если не передан `--skip-build`), проверяет наличие `libsqlite3.so`, вычисляет `Depends: libc6 (>= ...)`, добавляет `DEBIAN/postinst` и `DEBIAN/postrm` для обновления кэша иконок и меню, упаковывает `.deb` и считает `.sha256` (а при наличии `lintian` запускает его проверку):
+
+```bash
+./tool/build_deb.sh
+```
+
+По умолчанию `Maintainer` берётся из `DEB_MAINTAINER` (по умолчанию `Alexander Rozhikhin <rozhihin@gmail.com>`). Если релизный бандл уже собран:
+
+```bash
+./tool/build_deb.sh --skip-build
+```
+
+## Пошаговая сборка `.deb` вручную
 
 Выполните команды из корня репозитория.
 
@@ -40,7 +54,7 @@ flutter build linux --release
 ### 2. Подготовить структуру пакета
 
 ```bash
-VERSION=1.0.0
+VERSION=1.0.2
 PKG="build/deb/desks_${VERSION}_amd64"
 
 rm -rf "$PKG"
@@ -63,7 +77,9 @@ cp linux/packaging/icons/ru.itwk.desks.png \
 ### 3. Создать метаданные `DEBIAN/control`
 
 ```bash
-INSTALLED_SIZE=$(du -sk "$PKG/opt" | awk '{print $1}')
+INSTALLED_SIZE=$(du -sk --exclude="$PKG/DEBIAN" "$PKG" | awk '{print $1}')
+MAX_GLIBC=$(readelf -V build/linux/x64/release/bundle/desks build/linux/x64/release/bundle/lib/*.so \
+  | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n 1)
 
 cat > "$PKG/DEBIAN/control" <<EOF
 Package: desks
@@ -72,9 +88,9 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Installed-Size: ${INSTALLED_SIZE}
-Depends: libgtk-3-0t64 | libgtk-3-0, libsecret-1-0
+Depends: libc6 (>= ${MAX_GLIBC}), libgtk-3-0t64 | libgtk-3-0, libsecret-1-0
 Recommends: gnome-keyring
-Maintainer: Local Build <dev@localhost>
+Maintainer: Alexander Rozhikhin <rozhihin@gmail.com>
 Description: Desks — локальный офлайн-канбан
  Локальное десктопное приложение-канбан для Ubuntu Desktop
  с базой SQLite и хранением сессии в GNOME Keyring.
@@ -111,7 +127,7 @@ chmod 0644 \
 dpkg-deb --root-owner-group --build "$PKG"
 ```
 
-Готовый файл появится по пути `build/deb/desks_1.0.0_amd64.deb` (каталог `build/` уже в `.gitignore`).
+Готовый файл появится по пути `build/deb/desks_1.0.2_amd64.deb` (каталог `build/` уже в `.gitignore`).
 
 ## Хранение и публикация релизов (`.deb`)
 
@@ -138,24 +154,24 @@ gh release create "v${VERSION}" \
   "build/deb/desks_${VERSION}_amd64.deb" \
   "build/deb/desks_${VERSION}_amd64.deb.sha256" \
   --title "Desks v${VERSION}" \
-  --notes-from-tag
+  --notes-file RELEASE_NOTES.md
 ```
 
-*(Либо скопируйте секцию версии из `CHANGELOG.md` в заметки релиза вручную / через `--notes-file`.)*
+*(Вынесите нужную секцию из `CHANGELOG.md` в файл `RELEASE_NOTES.md` или отредактируйте заметки в веб-интерфейсе релиза.)*
 
 ## Установка, обновление и удаление
 
 ### Установка
 
 ```bash
-sudo apt install ./build/deb/desks_1.0.0_amd64.deb
+sudo apt install ./build/deb/desks_1.0.2_amd64.deb
 ```
 
 Проверка содержимого и метаданных пакета до установки:
 
 ```bash
-dpkg-deb --info build/deb/desks_1.0.0_amd64.deb
-dpkg-deb --contents build/deb/desks_1.0.0_amd64.deb
+dpkg-deb --info build/deb/desks_1.0.2_amd64.deb
+dpkg-deb --contents build/deb/desks_1.0.2_amd64.deb
 ```
 
 ### Обновление и откат
@@ -164,27 +180,27 @@ dpkg-deb --contents build/deb/desks_1.0.0_amd64.deb
 
 * Каждая новая версия разрабатывается в отдельной git-ветке от `main` (например, `feat/<name>` или `release/1.1.0`), а не напрямую в `main`.
 * Для каждой версии ведётся журнал изменений в `CHANGELOG.md` (номер версии, дата, список добавленных возможностей, изменений и исправлений, а также заметки о миграциях БД при смене `schemaVersion`).
-* Перед слиянием в `main` ветка полностью тестируется (`dart format`, `dart analyze`, `flutter test`, `flutter test -d linux integration_test/` и проверка собранного `.deb`). Только после успешной проверки ветка вливается в `main`.
+* Перед слиянием в `main` ветка полностью тестируется (`dart format`, `dart analyze`, `flutter test`, `dbus-run-session -- flutter test -d linux integration_test/` и проверка собранного `.deb`). Только после успешной проверки ветка вливается в `main`.
 
 1. Закройте запущенное приложение **«Доски»** перед обновлением.
-2. Поднимите версию в `pubspec.yaml` (например, `1.1.0+2`), обновите `CHANGELOG.md` и задайте новое значение `VERSION` (например, `1.1.0`) при сборке `.deb` — оно попадает в `Version:` внутри `DEBIAN/control`.
+2. Поднимите версию в `pubspec.yaml` (например, `1.1.0+4`), обновите `CHANGELOG.md` и задайте новое значение `VERSION` (например, `1.1.0`) при сборке `.deb` — оно попадает в `Version:` внутри `DEBIAN/control`.
 3. Установите новый `.deb` поверх предыдущей версии:
 
 ```bash
 sudo apt install ./build/deb/desks_1.1.0_amd64.deb
 ```
 
-Если `Version` не менялась (например, пересборка той же `1.0.0`), используйте переустановку:
+Если `Version` не менялась (например, пересборка той же `1.0.2`), используйте переустановку:
 
 ```bash
-sudo apt install --reinstall ./build/deb/desks_1.0.0_amd64.deb
+sudo apt install --reinstall ./build/deb/desks_1.0.2_amd64.deb
 ```
 
 **Данные и миграции БД при обновлении:**
 
-* `apt`/`dpkg` обновляет только системные файлы в `/opt/desks/`, `/usr/bin/desks` и `/usr/share/applications/ru.itwk.desks.desktop`.
+* `apt`/`dpkg` обновляет только системные файлы в `/opt/desks/`, `/usr/bin/desks`, `/usr/share/applications/ru.itwk.desks.desktop` и иконки `/usr/share/icons/hicolor/{scalable,256x256}/apps/ru.itwk.desks.*`.
 * База `~/.local/share/ru.itwk.desks/app.db` и сессия в GNOME Keyring не затрагиваются — все доски и автологин сохраняются.
-* Если в новой версии выросла `schemaVersion` базы, при первом запуске `DatabaseBootstrap` автоматически проверит целостность `app.db` (`PRAGMA quick_check`), сохранит резервную копию `~/.local/share/ru.itwk.desks/app.db.pre-migration-v<N>` и выполнит транзакционную миграцию.
+* Если в новой версии выросла `schemaVersion` базы, при первом запуске `DatabaseBootstrap` автоматически проверит целостность `app.db` (`PRAGMA quick_check` и `user_version > 0`), сохранит и проверит резервную копию `~/.local/share/ru.itwk.desks/app.db.pre-migration-v<N>`, запишет маркер незавершённой миграции и выполнит транзакционную миграцию; после успеха копия архивируется в `app.db.pre-migration-v<N>-<timestamp>`.
 
 **Откат на предыдущую версию:**
 
@@ -192,7 +208,7 @@ sudo apt install --reinstall ./build/deb/desks_1.0.0_amd64.deb
 sudo apt install --allow-downgrades ./build/deb/desks_1.0.0_amd64.deb
 ```
 
-Если новая версия уже успела мигрировать схему БД, перед запуском старой версии закройте приложение и замените `app.db` файлом `app.db.pre-migration-v<N>` (предварительно сохранив копию текущей `app.db`).
+Если новая версия уже успела мигрировать схему БД (или прервалась во время миграции), перед запуском старой версии закройте приложение, сохраните текущую `app.db`, удалите сопутствующие файлы `~/.local/share/ru.itwk.desks/app.db-{journal,wal,shm}` и маркер `app.db.migration-in-progress-*`, затем восстановите `app.db` из нужного timestamped-бэкапа `app.db.pre-migration-v<N>-<timestamp>` (или из `app.db.pre-migration-v<N>`, если миграция прервалась до архивации).
 
 ### Запуск
 

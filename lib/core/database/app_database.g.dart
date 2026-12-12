@@ -1407,6 +1407,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BoardsTable boards = $BoardsTable(this);
   late final $BoardListsTable boardLists = $BoardListsTable(this);
   late final $CardsTable cards = $CardsTable(this);
+  late final Index idxBoardsOwnerCreated = Index(
+    'idx_boards_owner_created',
+    'CREATE INDEX idx_boards_owner_created ON boards (owner_id, created_at DESC)',
+  );
+  late final Index idxListsBoardPos = Index(
+    'idx_lists_board_pos',
+    'CREATE INDEX idx_lists_board_pos ON board_lists (board_id, position)',
+  );
+  late final Index idxCardsListPos = Index(
+    'idx_cards_list_pos',
+    'CREATE INDEX idx_cards_list_pos ON cards (list_id, position)',
+  );
   late final UsersDao usersDao = UsersDao(this as AppDatabase);
   late final KanbanDao kanbanDao = KanbanDao(this as AppDatabase);
   @override
@@ -1418,6 +1430,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     boards,
     boardLists,
     cards,
+    idxBoardsOwnerCreated,
+    idxListsBoardPos,
+    idxCardsListPos,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([

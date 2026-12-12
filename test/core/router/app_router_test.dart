@@ -47,6 +47,8 @@ void main() {
     String? boardId,
   }) async {
     final authService = _MockAuthService();
+    when(() => authService.sessionChanges)
+        .thenAnswer((_) => const Stream<SessionChange>.empty());
     final boardsService = _MockBoardsService();
     final boardDetailService = _MockBoardDetailService();
     _stubKanban(boardsService, boardDetailService);
@@ -151,10 +153,22 @@ void main() {
       await show(
         tester,
         state: AuthState.authenticated(_sessionUser),
-        requested: '/boards/board-1',
-        settled: '/boards/board-1',
+        requested: '/boards/123e4567-e89b-42d3-a456-426614174000',
+        settled: '/boards/123e4567-e89b-42d3-a456-426614174000',
         page: BoardDetailPage,
-        boardId: 'board-1',
+        boardId: '123e4567-e89b-42d3-a456-426614174000',
+      );
+    });
+
+    testWidgets('authenticated malformed boardId redirects to /boards', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        state: AuthState.authenticated(_sessionUser),
+        requested: '/boards/board-1',
+        settled: '/boards',
+        page: BoardsPage,
       );
     });
 
@@ -241,6 +255,8 @@ void main() {
       tester,
     ) async {
       final authService = _MockAuthService();
+      when(() => authService.sessionChanges)
+          .thenAnswer((_) => const Stream<SessionChange>.empty());
       final boardsService = _MockBoardsService();
       final boardDetailService = _MockBoardDetailService();
       _stubKanban(boardsService, boardDetailService);

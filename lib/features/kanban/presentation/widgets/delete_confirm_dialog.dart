@@ -1,18 +1,21 @@
+import 'dart:async';
+
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/presentation/cubit/dialog_action_cubit.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' show Either, Unit;
 
 /// Shared destructive confirmation `AlertDialog` for boards, lists, and cards.
 ///
-/// Escape and «Отмена» dismiss without deleting. «Удалить» is disabled with a
-/// progress indicator while [isDeleting] is true.
+/// Escape and «Отмена» dismiss without deleting while idle. «Удалить» and
+/// dismissal are disabled with a progress indicator while submitting.
 class DeleteConfirmDialog extends StatelessWidget {
   /// Displays [title] and [message] verbatim from the OpenSpec requirements.
   const new({
     required this.title,
     required this.message,
-    required this.isDeleting,
-    required this.failure,
     required this.onConfirm,
     this.onCancel,
     super.key,
@@ -24,65 +27,74 @@ class DeleteConfirmDialog extends StatelessWidget {
   /// Irreversible-delete warning text from `openspec/specs/kanban/*.md`.
   final String message;
 
-  /// Disables «Удалить» and shows a spinner while true.
-  final bool isDeleting;
-
-  /// Failure shown inside the dialog without dismissing it.
-  final KanbanFailure? failure;
-
   /// Dispatches the delete action when confirmed.
-  final VoidCallback onConfirm;
+  final Future<Either<KanbanFailure, Unit>> Function() onConfirm;
 
-  /// Optional override for «Отмена» (defaults to popping the current route).
+  /// Optional override for «Отмена» (defaults to popping `false`).
   final VoidCallback? onCancel;
 
-  void _confirm() {
-    if (isDeleting) {
-      return;
+  Future<void> _confirm(BuildContext context) async {
+    final cubit = context.read<DialogActionCubit>();
+    final succeeded = await cubit.run(onConfirm);
+    if (succeeded && context.mounted) {
+      Navigator.of(context).pop(true);
     }
-    onConfirm();
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final currentFailure = failure;
-    return AlertDialog(
-      title: Text(title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(message),
-          if (currentFailure != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              mapKanbanFailureToMessage(currentFailure),
-              style: TextStyle(color: colorScheme.error),
+    return BlocProvider(
+      create: (_) => DialogActionCubit(),
+      child: BlocBuilder<DialogActionCubit, DialogActionState>(
+        builder: (context, state) {
+          final currentFailure = state.failure;
+          return PopScope(
+            canPop: !state.isSubmitting,
+            child: AlertDialog(
+              title: Text(title),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(message),
+                  if (currentFailure != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      mapKanbanFailureToMessage(currentFailure),
+                      style: TextStyle(color: colorScheme.error),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: state.isSubmitting
+                      ? null
+                      : (onCancel ?? () => Navigator.of(context).pop(false)),
+                  child: const Text('Отмена'),
+                ),
+                FilledButton(
+                  onPressed: state.isSubmitting
+                      ? null
+                      : () => unawaited(_confirm(context)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                  ),
+                  child: state.isSubmitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Удалить'),
+                ),
+              ],
             ),
-          ],
-        ],
+          );
+        },
       ),
-      actions: [
-        TextButton(
-          onPressed: onCancel ?? () => Navigator.of(context).pop(),
-          child: const Text('Отмена'),
-        ),
-        FilledButton(
-          onPressed: isDeleting ? null : _confirm,
-          style: FilledButton.styleFrom(
-            backgroundColor: colorScheme.error,
-            foregroundColor: colorScheme.onError,
-          ),
-          child: isDeleting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Удалить'),
-        ),
-      ],
     );
   }
 }

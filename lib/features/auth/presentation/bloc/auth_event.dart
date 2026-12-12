@@ -17,6 +17,9 @@ sealed class AuthEvent with _$AuthEvent {
   /// Account row exists, but the session key was not stored.
   const factory registrationSessionFailed() = AuthRegistrationSessionFailed;
 
+  /// Session ended via `AuthService.sessionChanges`.
+  const factory signedOut() = AuthSignedOut;
+
   /// Asks to delete `current_user_id`.
   const factory logoutRequested() = AuthLogoutRequested;
 

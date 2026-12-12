@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.email,_this.password,_this.confirmPassword,_this.isSubmitting,_this.emailError,_this.passwordError,_this.confirmPasswordError,_this.failure,_this.user);
 }
 
-@override
-String toString() {
-  final _this = this as RegisterFormState;
-  return 'RegisterFormState(email: ${_this.email}, password: ${_this.password}, confirmPassword: ${_this.confirmPassword}, isSubmitting: ${_this.isSubmitting}, emailError: ${_this.emailError}, passwordError: ${_this.passwordError}, confirmPasswordError: ${_this.confirmPasswordError}, failure: ${_this.failure}, user: ${_this.user})';
-}
 
 
 }
@@ -237,8 +232,8 @@ return $default(_that.email,_that.password,_that.confirmPassword,_that.isSubmitt
 /// @nodoc
 
 
-class _RegisterFormState implements RegisterFormState {
-  const _RegisterFormState({this.email = '', this.password = '', this.confirmPassword = '', this.isSubmitting = false, this.emailError, this.passwordError, this.confirmPasswordError, this.failure, this.user});
+class _RegisterFormState extends RegisterFormState {
+  const _RegisterFormState({this.email = '', this.password = '', this.confirmPassword = '', this.isSubmitting = false, this.emailError, this.passwordError, this.confirmPasswordError, this.failure, this.user}): super._();
   
 
 @override@JsonKey() final  String email;
@@ -270,10 +265,6 @@ int get hashCode {
     return Object.hash(runtimeType,email,password,confirmPassword,isSubmitting,emailError,passwordError,confirmPasswordError,failure,user);
 }
 
-@override
-String toString() {
-    return 'RegisterFormState(email: $email, password: $password, confirmPassword: $confirmPassword, isSubmitting: $isSubmitting, emailError: $emailError, passwordError: $passwordError, confirmPasswordError: $confirmPasswordError, failure: $failure, user: $user)';
-}
 
 
 }

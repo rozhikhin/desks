@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('openspec/project.md — Надёжность данных', () {
-    test('schemaVersion == 1 и PRAGMA foreign_keys = ON', () async {
+    test('schemaVersion == AppDatabase.latestSchemaVersion, '
+        'PRAGMA foreign_keys = ON и PRAGMA busy_timeout = 5000', () async {
       final database = _memory();
 
+      expect(database.schemaVersion, AppDatabase.latestSchemaVersion);
       expect(database.schemaVersion, 1);
 
       final userVersion = await database
@@ -21,6 +23,11 @@ void main() {
           .customSelect('PRAGMA foreign_keys')
           .getSingle();
       expect(foreignKeys.data.values.single, 1);
+
+      final busyTimeout = await database
+          .customSelect('PRAGMA busy_timeout')
+          .getSingle();
+      expect(busyTimeout.data.values.single, 5000);
 
       await expectLater(
         database.customStatement(

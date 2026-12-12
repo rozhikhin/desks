@@ -19,6 +19,13 @@ class Users extends Table {
 }
 
 /// Board owned by [Users]. Deleting the owner deletes the board.
+@TableIndex(
+  name: 'idx_boards_owner_created',
+  columns: {
+    #ownerId,
+    IndexedColumn(#createdAt, orderBy: OrderingMode.desc),
+  },
+)
 class Boards extends Table {
   @override
   String get tableName => 'boards';
@@ -39,6 +46,7 @@ class Boards extends Table {
 }
 
 /// Kanban column belonging to [Boards].
+@TableIndex(name: 'idx_lists_board_pos', columns: {#boardId, #position})
 class BoardLists extends Table {
   @override
   String get tableName => 'board_lists';
@@ -59,6 +67,7 @@ class BoardLists extends Table {
 /// Kanban card belonging to [BoardLists].
 ///
 /// [description] defaults to an empty string.
+@TableIndex(name: 'idx_cards_list_pos', columns: {#listId, #position})
 class Cards extends Table {
   @override
   String get tableName => 'cards';

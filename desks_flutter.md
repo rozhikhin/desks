@@ -18,7 +18,9 @@
 ```text
 openspec/
 ├── project.md                 # Устав проекта, платформа, стек, границы MVP, надёжность БД, угрозы
-├── tasks.md                   # Разбивка Этапов 0–4 на 18 атомарных шагов с командами проверки
+├── tasks.md                   # Разбивка Этапов 0–4 и последующих задач (T-01…T-21) с командами проверки
+├── roadmap.md                 # Запланированные Post-MVP инициативы (не действующий контракт)
+├── changes/                   # Предложения об изменении принятых контрактов
 └── specs/
     ├── auth/
     │   └── spec.md            # Регистрация, вход, сессия, выход, редиректы, тексты и ошибки Auth
@@ -29,16 +31,16 @@ openspec/
         └── cards.md           # Карточки, превью описания, диалоги, перетаскивание
 ```
 
-`openspec/changes/` появляется, когда меняется уже принятый контракт. Для стартового MVP решения зафиксированы непосредственно в `specs/`.
+Изменения уже принятых контрактов оформляются в `openspec/changes/` до правки кода и затем синхронизируются с `openspec/project.md` и `openspec/specs/`.
 
 ---
 
 ## 2. Технологический стек
 
-* **Фреймворк:** Flutter (последняя стабильная версия с поддержкой Linux desktop), Dart 3, Null Safety.
+* **Фреймворк:** Flutter (`>=3.50.0 <4.0.0`) с поддержкой Linux desktop, Dart 3, Null Safety.
 * **Локализация:** SDK-зависимость `flutter_localizations` с `Locale('ru')` и делегатами Material/Widgets/Cupertino в `MaterialApp.router`.
-* **Linux-идентификаторы:** `APPLICATION_ID = ru.itwk.desks` (валидный rDNS с точкой — обязателен для `GtkApplication` / `g_application_id_is_valid`; используется `path_provider_linux` 2.2.2 для каталога `~/.local/share/ru.itwk.desks`), `BINARY_NAME = desks` (имя исполняемого файла).
-* **База данных:** `drift`, `sqlite3_flutter_libs`, путь через `path_provider` (`<applicationSupport>/app.db`) и `path`.
+* **Linux-идентификаторы и пути:** заданы в `openspec/project.md` (`ru.itwk.desks` / `.dev`, `BINARY_NAME = desks`, каталоги XDG Data/State и ключ GNOME Keyring).
+* **База данных:** `drift` (с нативным `libsqlite3.so` из Native Assets hook `sqlite3`), путь через `path_provider` (`<applicationSupport>/app.db`) и `path`.
 * **State management:** `flutter_bloc` + `bloc_concurrency` (`sequential()` для последовательной обработки перемещений в `BoardDetailBloc`) + `bloc_test`.
 * **Ошибки:** `fpdart` (`Either<Failure, Success>`, `Option`, `Unit`).
 * **Иммутабельность:** `freezed` (`json_serializable` не используется).
@@ -50,7 +52,7 @@ openspec/
 * **Тесты:** `flutter_test`, `mocktail`, `bloc_test`, `integration_test`.
 * **Линтинг:** `very_good_analysis`.
 
-Системные пакеты для сборки на Ubuntu, помимо обычного Flutter desktop toolchain: `libsecret-1-dev`, `libjsoncpp-dev`.
+Системные пакеты для сборки на Ubuntu, помимо обычного Flutter desktop toolchain: `libsecret-1-dev` (для `.deb`-упаковки также `binutils` и `dpkg`).
 
 ---
 
@@ -67,7 +69,7 @@ openspec/
 ### Слои
 
 1. **Domain.** Не зависит от Flutter и SQLite. Допустимы `fpdart` и `freezed`.
-   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`). Длины строк считаются по `String.length`. Фабрика возвращает `Either<ValueFailure, VO>`.
+   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
    * Сущности и агрегаты: `User`, `Board`, `BoardList`, `KanbanCard`, а также агрегат/проекция чтения `BoardDetail` (`Board board`, `List<BoardListWithCards> lists`, где `BoardListWithCards` содержит `BoardList list` и упорядоченный `List<KanbanCard> cards`).
    * Репозитории: `IAuthRepository`, `IKanbanRepository`, результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
    * Ошибки: `AuthFailure`, `KanbanFailure`.
@@ -77,12 +79,14 @@ openspec/
 
 ### Контракты Application-слоя и `IKanbanRepository`
 
-`AuthService`:
+`AuthService` (сериализует операции с сессией и публикует её изменения):
 
+* `Stream<SessionChange> get sessionChanges` — broadcast-поток завершённых мутаций сессии (`authenticated`, `unauthenticated`, `registrationPersistenceFailed`), на который подписан `AuthBloc`
 * `register({required String email, required String password, required String confirmPassword})` -> `Future<Either<AuthFailure, User>>`
 * `login({required String email, required String password})` -> `Future<Either<AuthFailure, User>>`
 * `getCurrentUser()` -> `Future<Either<AuthFailure, Option<User>>>`
 * `logout()` -> `Future<Either<AuthFailure, Unit>>`
+* `dispose()` -> `Future<void>` (закрывает `sessionChanges` при сбросе DI)
 
 `BoardsService`:
 
@@ -113,10 +117,12 @@ openspec/
 ```text
 lib/
 ├── main.dart
+├── app.dart                   # DesksApp (MultiRepositoryProvider, AuthBloc, MaterialApp.router)
 ├── core/
 │   ├── di/
-│   ├── database/              # DatabaseBootstrap, AppDatabase (Drift), таблицы, миграции
+│   ├── database/              # DatabaseBootstrap, AppDatabase (Drift), таблицы, фатальный экран
 │   ├── domain/                # ValueObject, UniqueId, Failure
+│   ├── logging/               # AppLogger (ротация в XDG state и редактирование секретов)
 │   ├── router/                # GoRouter, редирект по AuthBloc, fallback неизвестных маршрутов
 │   └── theme/
 ├── features/
@@ -129,7 +135,8 @@ lib/
 │       ├── domain/            # Board, BoardList, KanbanCard, BoardDetail, IKanbanRepository
 │       ├── application/       # BoardsService, BoardDetailService
 │       ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
-│       └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), диалоги, доска
+│       └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), DialogActionCubit, диалоги, доска
+drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json) для SchemaVerifier
 test/
 ├── core/
 └── features/
@@ -211,14 +218,14 @@ CREATE INDEX idx_cards_list_pos ON cards(list_id, position);
 
 Поскольку SQLite обнаруживает повреждение страниц лениво, а Drift запускает `onUpgrade` внутри транзакции, инициализация выделена в `DatabaseBootstrap` и выполняется до `runApp` / монтирования `GoRouter`:
 
-1. **Проверка целостности:** если файл `app.db` существует, выполняется пробное открытие и `PRAGMA quick_check`. При любой ошибке — показ экрана «Не удалось открыть данные. Файл базы не изменён.» без изменения `app.db`.
-2. **Проверка версии схемы:** чтение `PRAGMA user_version` до запуска транзакции Drift.
-3. **Атомарный pre-migration backup:** если `0 < user_version < targetSchemaVersion`:
-   * если валидный непустой файл `app.db.pre-migration-v<user_version>` уже существует (после прошлой неудачной попытки), он сохраняется без перезаписи;
-   * иначе через SQLite backup API создаётся `app.db.pre-migration-v<user_version>.tmp` и атомарно переименовывается в `app.db.pre-migration-v<user_version>`;
-   * при сбое копирования `.tmp` удаляется, миграция не запускается, показывается фатальный экран.
-4. **Открытие Drift и миграция:** открывается `AppDatabase` с `PRAGMA foreign_keys = ON`, выполняется транзакционная `onUpgrade`. При откате миграции показывается фатальный экран, `app.db` не сбрасывается.
-5. **Тестируемость миграций:** `DatabaseBootstrap` принимает целевую `schemaVersion` и обработчик миграции через инъекцию, чтобы файловые тесты могли проверять миграции и сбой backup при стартовой `schemaVersion = 1`.
+1. **Проверка целостности и crash-recovery:** если файл `app.db` существует, проверяется `lengthSync() > 0`, файл открывается в `OpenMode.readWrite` (чтобы SQLite выполнил штатный crash-recovery горячего `-journal` или WAL/`-wal`/`-shm`), выполняется `PRAGMA quick_check`, после чего соединение сразу переводится в `PRAGMA query_only = ON`. Операционные ошибки и блокировки (`SQLITE_BUSY`, `SQLITE_LOCKED`, `SQLITE_CANTOPEN`, `SQLITE_READONLY*`, `SQLITE_PERM`, `SQLITE_IOERR`) классифицируются как `openFailed`, а `SQLITE_CORRUPT`/`SQLITE_NOTADB` и невалидный ответ `quick_check` — как `corruptedDatabase`. При любой ошибке — запись в `AppLogger` и показ информативного экрана «Не удалось открыть данные» (с причиной, путями к `app.db` и логу и подтверждением, что файл не изменён) без намеренного изменения `app.db`.
+2. **Проверка версии схемы:** чтение `PRAGMA user_version` до запуска транзакции Drift. Непустая существующая база с `user_version <= 0` отклоняется как `corruptedDatabase`.
+3. **Атомарный pre-migration backup:** если `0 < user_version < targetSchemaVersion` (`targetSchemaVersion` по умолчанию равен `AppDatabase.latestSchemaVersion`):
+   * если файл `app.db.pre-migration-v<from>` уже существует при активном маркере `app.db.migration-in-progress-v<from>-to-v<to>` и проходит `PRAGMA quick_check` с `user_version == from`, он сохраняется без перезаписи;
+   * иначе через SQLite backup API создаётся `app.db.pre-migration-v<from>.tmp`, проверяется через `quick_check` и `user_version == from` и атомарно переименовывается в `app.db.pre-migration-v<from>`;
+   * перед передачей управления `onUpgrade` записывается маркер незавершённой миграции; при сбое копирования `.tmp` удаляется, миграция не запускается, показывается фатальный экран.
+4. **Открытие Drift и миграция:** открывается `AppDatabase` с `PRAGMA foreign_keys = ON` и `PRAGMA busy_timeout = 5000`, выполняется транзакционная `onUpgrade` и контрольный `SELECT 1`. При успехе `markMigrationSucceeded` архивирует backup с UTC-меткой времени и удаляет маркер; при откате миграции показывается фатальный экран, `app.db` не сбрасывается.
+5. **Тестируемость миграций:** `DatabaseBootstrap` принимает целевую `schemaVersion`, часы и обработчик миграции через инъекцию, чтобы файловые тесты и `SchemaVerifier` (по `drift_schemas/`) могли проверять все выпущенные версии.
 
 Политика безопасности данных и модель угроз зафиксированы в `openspec/project.md`.
 
@@ -230,7 +237,7 @@ CREATE INDEX idx_cards_list_pos ON cards(list_id, position);
 
 * **Последовательность DnD:** `BoardDetailBloc` обрабатывает события `reorderLists` и `moveCard` с трансформером `sequential()` из `bloc_concurrency`.
 * **Прокрутка и мышь:** явный горизонтальный `Scrollbar` для ряда колонок и вертикальные `Scrollbar` внутри колонок, настроенные без конфликта с `Draggable` / `DragTarget` (левая кнопка мыши без long-press).
-* **Клавиатура в диалогах:** `Escape` закрывает диалог без сохранения; `Enter` отправляет однострочные диалоги и не отправляет преждевременно многострочное поле описания карточки.
+* **Клавиатура в диалогах:** в состоянии покоя или после ошибки `Escape` закрывает диалог без сохранения; во время отправки (`DialogActionCubit`) закрытие через `Escape` и «Отмена» блокируется (`PopScope`), пока операция не завершится; `Enter` отправляет однострочные диалоги и не отправляет преждевременно многострочное поле описания карточки.
 * **Блокировка повторной отправки:** все формы Auth и диалоги Kanban отключают кнопку подтверждения и игнорируют повторные клики/Enter на время асинхронной операции.
 
 ---
@@ -246,6 +253,9 @@ analyzer:
   exclude:
     - "**/*.g.dart"
     - "**/*.freezed.dart"
+    - "build/**"
+    - "linux/**"
+    - "test/core/database/generated_migrations/**"
   language:
     strict-casts: true
     strict-inference: true
@@ -262,7 +272,8 @@ linter:
 
 * Файлы: `snake_case.dart`.
 * Импорты: `package:desks/...`.
-* Сущности, состояния BLoC и value objects — через `freezed`.
+* Сущности, типизированные ошибки и состояния/события BLoC — через `freezed`; Value Objects — иммутабельные наследники `ValueObject<T>`.
+* На Flutter `>=3.50` виджетные файлы пока сохраняют `package:flutter/material.dart` (миграция на `package:material_ui/material_ui.dart` вынесена отдельно), поэтому `dart analyze` выводит только `info`-предупреждения об этом импорте при 0 ошибок и 0 warning'ов.
 * Форматирование: `dart format --line-length 80`.
 
 ---
@@ -286,8 +297,8 @@ linter:
 ### Этап 0. Каркас
 
 1. `flutter create --org ru.itwk --platforms=linux --project-name desks .` (из корня репозитория, рядом с `openspec/`).
-2. Проверить в `linux/CMakeLists.txt`: `APPLICATION_ID` остаётся валидным rDNS `ru.itwk.desks`, `BINARY_NAME` — `desks`; `getApplicationSupportDirectory()` на Ubuntu возвращает `~/.local/share/ru.itwk.desks`.
-3. Зависимости: `flutter_localizations` (SDK), `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`, `flutter_bloc`, `bloc_concurrency`, `fpdart`, `freezed_annotation`, `get_it`, `flutter_secure_storage`, `cryptography`, `go_router`, `uuid`.
+2. Проверить в `linux/CMakeLists.txt`: `APPLICATION_ID` остаётся валидным rDNS `ru.itwk.desks` для `Release` (`ru.itwk.desks.dev` для `Debug`/`Profile`), `BINARY_NAME` — `desks`; `getApplicationSupportDirectory()` на Ubuntu возвращает `~/.local/share/ru.itwk.desks` в Release (и `~/.local/share/ru.itwk.desks.dev` в Debug/Profile).
+3. Зависимости: `flutter_localizations` (SDK), `drift`, `path_provider`, `path`, `flutter_bloc`, `bloc_concurrency`, `fpdart`, `freezed_annotation`, `get_it`, `flutter_secure_storage`, `cryptography`, `go_router`, `uuid`.
 4. Dev-зависимости: `build_runner`, `drift_dev`, `freezed`, `very_good_analysis`, `mocktail`, `bloc_test`, `integration_test`.
 5. `analysis_options.yaml` и проверка, что Linux-сборка видит `libsecret`.
 

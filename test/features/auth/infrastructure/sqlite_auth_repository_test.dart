@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:isolate';
+
 import 'package:desks/core/database/app_database.dart' as db;
 import 'package:desks/features/auth/domain/auth_failure.dart';
 import 'package:desks/features/auth/domain/email_address.dart';
@@ -218,6 +221,34 @@ void main() {
       expect(await _userCount(database), 0);
     });
 
+    test('неизвестный email запускает dummy PBKDF2-проверку '
+        'для выравнивания времени ответа', () async {
+      var isolateRuns = 0;
+      final spyHasher = PasswordHasher(
+        isolateRunner: <R>(computation) async {
+          isolateRuns++;
+          return await computation();
+        },
+      );
+      final spyRepo = SqliteAuthRepository(
+        usersDao: database.usersDao,
+        passwordHasher: spyHasher,
+        sessionStorage: session,
+        clock: () => _registeredAt,
+      );
+
+      final result = await spyRepo.login(
+        email: EmailAddress('missing@example.com'),
+        password: Password(_password),
+      );
+
+      expect(
+        result,
+        const Left<AuthFailure, User>(AuthFailure.invalidCredentials()),
+      );
+      expect(isolateRuns, 1);
+    });
+
     test('Scenario: Неверные учётные данные — неверный пароль', () async {
       final registered = _requireUser(
         await repository.register(
@@ -420,6 +451,52 @@ void main() {
 
       final current = _requireOption(await repository.getCurrentUser());
       expect(current.toNullable()?.id.getOrCrash(), _userId);
+    });
+
+    test('IsolateSpawnException in PasswordHasher maps to databaseFailure '
+        'without mutating DB or Keyring', () async {
+      Future<R> failingRunner<R>(FutureOr<R> Function() computation) {
+        return Future<R>.error(IsolateSpawnException('isolate spawn failed'));
+      }
+
+      final failingHasher = PasswordHasher(isolateRunner: failingRunner);
+      final repoWithFailingHasher = SqliteAuthRepository(
+        usersDao: database.usersDao,
+        passwordHasher: failingHasher,
+        sessionStorage: session,
+        clock: () => _registeredAt,
+      );
+
+      final registerResult = await repoWithFailingHasher.register(
+        email: EmailAddress(_email),
+        password: Password(_password),
+      );
+      expect(
+        registerResult,
+        const Left<AuthFailure, User>(AuthFailure.databaseFailure()),
+      );
+      expect(await _userCount(database), 0);
+      expect(session.currentUserId, isNull);
+
+      // Existing user row still present; login verification isolate error
+      // returns databaseFailure without writing session.
+      final validHash = await const PasswordHasher().hashPassword(_password);
+      await _insertUser(
+        database,
+        id: _userId,
+        email: _email,
+        passwordHash: validHash,
+      );
+
+      final loginResult = await repoWithFailingHasher.login(
+        email: EmailAddress(_email),
+        password: Password(_password),
+      );
+      expect(
+        loginResult,
+        const Left<AuthFailure, User>(AuthFailure.databaseFailure()),
+      );
+      expect(session.currentUserId, isNull);
     });
   });
 }

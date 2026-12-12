@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/core/router/app_router.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
@@ -43,6 +45,8 @@ final class AuthFlow {
   /// Pass [AuthState.unknown] to stay on the session check.
   new({this.location = '/login', AuthState? state}) {
     service = MockAuthService();
+    sessionChanges = StreamController<SessionChange>.broadcast();
+    when(() => service.sessionChanges).thenAnswer((_) => sessionChanges.stream);
     boardsService = MockBoardsService();
     boardDetailService = MockBoardDetailService();
     registerFallbackValue(
@@ -72,6 +76,9 @@ final class AuthFlow {
 
   /// Collaborator of the form cubits.
   late final MockAuthService service;
+
+  /// Broadcast controller backing [AuthService.sessionChanges].
+  late final StreamController<SessionChange> sessionChanges;
 
   /// Board list collaborator. `watchBoards` stays empty in auth tests.
   late final MockBoardsService boardsService;
@@ -108,6 +115,7 @@ final class AuthFlow {
   Future<void> dispose() async {
     router.dispose();
     await bloc.close();
+    await sessionChanges.close();
   }
 }
 

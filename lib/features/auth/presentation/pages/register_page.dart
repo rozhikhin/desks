@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/auth_failure.dart';
 import 'package:desks/features/auth/presentation/auth_failure_mapper.dart';
-import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/auth/presentation/cubit/register_form_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -45,18 +43,9 @@ class _RegisterForm extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 400),
             child: BlocConsumer<RegisterFormCubit, RegisterFormState>(
               listenWhen: (previous, current) =>
-                  previous.user != current.user ||
                   previous.failure != current.failure,
               listener: (context, state) {
-                final user = state.user;
-                if (user != null) {
-                  context.read<AuthBloc>().add(AuthEvent.signedIn(user));
-                  return;
-                }
                 if (state.failure is RegistrationSessionFailure) {
-                  context.read<AuthBloc>().add(
-                    const AuthEvent.registrationSessionFailed(),
-                  );
                   context.go('/login');
                 }
               },
@@ -75,7 +64,6 @@ class _RegisterForm extends StatelessWidget {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       onChanged: cubit.emailChanged,
-                      onSubmitted: (_) => _submit(context),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -86,7 +74,6 @@ class _RegisterForm extends StatelessWidget {
                       obscureText: true,
                       textInputAction: TextInputAction.next,
                       onChanged: cubit.passwordChanged,
-                      onSubmitted: (_) => _submit(context),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -125,7 +112,9 @@ class _RegisterForm extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     TextButton(
-                      onPressed: () => context.go('/login'),
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () => context.go('/login'),
                       child: const Text('Уже есть аккаунт'),
                     ),
                   ],

@@ -250,6 +250,24 @@ void main() {
         ],
       );
     }
+
+    test('toString masks password and confirmPassword', () {
+      const secret = 'TopSecretPass#42';
+      const confirmSecret = 'MismatchSecret#43';
+      const initial = RegisterFormState(
+        email: 'user@example.com',
+        password: secret,
+        confirmPassword: confirmSecret,
+      );
+      final copied = initial.copyWith(isSubmitting: true);
+
+      expect(initial.toString(), isNot(contains(secret)));
+      expect(initial.toString(), isNot(contains(confirmSecret)));
+      expect(copied.toString(), isNot(contains(secret)));
+      expect(copied.toString(), isNot(contains(confirmSecret)));
+      expect(copied.toString(), contains('password: ***'));
+      expect(copied.toString(), contains('confirmPassword: ***'));
+    });
   });
 }
 

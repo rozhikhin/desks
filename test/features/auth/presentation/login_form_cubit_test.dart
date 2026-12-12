@@ -203,6 +203,19 @@ void main() {
         ],
       );
     }
+
+    test('toString masks password in initial state and copyWith', () {
+      const secret = 'SensitivePass#99';
+      const initial = LoginFormState(
+        email: 'user@example.com',
+        password: secret,
+      );
+      final copied = initial.copyWith(isSubmitting: true);
+
+      expect(initial.toString(), isNot(contains(secret)));
+      expect(copied.toString(), isNot(contains(secret)));
+      expect(copied.toString(), contains('password: ***'));
+    });
   });
 }
 

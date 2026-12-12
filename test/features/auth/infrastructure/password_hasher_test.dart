@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:desks/features/auth/infrastructure/password_hasher.dart';
@@ -146,6 +148,34 @@ void main() {
         }
       },
     );
+
+    test(
+      'отклоняет iterations выше maxVerifyIterations без запуска изолята',
+      () async {
+        var runnerCalls = 0;
+        Future<R> countingRunner<R>(FutureOr<R> Function() computation) async {
+          runnerCalls++;
+          return await computation();
+        }
+
+        final guardedHasher = PasswordHasher(isolateRunner: countingRunner);
+        final salt = base64.encode(List<int>.filled(16, 1));
+        final digest = base64.encode(List<int>.filled(32, 2));
+
+        for (final tooMany in <int>[
+          PasswordHasher.maxVerifyIterations + 1,
+          2147483647,
+        ]) {
+          final stored = 'pbkdf2_sha256\$$tooMany\$$salt\$$digest';
+          expect(
+            await guardedHasher.verify(password: password, storedHash: stored),
+            isFalse,
+            reason: 'iterations=$tooMany must be rejected',
+          );
+        }
+        expect(runnerCalls, 0);
+      },
+    );
   });
 
   group('openspec/specs/auth/spec.md — Requirement: Правила пароля', () {
@@ -159,6 +189,27 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'propagates injected isolateRunner failure deterministically',
+      () async {
+        Future<R> failingRunner<R>(FutureOr<R> Function() computation) {
+          return Future<R>.error(IsolateSpawnException('spawn blocked'));
+        }
+
+        final failingHasher = PasswordHasher(isolateRunner: failingRunner);
+        final validHash = await hasher.hashPassword(password);
+
+        await expectLater(
+          failingHasher.hashPassword(password),
+          throwsA(isA<IsolateSpawnException>()),
+        );
+        await expectLater(
+          failingHasher.verify(password: password, storedHash: validHash),
+          throwsA(isA<IsolateSpawnException>()),
+        );
+      },
+    );
   });
 }
 

@@ -1,5 +1,6 @@
 import 'package:desks/core/database/app_database.dart' as db;
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/features/auth/domain/auth_failure.dart';
 import 'package:desks/features/auth/domain/email_address.dart';
 import 'package:desks/features/auth/domain/i_auth_repository.dart';
@@ -25,12 +26,19 @@ final class SqliteAuthRepository implements IAuthRepository {
     required this._passwordHasher,
     required this._sessionStorage,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    AppLogger? logger,
+  }) : _clock = clock ?? DateTime.now,
+       _logger = logger ?? const AppLogger.noop();
+
+  static const String _dummyPasswordHash =
+      r'pbkdf2_sha256$100000$AAAAAAAAAAAAAAAAAAAAAA=='
+      r'$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
   final UsersDao _usersDao;
   final PasswordHasher _passwordHasher;
   final ISessionStorage _sessionStorage;
   final DateTime Function() _clock;
+  final AppLogger _logger;
 
   @override
   Future<Either<AuthFailure, User>> register({
@@ -43,14 +51,21 @@ final class SqliteAuthRepository implements IAuthRepository {
     final db.User? existing;
     try {
       existing = await _usersDao.findByEmail(normalizedEmail);
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth register lookup failed', error, stackTrace);
       return const Left(AuthFailure.databaseFailure());
     }
     if (existing != null) {
       return const Left(AuthFailure.emailAlreadyInUse());
     }
 
-    final passwordHash = await _passwordHasher.hashPassword(plainPassword);
+    final String passwordHash;
+    try {
+      passwordHash = await _passwordHasher.hashPassword(plainPassword);
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth password hashing failed', error, stackTrace);
+      return const Left(AuthFailure.databaseFailure());
+    }
     final id = UniqueId();
     final createdAt = _nowUtc();
     try {
@@ -62,18 +77,25 @@ final class SqliteAuthRepository implements IAuthRepository {
           createdAt: createdAt.millisecondsSinceEpoch,
         ),
       );
-    } on SqliteException catch (exception) {
+    } on SqliteException catch (exception, stackTrace) {
       if (_isUniqueViolation(exception)) {
         return const Left(AuthFailure.emailAlreadyInUse());
       }
+      _logger.error('Auth register insert failed', exception, stackTrace);
       return const Left(AuthFailure.databaseFailure());
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth register insert failed', error, stackTrace);
       return const Left(AuthFailure.databaseFailure());
     }
 
     try {
       await _sessionStorage.writeCurrentUserId(id.getOrCrash());
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error(
+        'Auth session write failed after registration',
+        error,
+        stackTrace,
+      );
       return const Left(AuthFailure.registrationSessionFailure());
     }
 
@@ -97,24 +119,30 @@ final class SqliteAuthRepository implements IAuthRepository {
     final db.User? row;
     try {
       row = await _usersDao.findByEmail(normalizedEmail);
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth login lookup failed', error, stackTrace);
       return const Left(AuthFailure.databaseFailure());
     }
-    if (row == null) {
-      return const Left(AuthFailure.invalidCredentials());
+    // Run dummy PBKDF2 verification on missing users to match response timing.
+    final storedHash = row?.passwordHash ?? _dummyPasswordHash;
+    final bool matches;
+    try {
+      matches = await _passwordHasher.verify(
+        password: plainPassword,
+        storedHash: storedHash,
+      );
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth password verification failed', error, stackTrace);
+      return const Left(AuthFailure.databaseFailure());
     }
-
-    final matches = await _passwordHasher.verify(
-      password: plainPassword,
-      storedHash: row.passwordHash,
-    );
-    if (!matches) {
+    if (row == null || !matches) {
       return const Left(AuthFailure.invalidCredentials());
     }
 
     try {
       await _sessionStorage.writeCurrentUserId(row.id);
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth session write failed on login', error, stackTrace);
       return const Left(AuthFailure.storageFailure());
     }
 
@@ -126,7 +154,8 @@ final class SqliteAuthRepository implements IAuthRepository {
     final String? userId;
     try {
       userId = await _sessionStorage.readCurrentUserId();
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth session read failed', error, stackTrace);
       return const Left(AuthFailure.storageReadFailure());
     }
     if (userId == null) {
@@ -136,7 +165,8 @@ final class SqliteAuthRepository implements IAuthRepository {
     final db.User? row;
     try {
       row = await _usersDao.findById(userId);
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth session user lookup failed', error, stackTrace);
       return const Left(AuthFailure.databaseFailure());
     }
     if (row != null) {
@@ -145,7 +175,8 @@ final class SqliteAuthRepository implements IAuthRepository {
 
     try {
       await _sessionStorage.deleteCurrentUserId();
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth orphaned session delete failed', error, stackTrace);
       return const Left(AuthFailure.storageFailure());
     }
     return const Right(None());
@@ -155,7 +186,8 @@ final class SqliteAuthRepository implements IAuthRepository {
   Future<Either<AuthFailure, Unit>> logout() async {
     try {
       await _sessionStorage.deleteCurrentUserId();
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Auth logout session delete failed', error, stackTrace);
       return const Left(AuthFailure.storageFailure());
     }
     return const Right(unit);

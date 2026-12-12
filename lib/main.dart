@@ -1,53 +1,142 @@
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:desks/app.dart';
 import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
 import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:desks/core/di/injection.dart';
+import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
-import 'package:fpdart/fpdart.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  final supportDirectory = await getApplicationSupportDirectory();
-  final dbPath = path.join(supportDirectory.path, 'app.db');
-  // Integrity check and pre-migration backup finish before any router exists.
-  final prepared = await DatabaseBootstrap().prepare(dbPath);
-
-  switch (prepared) {
-    case Left():
-      runApp(const DatabaseFatalErrorApp());
-    case Right():
-      await _openDatabase(dbPath);
-  }
+  final logger = AppLogger.forPlatform();
+  FlutterError.onError = (details) {
+    logger.error('Uncaught FlutterError', details.exception, details.stack);
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    logger.error('Uncaught platform error', error, stackTrace);
+    return false;
+  };
+  runApp(await buildRootApp(logger: logger));
 }
 
-Future<void> _openDatabase(String dbPath) async {
-  final database = AppDatabase(NativeDatabase(File(dbPath)));
+/// Prepares storage, opens the database, wires DI, and builds the root widget.
+///
+/// Any failure (including [Error] / [StateError] during directory lookup,
+/// bootstrap, database open, or `onUpgrade`) closes an opened handle and
+/// returns [DatabaseFatalErrorApp] instead of throwing or mounting `GoRouter`.
+Future<Widget> buildRootApp({
+  Future<Directory> Function()? getSupportDirectory,
+  DatabaseBootstrap? bootstrap,
+  AppDatabase Function(String dbPath)? openDatabase,
+  void Function(AppDatabase database)? registerDependencies,
+  Future<void> Function()? resetDependencies,
+  void Function()? onDependenciesReady,
+  Widget Function()? buildApp,
+  AppLogger? logger,
+}) async {
+  final activeLogger = logger ?? const AppLogger.noop();
+  final resolveDir = getSupportDirectory ?? getApplicationSupportDirectory;
+  final bootstrapper = bootstrap ?? DatabaseBootstrap();
+  final openDb = openDatabase ?? _defaultOpenDatabase;
+  final wireDependencies =
+      registerDependencies ??
+      ((db) => configureDependencies(database: db, logger: activeLogger));
+  final resetDeps = resetDependencies ?? sl.reset;
+  final onReady =
+      onDependenciesReady ??
+      (() => sl<AuthBloc>().add(const AuthEvent.started()));
+  final appBuilder = buildApp ?? (() => const DesksApp());
+
+  AppDatabase? database;
+  String? dbPath;
+  var databaseOpened = false;
+  var dependenciesWired = false;
   try {
-    await database.customSelect('SELECT 1').get();
-  } on Exception {
-    await _closeQuietly(database);
-    runApp(const DatabaseFatalErrorApp());
-    return;
-  }
+    final supportDirectory = await resolveDir();
+    dbPath = path.join(supportDirectory.path, 'app.db');
+    // Integrity check and pre-migration backup finish before any router exists.
+    final prepared = await bootstrapper.prepare(dbPath);
+    final preparedResult = prepared.fold((failure) {
+      activeLogger.error('Database bootstrap failed: $failure');
+      return null;
+    }, (result) => result);
+    if (preparedResult == null) {
+      return DatabaseFatalErrorApp(
+        failure: prepared.getLeft().toNullable(),
+        dbPath: dbPath,
+        logPath: activeLogger.logFilePath,
+      );
+    }
 
-  configureDependencies(database: database);
-  sl<AuthBloc>().add(const AuthEvent.started());
-  runApp(const DesksApp());
+    database = openDb(dbPath);
+    await database.customSelect('SELECT 1').get();
+    databaseOpened = true;
+
+    if (preparedResult.backupPath != null &&
+        preparedResult.previousVersion > 0) {
+      try {
+        await bootstrapper.markMigrationSucceeded(
+          dbPath: dbPath,
+          fromVersion: preparedResult.previousVersion,
+        );
+      } on Object catch (archiveError, archiveStack) {
+        activeLogger.warning(
+          'Failed to archive pre-migration backup after successful migration',
+          archiveError,
+          archiveStack,
+        );
+      }
+    }
+
+    dependenciesWired = true;
+    wireDependencies(database);
+    onReady();
+    return appBuilder();
+  } on Object catch (error, stackTrace) {
+    activeLogger.error('Application startup failed', error, stackTrace);
+    if (dependenciesWired) {
+      await _resetQuietly(resetDeps, activeLogger);
+    }
+    if (database != null) {
+      await _closeQuietly(database, activeLogger);
+    }
+    return DatabaseFatalErrorApp(
+      dbPath: dbPath,
+      logPath: activeLogger.logFilePath,
+      errorType: error.runtimeType.toString(),
+      databaseUnmodified: !databaseOpened,
+    );
+  }
 }
 
-Future<void> _closeQuietly(AppDatabase database) async {
+AppDatabase _defaultOpenDatabase(String dbPath) {
+  return AppDatabase(NativeDatabase(File(dbPath)));
+}
+
+Future<void> _resetQuietly(
+  Future<void> Function() resetDependencies,
+  AppLogger logger,
+) async {
+  try {
+    await resetDependencies();
+  } on Object catch (error, stackTrace) {
+    logger.warning('Failed to reset dependencies on error', error, stackTrace);
+  }
+}
+
+Future<void> _closeQuietly(AppDatabase database, AppLogger logger) async {
   try {
     await database.close();
-  } on Exception {
-    // Opening already failed. Still show the fatal screen.
+  } on Object catch (error, stackTrace) {
+    logger.warning('Failed to close database on error', error, stackTrace);
   }
 }

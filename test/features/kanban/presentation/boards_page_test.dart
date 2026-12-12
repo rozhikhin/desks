@@ -123,6 +123,28 @@ void main() {
       );
     });
 
+    testWidgets('длинное название доски (100 символов) не переполняет плитку', (
+      tester,
+    ) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      final longTitle = 'Длинное название доски ${'А' * 77}';
+      expect(longTitle.length, 100);
+      final board = _board(
+        id: _newBoardId,
+        title: longTitle,
+        colorHex: '#0079BF',
+        createdAt: DateTime.utc(2026, 12, 5, 12),
+      );
+      await harness.pump(tester);
+      await harness.showBoards(tester, [board]);
+
+      final titleWidget = tester.widget<Text>(find.text(longTitle));
+      expect(titleWidget.overflow, TextOverflow.ellipsis);
+      expect(titleWidget.maxLines, 3);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('databaseFailure из watchBoards показывается на экране', (
       tester,
     ) async {
@@ -313,6 +335,42 @@ void main() {
 
       expect(find.text('Название не может быть пустым'), findsOneWidget);
       expect(find.text('Создать доску'), findsOneWidget);
+    });
+
+    testWidgets('Escape и «Отмена» не закрывают диалог, пока отправка идёт', (
+      tester,
+    ) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      final gate = Completer<Either<KanbanFailure, Board>>();
+      when(
+        () => harness.boardsService.createBoard(
+          ownerId: any(named: 'ownerId'),
+          title: any(named: 'title'),
+          colorHex: any(named: 'colorHex'),
+        ),
+      ).thenAnswer((_) => gate.future);
+      await harness.pump(tester);
+      await harness.showBoards(tester, const []);
+      await tester.tap(find.text('Создайте первую доску'));
+      await _frames(tester);
+      await tester.enterText(fieldLabeled('Название'), 'Работа');
+      await tester.tap(_dialogSubmit());
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Отмена'))
+            .onPressed,
+        isNull,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+      expect(find.text('Создать доску'), findsOneWidget);
+
+      gate.complete(Right(_sampleBoard()));
+      await _frames(tester);
+      expect(find.text('Создать доску'), findsNothing);
     });
 
     for (final entry in <KanbanFailure, String>{
@@ -800,6 +858,31 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('переход в доску очищает устаревшую ошибку выхода', (
+      tester,
+    ) async {
+      final harness = _BoardsHarness(
+        auth: AuthState.authenticated(
+          _user,
+          failure: const AuthFailure.storageFailure(),
+        ),
+      );
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.showBoards(tester, [_sampleBoard()]);
+
+      expect(
+        find.text('Не удалось изменить сохранённую сессию'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Старая'));
+      await _frames(tester);
+
+      expect(find.text('opened:$_oldBoardId'), findsOneWidget);
+      expect(harness.authBloc.state, AuthState.authenticated(_user));
+    });
   });
 }
 
@@ -886,6 +969,8 @@ Board _board({
 final class _BoardsHarness {
   new({AuthState? auth}) {
     authService = _MockAuthService();
+    when(() => authService.sessionChanges)
+        .thenAnswer((_) => const Stream<SessionChange>.empty());
     boardsService = _MockBoardsService();
     boardDetailService = _MockBoardDetailService();
     boards = StreamController<Either<KanbanFailure, List<Board>>>.broadcast();
