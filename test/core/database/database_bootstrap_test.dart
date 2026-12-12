@@ -77,7 +77,7 @@ void main() {
 
     test('Scenario: валидная база с user_version == targetSchemaVersion — '
         'Right, резервная копия не создаётся', () async {
-      _createDatabase(path: dbPath, userVersion: 1, names: const ['alpha']);
+      _createDatabase(path: dbPath, userVersion: 2, names: const ['alpha']);
       final before = File(dbPath).readAsBytesSync();
       final hooks = _HookCounters();
 
@@ -88,13 +88,13 @@ void main() {
         ).prepare(dbPath),
       );
 
-      expect(success.previousVersion, 1);
+      expect(success.previousVersion, 2);
       expect(success.backupPath, isNull);
       expect(hooks.backups, 0);
       expect(hooks.migrations, 0);
       expect(File(dbPath).readAsBytesSync(), before);
       expect(_namesIn(tempDir), ['app.db']);
-      _expectDatabase(path: dbPath, userVersion: 1, names: const ['alpha']);
+      _expectDatabase(path: dbPath, userVersion: 2, names: const ['alpha']);
     });
 
     test(
@@ -115,7 +115,6 @@ void main() {
 
           _expectFailure(
             await DatabaseBootstrap(
-              targetSchemaVersion: 2,
               backupAction: hooks.failBackup,
               migrationRunner: hooks.migration,
             ).prepare(caseDb),
@@ -138,13 +137,10 @@ void main() {
       final original = List<int>.generate(32, (index) => index + 1);
       File(dbPath).writeAsBytesSync(original);
 
-      _expectFailure(
-        await DatabaseBootstrap(targetSchemaVersion: 2).prepare(dbPath),
-        (failure) {
-          expect(failure, isA<DatabaseCorrupted>());
-          expect((failure as DatabaseCorrupted).dbPath, dbPath);
-        },
-      );
+      _expectFailure(await DatabaseBootstrap().prepare(dbPath), (failure) {
+        expect(failure, isA<DatabaseCorrupted>());
+        expect((failure as DatabaseCorrupted).dbPath, dbPath);
+      });
 
       expect(File(dbPath).readAsBytesSync(), original);
       expect(_namesIn(tempDir), ['app.db']);
@@ -177,7 +173,6 @@ void main() {
 
         final success = _success(
           await DatabaseBootstrap(
-            targetSchemaVersion: 2,
             clock: () => DateTime.utc(2026, 12, 12, 15),
             migrationRunner:
                 ({
@@ -240,7 +235,6 @@ void main() {
 
       final success = _success(
         await DatabaseBootstrap(
-          targetSchemaVersion: 2,
           clock: () => DateTime.utc(2026, 12, 12, 15, 30),
           backupAction: hooks.failBackup,
           migrationRunner: hooks.migration,
@@ -270,7 +264,6 @@ void main() {
 
       final first = _success(
         await DatabaseBootstrap(
-          targetSchemaVersion: 2,
           clock: () => DateTime.utc(2026, 12, 12, 15),
           migrationRunner:
               ({
@@ -302,7 +295,6 @@ void main() {
 
       final second = _success(
         await DatabaseBootstrap(
-          targetSchemaVersion: 2,
           clock: () => DateTime.utc(2026, 12, 12, 16),
           migrationRunner:
               ({
@@ -336,7 +328,6 @@ void main() {
 
       _expectFailure(
         await DatabaseBootstrap(
-          targetSchemaVersion: 2,
           backupAction: hooks.failBackup,
           migrationRunner: hooks.migration,
         ).prepare(dbPath),
@@ -369,7 +360,6 @@ void main() {
 
         _expectFailure(
           await DatabaseBootstrap(
-            targetSchemaVersion: 2,
             migrationRunner:
                 ({
                   required dbPath,
@@ -406,7 +396,7 @@ void main() {
 
     test('Scenario: user_version больше targetSchemaVersion — '
         'unsupportedSchemaVersion, app.db не меняется', () async {
-      _createDatabase(path: dbPath, userVersion: 2, names: const ['alpha']);
+      _createDatabase(path: dbPath, userVersion: 3, names: const ['alpha']);
       final before = File(dbPath).readAsBytesSync();
       final hooks = _HookCounters();
 
@@ -419,8 +409,8 @@ void main() {
           expect(failure, isA<DatabaseUnsupportedSchemaVersion>());
           final unsupported = failure as DatabaseUnsupportedSchemaVersion;
           expect(unsupported.dbPath, dbPath);
-          expect(unsupported.userVersion, 2);
-          expect(unsupported.targetSchemaVersion, 1);
+          expect(unsupported.userVersion, 3);
+          expect(unsupported.targetSchemaVersion, 2);
         },
       );
 
@@ -499,7 +489,6 @@ void main() {
       try {
         _expectFailure(
           await DatabaseBootstrap(
-            targetSchemaVersion: 2,
             backupAction: (source, dest) async {
               final locked = Process.runSync('chmod', ['555', tempDir.path]);
               expect(locked.exitCode, 0);
@@ -566,7 +555,8 @@ void main() {
           probe.close();
         }
 
-        final prepared = await DatabaseBootstrap().prepare(dbPath);
+        final prepared = await DatabaseBootstrap(targetSchemaVersion: 1)
+            .prepare(dbPath);
         final result = _success(prepared);
 
         expect(result.previousVersion, 1);
@@ -583,7 +573,8 @@ void main() {
         expect(File('$dbPath-wal').lengthSync(), greaterThan(0));
         expect(File('$dbPath-shm').existsSync(), isFalse);
 
-        final prepared = await DatabaseBootstrap().prepare(dbPath);
+        final prepared = await DatabaseBootstrap(targetSchemaVersion: 1)
+            .prepare(dbPath);
         final result = _success(prepared);
 
         expect(result.previousVersion, 1);
@@ -625,7 +616,8 @@ void main() {
       Process.runSync('chmod', ['444', dbPath]);
       addTearDown(() => Process.runSync('chmod', ['644', dbPath]));
 
-      final prepared = await DatabaseBootstrap().prepare(dbPath);
+      final prepared = await DatabaseBootstrap(targetSchemaVersion: 1)
+          .prepare(dbPath);
       final result = _success(prepared);
       expect(result.previousVersion, 1);
       expect(result.backupPath, isNull);
@@ -793,6 +785,7 @@ void main() {
         // sourceDb.close() throwing after successful inspection -> openFailed.
         _expectFailure(
           await DatabaseBootstrap(
+            targetSchemaVersion: 1,
             openAction: (_) => _StubDatabase(
               onSelect: (sql) => sql == 'PRAGMA quick_check;'
                   ? _singleValueResultSet('ok')
@@ -809,6 +802,7 @@ void main() {
         // sourceDb.close() throwing after corruption keeps primary failure.
         _expectFailure(
           await DatabaseBootstrap(
+            targetSchemaVersion: 1,
             openAction: (_) => _StubDatabase(
               onSelect: (_) => _singleValueResultSet('malformed'),
               onClose: () => throw SqliteException(
@@ -824,6 +818,7 @@ void main() {
         var closeCalls = 0;
         await expectLater(
           DatabaseBootstrap(
+            targetSchemaVersion: 1,
             openAction: (_) => _StubDatabase(
               onSelect: (sql) => sql == 'PRAGMA quick_check;'
                   ? _singleValueResultSet('ok')
@@ -846,8 +841,7 @@ void main() {
       // Creating a directory at backupPath makes File.lengthSync throw.
       Directory('$dbPath.pre-migration-v1').createSync();
 
-      final dirCollision = await DatabaseBootstrap(targetSchemaVersion: 2)
-          .prepare(dbPath);
+      final dirCollision = await DatabaseBootstrap().prepare(dbPath);
       _expectFailure(
         dirCollision,
         (failure) => expect(failure, isA<DatabaseBackupFailed>()),
@@ -857,7 +851,6 @@ void main() {
       // backupAction fails and destination.close() runs in cleanup.
       final counters = _HookCounters();
       final backupAndCloseFail = await DatabaseBootstrap(
-        targetSchemaVersion: 2,
         backupAction: counters.failBackup,
       ).prepare(dbPath);
       _expectFailure(
@@ -889,8 +882,7 @@ void main() {
       Process.runSync('chmod', ['555', lockedDir.path]);
       addTearDown(() => Process.runSync('chmod', ['755', lockedDir.path]));
 
-      final cleanupFail = await DatabaseBootstrap(targetSchemaVersion: 2)
-          .prepare(lockedDbPath);
+      final cleanupFail = await DatabaseBootstrap().prepare(lockedDbPath);
       _expectFailure(
         cleanupFail,
         (failure) => expect(failure, isA<DatabaseBackupFailed>()),

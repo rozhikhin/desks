@@ -88,3 +88,30 @@ class Cards extends Table {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+/// Singleton application backup settings row (`id = 1`).
+@DataClassName('BackupSettingsRow')
+class BackupSettingsTable extends Table {
+  @override
+  String get tableName => 'backup_settings';
+
+  IntColumn get id => integer()();
+
+  BoolColumn get isEnabled => boolean().withDefault(const Constant(false))();
+
+  TextColumn get directoryPath => text().withDefault(const Constant(''))();
+
+  BoolColumn get backupOnStartup =>
+      boolean().withDefault(const Constant(false))();
+
+  IntColumn get retentionDays => integer().withDefault(const Constant(30))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => const <String>[
+    'CHECK (id = 1)',
+    'CHECK (retention_days >= 1 AND retention_days <= 3650)',
+  ];
+}

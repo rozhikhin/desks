@@ -1400,6 +1400,370 @@ class CardsCompanion extends UpdateCompanion<Card> {
   }
 }
 
+class $BackupSettingsTableTable extends BackupSettingsTable
+    with TableInfo<$BackupSettingsTableTable, BackupSettingsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BackupSettingsTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isEnabledMeta = const VerificationMeta(
+    'isEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> isEnabled = GeneratedColumn<bool>(
+    'is_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _directoryPathMeta = const VerificationMeta(
+    'directoryPath',
+  );
+  @override
+  late final GeneratedColumn<String> directoryPath = GeneratedColumn<String>(
+    'directory_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _backupOnStartupMeta = const VerificationMeta(
+    'backupOnStartup',
+  );
+  @override
+  late final GeneratedColumn<bool> backupOnStartup = GeneratedColumn<bool>(
+    'backup_on_startup',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("backup_on_startup" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _retentionDaysMeta = const VerificationMeta(
+    'retentionDays',
+  );
+  @override
+  late final GeneratedColumn<int> retentionDays = GeneratedColumn<int>(
+    'retention_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(30),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    isEnabled,
+    directoryPath,
+    backupOnStartup,
+    retentionDays,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'backup_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BackupSettingsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('is_enabled')) {
+      context.handle(
+        _isEnabledMeta,
+        isEnabled.isAcceptableOrUnknown(data['is_enabled']!, _isEnabledMeta),
+      );
+    }
+    if (data.containsKey('directory_path')) {
+      context.handle(
+        _directoryPathMeta,
+        directoryPath.isAcceptableOrUnknown(
+          data['directory_path']!,
+          _directoryPathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('backup_on_startup')) {
+      context.handle(
+        _backupOnStartupMeta,
+        backupOnStartup.isAcceptableOrUnknown(
+          data['backup_on_startup']!,
+          _backupOnStartupMeta,
+        ),
+      );
+    }
+    if (data.containsKey('retention_days')) {
+      context.handle(
+        _retentionDaysMeta,
+        retentionDays.isAcceptableOrUnknown(
+          data['retention_days']!,
+          _retentionDaysMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BackupSettingsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BackupSettingsRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      isEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_enabled'],
+      )!,
+      directoryPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}directory_path'],
+      )!,
+      backupOnStartup: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}backup_on_startup'],
+      )!,
+      retentionDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}retention_days'],
+      )!,
+    );
+  }
+
+  @override
+  $BackupSettingsTableTable createAlias(String alias) {
+    return $BackupSettingsTableTable(attachedDatabase, alias);
+  }
+}
+
+class BackupSettingsRow extends DataClass
+    implements Insertable<BackupSettingsRow> {
+  final int id;
+  final bool isEnabled;
+  final String directoryPath;
+  final bool backupOnStartup;
+  final int retentionDays;
+  const BackupSettingsRow({
+    required this.id,
+    required this.isEnabled,
+    required this.directoryPath,
+    required this.backupOnStartup,
+    required this.retentionDays,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['is_enabled'] = Variable<bool>(isEnabled);
+    map['directory_path'] = Variable<String>(directoryPath);
+    map['backup_on_startup'] = Variable<bool>(backupOnStartup);
+    map['retention_days'] = Variable<int>(retentionDays);
+    return map;
+  }
+
+  BackupSettingsTableCompanion toCompanion(bool nullToAbsent) {
+    return BackupSettingsTableCompanion(
+      id: Value(id),
+      isEnabled: Value(isEnabled),
+      directoryPath: Value(directoryPath),
+      backupOnStartup: Value(backupOnStartup),
+      retentionDays: Value(retentionDays),
+    );
+  }
+
+  factory BackupSettingsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BackupSettingsRow(
+      id: serializer.fromJson<int>(json['id']),
+      isEnabled: serializer.fromJson<bool>(json['isEnabled']),
+      directoryPath: serializer.fromJson<String>(json['directoryPath']),
+      backupOnStartup: serializer.fromJson<bool>(json['backupOnStartup']),
+      retentionDays: serializer.fromJson<int>(json['retentionDays']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'isEnabled': serializer.toJson<bool>(isEnabled),
+      'directoryPath': serializer.toJson<String>(directoryPath),
+      'backupOnStartup': serializer.toJson<bool>(backupOnStartup),
+      'retentionDays': serializer.toJson<int>(retentionDays),
+    };
+  }
+
+  BackupSettingsRow copyWith({
+    int? id,
+    bool? isEnabled,
+    String? directoryPath,
+    bool? backupOnStartup,
+    int? retentionDays,
+  }) => BackupSettingsRow(
+    id: id ?? this.id,
+    isEnabled: isEnabled ?? this.isEnabled,
+    directoryPath: directoryPath ?? this.directoryPath,
+    backupOnStartup: backupOnStartup ?? this.backupOnStartup,
+    retentionDays: retentionDays ?? this.retentionDays,
+  );
+  BackupSettingsRow copyWithCompanion(BackupSettingsTableCompanion data) {
+    return BackupSettingsRow(
+      id: data.id.present ? data.id.value : this.id,
+      isEnabled: data.isEnabled.present ? data.isEnabled.value : this.isEnabled,
+      directoryPath: data.directoryPath.present
+          ? data.directoryPath.value
+          : this.directoryPath,
+      backupOnStartup: data.backupOnStartup.present
+          ? data.backupOnStartup.value
+          : this.backupOnStartup,
+      retentionDays: data.retentionDays.present
+          ? data.retentionDays.value
+          : this.retentionDays,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BackupSettingsRow(')
+          ..write('id: $id, ')
+          ..write('isEnabled: $isEnabled, ')
+          ..write('directoryPath: $directoryPath, ')
+          ..write('backupOnStartup: $backupOnStartup, ')
+          ..write('retentionDays: $retentionDays')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, isEnabled, directoryPath, backupOnStartup, retentionDays);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BackupSettingsRow &&
+          other.id == this.id &&
+          other.isEnabled == this.isEnabled &&
+          other.directoryPath == this.directoryPath &&
+          other.backupOnStartup == this.backupOnStartup &&
+          other.retentionDays == this.retentionDays);
+}
+
+class BackupSettingsTableCompanion extends UpdateCompanion<BackupSettingsRow> {
+  final Value<int> id;
+  final Value<bool> isEnabled;
+  final Value<String> directoryPath;
+  final Value<bool> backupOnStartup;
+  final Value<int> retentionDays;
+  const BackupSettingsTableCompanion({
+    this.id = const Value.absent(),
+    this.isEnabled = const Value.absent(),
+    this.directoryPath = const Value.absent(),
+    this.backupOnStartup = const Value.absent(),
+    this.retentionDays = const Value.absent(),
+  });
+  BackupSettingsTableCompanion.insert({
+    this.id = const Value.absent(),
+    this.isEnabled = const Value.absent(),
+    this.directoryPath = const Value.absent(),
+    this.backupOnStartup = const Value.absent(),
+    this.retentionDays = const Value.absent(),
+  });
+  static Insertable<BackupSettingsRow> custom({
+    Expression<int>? id,
+    Expression<bool>? isEnabled,
+    Expression<String>? directoryPath,
+    Expression<bool>? backupOnStartup,
+    Expression<int>? retentionDays,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (isEnabled != null) 'is_enabled': isEnabled,
+      if (directoryPath != null) 'directory_path': directoryPath,
+      if (backupOnStartup != null) 'backup_on_startup': backupOnStartup,
+      if (retentionDays != null) 'retention_days': retentionDays,
+    });
+  }
+
+  BackupSettingsTableCompanion copyWith({
+    Value<int>? id,
+    Value<bool>? isEnabled,
+    Value<String>? directoryPath,
+    Value<bool>? backupOnStartup,
+    Value<int>? retentionDays,
+  }) {
+    return BackupSettingsTableCompanion(
+      id: id ?? this.id,
+      isEnabled: isEnabled ?? this.isEnabled,
+      directoryPath: directoryPath ?? this.directoryPath,
+      backupOnStartup: backupOnStartup ?? this.backupOnStartup,
+      retentionDays: retentionDays ?? this.retentionDays,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (isEnabled.present) {
+      map['is_enabled'] = Variable<bool>(isEnabled.value);
+    }
+    if (directoryPath.present) {
+      map['directory_path'] = Variable<String>(directoryPath.value);
+    }
+    if (backupOnStartup.present) {
+      map['backup_on_startup'] = Variable<bool>(backupOnStartup.value);
+    }
+    if (retentionDays.present) {
+      map['retention_days'] = Variable<int>(retentionDays.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BackupSettingsTableCompanion(')
+          ..write('id: $id, ')
+          ..write('isEnabled: $isEnabled, ')
+          ..write('directoryPath: $directoryPath, ')
+          ..write('backupOnStartup: $backupOnStartup, ')
+          ..write('retentionDays: $retentionDays')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1407,6 +1771,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BoardsTable boards = $BoardsTable(this);
   late final $BoardListsTable boardLists = $BoardListsTable(this);
   late final $CardsTable cards = $CardsTable(this);
+  late final $BackupSettingsTableTable backupSettingsTable =
+      $BackupSettingsTableTable(this);
   late final Index idxBoardsOwnerCreated = Index(
     'idx_boards_owner_created',
     'CREATE INDEX idx_boards_owner_created ON boards (owner_id, created_at DESC)',
@@ -1421,6 +1787,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final UsersDao usersDao = UsersDao(this as AppDatabase);
   late final KanbanDao kanbanDao = KanbanDao(this as AppDatabase);
+  late final SettingsDao settingsDao = SettingsDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1430,6 +1797,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     boards,
     boardLists,
     cards,
+    backupSettingsTable,
     idxBoardsOwnerCreated,
     idxListsBoardPos,
     idxCardsListPos,
@@ -2853,6 +3221,233 @@ typedef $$CardsTableProcessedTableManager =
       Card,
       PrefetchHooks Function({bool listId})
     >;
+typedef $$BackupSettingsTableTableCreateCompanionBuilder =
+    BackupSettingsTableCompanion Function({
+      Value<int> id,
+      Value<bool> isEnabled,
+      Value<String> directoryPath,
+      Value<bool> backupOnStartup,
+      Value<int> retentionDays,
+    });
+typedef $$BackupSettingsTableTableUpdateCompanionBuilder =
+    BackupSettingsTableCompanion Function({
+      Value<int> id,
+      Value<bool> isEnabled,
+      Value<String> directoryPath,
+      Value<bool> backupOnStartup,
+      Value<int> retentionDays,
+    });
+
+class $$BackupSettingsTableTableFilterComposer
+    extends Composer<_$AppDatabase, $BackupSettingsTableTable> {
+  $$BackupSettingsTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isEnabled => $composableBuilder(
+    column: $table.isEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get directoryPath => $composableBuilder(
+    column: $table.directoryPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get backupOnStartup => $composableBuilder(
+    column: $table.backupOnStartup,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get retentionDays => $composableBuilder(
+    column: $table.retentionDays,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BackupSettingsTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $BackupSettingsTableTable> {
+  $$BackupSettingsTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isEnabled => $composableBuilder(
+    column: $table.isEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get directoryPath => $composableBuilder(
+    column: $table.directoryPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get backupOnStartup => $composableBuilder(
+    column: $table.backupOnStartup,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get retentionDays => $composableBuilder(
+    column: $table.retentionDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BackupSettingsTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BackupSettingsTableTable> {
+  $$BackupSettingsTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<bool> get isEnabled =>
+      $composableBuilder(column: $table.isEnabled, builder: (column) => column);
+
+  GeneratedColumn<String> get directoryPath => $composableBuilder(
+    column: $table.directoryPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get backupOnStartup => $composableBuilder(
+    column: $table.backupOnStartup,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get retentionDays => $composableBuilder(
+    column: $table.retentionDays,
+    builder: (column) => column,
+  );
+}
+
+class $$BackupSettingsTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BackupSettingsTableTable,
+          BackupSettingsRow,
+          $$BackupSettingsTableTableFilterComposer,
+          $$BackupSettingsTableTableOrderingComposer,
+          $$BackupSettingsTableTableAnnotationComposer,
+          $$BackupSettingsTableTableCreateCompanionBuilder,
+          $$BackupSettingsTableTableUpdateCompanionBuilder,
+          (
+            BackupSettingsRow,
+            BaseReferences<
+              _$AppDatabase,
+              $BackupSettingsTableTable,
+              BackupSettingsRow
+            >,
+          ),
+          BackupSettingsRow,
+          PrefetchHooks Function()
+        > {
+  $$BackupSettingsTableTableTableManager(
+    _$AppDatabase db,
+    $BackupSettingsTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BackupSettingsTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BackupSettingsTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$BackupSettingsTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<bool> isEnabled = const Value.absent(),
+                Value<String> directoryPath = const Value.absent(),
+                Value<bool> backupOnStartup = const Value.absent(),
+                Value<int> retentionDays = const Value.absent(),
+              }) => BackupSettingsTableCompanion(
+                id: id,
+                isEnabled: isEnabled,
+                directoryPath: directoryPath,
+                backupOnStartup: backupOnStartup,
+                retentionDays: retentionDays,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<bool> isEnabled = const Value.absent(),
+                Value<String> directoryPath = const Value.absent(),
+                Value<bool> backupOnStartup = const Value.absent(),
+                Value<int> retentionDays = const Value.absent(),
+              }) => BackupSettingsTableCompanion.insert(
+                id: id,
+                isEnabled: isEnabled,
+                directoryPath: directoryPath,
+                backupOnStartup: backupOnStartup,
+                retentionDays: retentionDays,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BackupSettingsTableTable, BackupSettingsRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $BackupSettingsTableTable,
+                    BackupSettingsRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BackupSettingsTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BackupSettingsTableTable,
+      BackupSettingsRow,
+      $$BackupSettingsTableTableFilterComposer,
+      $$BackupSettingsTableTableOrderingComposer,
+      $$BackupSettingsTableTableAnnotationComposer,
+      $$BackupSettingsTableTableCreateCompanionBuilder,
+      $$BackupSettingsTableTableUpdateCompanionBuilder,
+      (
+        BackupSettingsRow,
+        BaseReferences<
+          _$AppDatabase,
+          $BackupSettingsTableTable,
+          BackupSettingsRow
+        >,
+      ),
+      BackupSettingsRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2865,4 +3460,6 @@ class $AppDatabaseManager {
       $$BoardListsTableTableManager(_db, _db.boardLists);
   $$CardsTableTableManager get cards =>
       $$CardsTableTableManager(_db, _db.cards);
+  $$BackupSettingsTableTableTableManager get backupSettingsTable =>
+      $$BackupSettingsTableTableTableManager(_db, _db.backupSettingsTable);
 }

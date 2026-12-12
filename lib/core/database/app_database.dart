@@ -1,24 +1,25 @@
 import 'package:desks/core/database/tables.dart';
 import 'package:desks/features/auth/infrastructure/users_dao.dart';
 import 'package:desks/features/kanban/infrastructure/kanban_dao.dart';
+import 'package:desks/features/settings/infrastructure/settings_dao.dart';
 import 'package:drift/drift.dart';
 
 part 'app_database.g.dart';
 
-/// SQLite schema version 1. Open with a [QueryExecutor].
+/// SQLite schema version 2. Open with a [QueryExecutor].
 ///
 /// Production passes `NativeDatabase(File(dbPath))`. Tests pass
 /// `NativeDatabase.memory()`. Migrations never delete user tables.
 @DriftDatabase(
-  tables: [Users, Boards, BoardLists, Cards],
-  daos: [UsersDao, KanbanDao],
+  tables: [Users, Boards, BoardLists, Cards, BackupSettingsTable],
+  daos: [UsersDao, KanbanDao, SettingsDao],
 )
 class AppDatabase extends _$AppDatabase {
   /// [e] is the already chosen SQLite connection.
   new(super.e);
 
   /// Single source of truth for the current database schema version.
-  static const int latestSchemaVersion = 1;
+  static const int latestSchemaVersion = 2;
 
   @override
   int get schemaVersion => latestSchemaVersion;
@@ -29,14 +30,17 @@ class AppDatabase extends _$AppDatabase {
       onCreate: (migrator) async {
         await migrator.createAll();
       },
-      onUpgrade: (migrator, from, to) {
-        // No destructive fallback: refuse to stamp a version we cannot migrate.
-        return Future<void>.error(
-          StateError(
+      onUpgrade: (migrator, from, to) async {
+        // No destructive fallback: refuse to stamp any unknown version pair.
+        if (from < 1 || from >= to || to > latestSchemaVersion) {
+          throw StateError(
             'No migration from schema $from to $to '
             '(database ${migrator.database.schemaVersion}).',
-          ),
-        );
+          );
+        }
+        if (from == 1 && to >= 2) {
+          await migrator.createTable(backupSettingsTable);
+        }
       },
       beforeOpen: (_) async {
         await customStatement('PRAGMA foreign_keys = ON;');

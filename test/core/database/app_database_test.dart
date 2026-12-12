@@ -12,12 +12,12 @@ void main() {
       final database = _memory();
 
       expect(database.schemaVersion, AppDatabase.latestSchemaVersion);
-      expect(database.schemaVersion, 1);
+      expect(database.schemaVersion, 2);
 
       final userVersion = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(userVersion.data.values.single, 1);
+      expect(userVersion.data.values.single, 2);
 
       final foreignKeys = await database
           .customSelect('PRAGMA foreign_keys')
@@ -210,13 +210,54 @@ void main() {
       expect(await _count(database, 'users'), 2);
     });
   });
+
+  group('openspec/specs/data_model.md — backup_settings', () {
+    test('enforces singleton id = 1 and retention_days '
+        'range 1..3650', () async {
+      final database = _memory();
+
+      await database.settingsDao.saveBackupSettings(
+        isEnabled: false,
+        directoryPath: '/tmp/backups',
+        backupOnStartup: false,
+        retentionDays: 30,
+      );
+      final saved = await database.settingsDao.loadBackupSettings();
+      expect(saved?.id, 1);
+      expect(saved?.isEnabled, isFalse);
+      expect(saved?.directoryPath, '/tmp/backups');
+      expect(saved?.backupOnStartup, isFalse);
+      expect(saved?.retentionDays, 30);
+
+      await expectLater(
+        database.customStatement(
+          'INSERT INTO backup_settings '
+          '(id, is_enabled, directory_path, backup_on_startup, retention_days) '
+          "VALUES (2, 0, '', 0, 30)",
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+      await expectLater(
+        database.customStatement(
+          'UPDATE backup_settings SET retention_days = 0 WHERE id = 1',
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+      await expectLater(
+        database.customStatement(
+          'UPDATE backup_settings SET retention_days = 3651 WHERE id = 1',
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+    });
+  });
 }
 
 final class _RefusingUpgradeDatabase extends AppDatabase {
   new(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => AppDatabase.latestSchemaVersion + 1;
 }
 
 AppDatabase _memory() {

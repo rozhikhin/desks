@@ -55,7 +55,7 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
     echo "flutter binary not found in PATH" >&2
     exit 1
   fi
-  flutter build linux --release
+  flutter build linux --release --dart-define="DESKS_APP_VERSION=${VERSION}"
 fi
 
 BUNDLE="build/linux/x64/release/bundle"
