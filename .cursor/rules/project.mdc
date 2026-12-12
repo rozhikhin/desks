@@ -6,8 +6,8 @@ alwaysApply: true
 # Desks — Project Rules
 
 ## Single Source of Truth (SDD)
-- Product rules, MVP scope, validation, ordering math, and Russian UI strings live strictly in `openspec/project.md` and `openspec/specs/`. Read the relevant spec before writing code.
-- Technical architecture, DDD layers, contracts, and stage plan live in `desks_flutter.md`; atomic step-by-step execution plan lives in `openspec/tasks.md`. If a conflict appears, `openspec/` wins.
+- Product rules, MVP scope, validation, ordering math, use cases, portable data model, and Russian UI strings live strictly in `openspec/project.md`, `openspec/specs/`, and `openspec/fixtures/`. Read the relevant spec before writing code.
+- Platform specifics live in `openspec/platforms/linux_flutter.md` (desktop/Flutter/SQLite) and `openspec/platforms/web_symfony.md` (Web/Symfony blueprint). Technical Flutter architecture and DDD layer contracts live in `desks_flutter.md`; atomic step-by-step execution plan lives in `openspec/tasks.md`. If a conflict appears, `openspec/` wins.
 
 ## Platform & Stack Discipline
 - Target: Ubuntu 22.04/24.04 LTS x64 Flutter Linux desktop only (no Android/iOS/Web).

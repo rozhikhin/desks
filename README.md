@@ -4,14 +4,19 @@
 
 ## Документация
 
-Продуктовые требования, границы MVP, валидация, алгоритм позиций и дословные тексты интерфейса заданы в `openspec/` (единый источник правды):
+Продуктовые требования, границы MVP, контракты операций, схема данных, фикстуры и профили платформ заданы в `openspec/` (единый источник правды):
 
-* [openspec/project.md](openspec/project.md) — устав проекта, платформа, стек, границы MVP, надёжность данных и модель угроз.
+* [openspec/project.md](openspec/project.md) — продуктовый устав, границы MVP, структура 3-слойной спецификации и правила переносимости.
 * [openspec/specs/auth/spec.md](openspec/specs/auth/spec.md) — регистрация, вход, автологин, выход, редиректы и тексты ошибок.
 * [openspec/specs/kanban/ordering.md](openspec/specs/kanban/ordering.md) — расчёт `REAL`-позиций и перенумерация.
 * [openspec/specs/kanban/boards.md](openspec/specs/kanban/boards.md) — доски, палитра, диалоги, удаление.
 * [openspec/specs/kanban/lists.md](openspec/specs/kanban/lists.md) — колонки, перестановка, правила владения.
 * [openspec/specs/kanban/cards.md](openspec/specs/kanban/cards.md) — карточки, превью описаний, перетаскивание.
+* [openspec/specs/use_cases.md](openspec/specs/use_cases.md) — платформо-независимые контракты команд и запросов, каталог ошибок и HTTP-статусы.
+* [openspec/specs/data_model.md](openspec/specs/data_model.md) — ER-диаграмма, портативный SQL-контракт и сравнение SQLite / PostgreSQL / MySQL.
+* [openspec/fixtures/](openspec/fixtures/) — кросс-стековые JSON-фикстуры для валидации и `ordering`.
+* [openspec/platforms/linux_flutter.md](openspec/platforms/linux_flutter.md) — профиль текущей десктопной платформы (Ubuntu / Flutter / SQLite / GNOME Keyring).
+* [openspec/platforms/web_symfony.md](openspec/platforms/web_symfony.md) — профиль целевой веб-платформы (PHP Symfony / Doctrine / PostgreSQL / Turbo).
 * [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–4 и последующих задач (`T-01…T-21`) с командами проверки и шпаргалкой по сложным узлам.
 * [openspec/changes/](openspec/changes/) — зафиксированные изменения контрактов (change proposals).
 * [openspec/roadmap.md](openspec/roadmap.md) — запланированные Post-MVP инициативы (не действующий контракт).
