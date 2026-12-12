@@ -120,7 +120,34 @@
 
 ---
 
-## 4. Каталог ошибок и соответствие HTTP-статусам (для веб-адаптера)
+## 4. Настройки и резервное копирование (`Settings / Backup`)
+
+Настройки резервного копирования общие для локальной установки (таблица `backup_settings`, `id = 1`). Подробные сценарии и тексты UI заданы в [settings/spec.md](settings/spec.md).
+
+### `loadBackupSettings() -> BackupSettings | BackupFailure`
+* **Действие:** прочитать единственную строку из `backup_settings`; при отсутствии строки вернуть значения по умолчанию (`isEnabled = false`, `directoryPath = ''`, `backupOnStartup = false`, `retentionDays = 30`). При ошибке БД -> `databaseFailure`.
+
+### `saveBackupSettings(isEnabled: bool, directoryPath: string, backupOnStartup: bool, retentionDaysInput: string) -> BackupSettings | BackupFailure`
+* **Валидация (до обращения к хранилищу):**
+  * Если `isEnabled == true`:
+    1. `directoryPath` после `trim`: непустая (иначе `emptyDirectoryPath`), длина `<= 4096`, начинается с `/`, без `\u0000` (иначе `invalidDirectoryPath`).
+    2. `retentionDaysInput` после `trim`: целое число `1..3650` (иначе `invalidRetentionDays`).
+  * Если `isEnabled == false`: ранее сохранённые значения `directoryPath`, `backupOnStartup` и `retentionDays` не сбрасываются; при валидном `retentionDaysInput` оно сохраняется, иначе остаётся предыдущее валидное значение.
+* **Действие:** атомарно записать (upsert) строку `id = 1` в `backup_settings`. При ошибке БД -> `databaseFailure`.
+
+### `runManualBackup() -> BackupResult | BackupFailure`
+* **Действие:**
+  1. Если уже выполняется другое резервное копирование -> `backupAlreadyInProgress`.
+  2. Загрузить настройки; если `isEnabled == false` -> `backupDisabled`.
+  3. Проверить `directoryPath` и `retentionDays`; выполнить копирование `app.db` через SQLite Online Backup API с проверкой `PRAGMA quick_check` на `.tmp` и атомарным переименованием.
+  4. **Строго после успеха** удалить копии текущего префикса старше `retentionDays` суток.
+
+### `runStartupBackupIfEnabled() -> BackupResult? | BackupFailure`
+* **Действие:** загрузить настройки; если `isEnabled == false` или `backupOnStartup == false` -> вернуть `null` без побочных эффектов. Иначе выполнить тот же конвейер резервного копирования и очистки устаревших копий, что и `runManualBackup`, не прерывая запуск приложения при сбое.
+
+---
+
+## 5. Каталог ошибок и соответствие HTTP-статусам (для веб-адаптера)
 
 | Ошибка | Сообщение UI (RU) | HTTP-статус (Web) |
 | --- | --- | --- |
@@ -141,3 +168,11 @@
 | `KanbanFailure.listNotFound` | Колонка не найдена | `404` |
 | `KanbanFailure.cardNotFound` | Карточка не найдена | `404` |
 | `KanbanFailure.databaseFailure` | Не удалось сохранить изменения | `500` |
+| `BackupFailure.backupDisabled` | Резервное копирование отключено | `409` |
+| `BackupFailure.emptyDirectoryPath` | Укажите каталог для резервных копий | `422` |
+| `BackupFailure.invalidDirectoryPath` | Укажите корректный абсолютный путь к каталогу | `422` |
+| `BackupFailure.invalidRetentionDays` | Укажите срок хранения от 1 до 3650 дней | `422` |
+| `BackupFailure.directoryNotAccessible` | Не удалось открыть или создать каталог резервных копий | `500` |
+| `BackupFailure.backupAlreadyInProgress` | Резервное копирование уже выполняется | `409` |
+| `BackupFailure.backupFailed` | Не удалось создать резервную копию базы данных | `500` |
+| `BackupFailure.databaseFailure` | Не удалось сохранить или прочитать настройки | `500` |

@@ -40,6 +40,14 @@ erDiagram
         float64 position "position > 0"
         int64 created_at "UTC ms"
     }
+
+    BACKUP_SETTINGS {
+        int id PK "CHECK (id = 1)"
+        bool is_enabled "DEFAULT 0"
+        text directory_path "DEFAULT ''"
+        bool backup_on_startup "DEFAULT 0"
+        int retention_days "DEFAULT 30 (1..3650)"
+    }
 ```
 
 ## 2. Портативный SQL-контракт (эталон)
@@ -86,6 +94,14 @@ CREATE TABLE cards (
 );
 
 CREATE INDEX idx_cards_list_pos ON cards (list_id, position);
+
+CREATE TABLE backup_settings (
+  id                INTEGER PRIMARY KEY CHECK (id = 1),
+  is_enabled        INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
+  directory_path    TEXT NOT NULL DEFAULT '',
+  backup_on_startup INTEGER NOT NULL DEFAULT 0 CHECK (backup_on_startup IN (0, 1)),
+  retention_days    INTEGER NOT NULL DEFAULT 30 CHECK (retention_days >= 1 AND retention_days <= 3650)
+);
 ```
 
 ## 3. Сравнение диалектов и драйверов
