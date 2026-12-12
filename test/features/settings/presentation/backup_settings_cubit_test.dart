@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_file_path.dart';
 import 'package:desks/features/settings/domain/backup_result.dart';
 import 'package:desks/features/settings/domain/backup_settings.dart';
+import 'package:desks/features/settings/domain/restore_result.dart';
 import 'package:desks/features/settings/presentation/cubit/backup_settings_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
@@ -14,18 +16,23 @@ final class _MockBackupService extends Mock implements BackupService;
 
 final class _MockDirectoryPicker extends Mock implements IDirectoryPicker;
 
+final class _MockBackupFilePicker extends Mock implements IBackupFilePicker;
+
 void main() {
   late _MockBackupService service;
   late _MockDirectoryPicker picker;
+  late _MockBackupFilePicker filePicker;
   late StreamController<BackupRunStatus> statusController;
 
   setUp(() {
     service = _MockBackupService();
     picker = _MockDirectoryPicker();
+    filePicker = _MockBackupFilePicker();
     statusController = StreamController<BackupRunStatus>.broadcast();
     when(() => service.statusStream).thenAnswer((_) => statusController.stream);
     when(() => service.currentStatus).thenReturn(const BackupRunStatus.idle());
     when(() => service.isRunning).thenReturn(false);
+    when(() => service.isRestoring).thenReturn(false);
   });
 
   tearDown(() async {
@@ -40,6 +47,7 @@ void main() {
       final cubit = BackupSettingsCubit(
         backupService: service,
         directoryPicker: picker,
+        filePicker: filePicker,
       );
       addTearDown(cubit.close);
 
@@ -105,6 +113,7 @@ void main() {
         final cubit = BackupSettingsCubit(
           backupService: service,
           directoryPicker: picker,
+          filePicker: filePicker,
         );
         addTearDown(cubit.close);
 
@@ -180,6 +189,7 @@ void main() {
         final cubit = BackupSettingsCubit(
           backupService: service,
           directoryPicker: picker,
+          filePicker: filePicker,
         );
         addTearDown(cubit.close);
 
@@ -195,6 +205,79 @@ void main() {
         expect(
           cubit.state.directoryError,
           'Укажите каталог для резервных копий',
+        );
+      },
+    );
+
+    test(
+      'Requirement: Восстановление базы данных — allows picking & validating '
+      'restore file while backup disabled, surfaces failures and success',
+      () async {
+        when(() => service.loadSettings())
+            .thenAnswer((_) async => const Right(BackupSettings.defaults));
+        when(
+          () => filePicker.pickBackupFile(
+            initialDirectory: any(named: 'initialDirectory'),
+          ),
+        ).thenAnswer((_) async => const Left(FilePickerFailure.unavailable));
+        when(() => service.validateRestoreFilePath(''))
+            .thenReturn(const Left(BackupFailure.emptyRestoreFilePath()));
+        when(
+          () => service.validateRestoreFilePath('/backups/desks-backup.db'),
+        ).thenReturn(
+          Right(BackupFilePath.fromTrustedString('/backups/desks-backup.db')),
+        );
+        const expectedResult = RestoreResult(
+          sourceFilePath: '/backups/desks-backup.db',
+          restoredSchemaVersion: 2,
+          migrated: false,
+          safetyBackupPath: '/data/app.db.pre-restore-20261213T100000Z',
+        );
+        when(() => service.restoreFromBackup('/backups/desks-backup.db'))
+            .thenAnswer((_) async => const Right(expectedResult));
+
+        final cubit = BackupSettingsCubit(
+          backupService: service,
+          directoryPicker: picker,
+          filePicker: filePicker,
+        );
+        addTearDown(cubit.close);
+
+        await cubit.load();
+        expect(cubit.state.isEnabled, isFalse);
+
+        // Picker failure surfaces warning without touching backup settings.
+        await cubit.pickRestoreFile();
+        expect(
+          cubit.state.restoreWarningMessage,
+          'Не удалось открыть диалог выбора файла. Введите путь вручную.',
+        );
+
+        // Empty restore path fails validation without proceeding.
+        expect(cubit.validateRestorePathForConfirmation(), isNull);
+        expect(cubit.state.restoreFileError, 'Укажите файл резервной копии');
+
+        // Successful file pick + validation + confirmRestore.
+        when(
+          () => filePicker.pickBackupFile(
+            initialDirectory: any(named: 'initialDirectory'),
+          ),
+        ).thenAnswer((_) async => const Right('/backups/desks-backup.db'));
+        await cubit.pickRestoreFile();
+        expect(cubit.state.restoreFilePath, '/backups/desks-backup.db');
+        expect(
+          cubit.validateRestorePathForConfirmation(),
+          '/backups/desks-backup.db',
+        );
+
+        final outcome = await cubit.confirmRestore();
+        expect(
+          outcome,
+          const Right<BackupFailure, RestoreResult>(expectedResult),
+        );
+        expect(
+          cubit.state.restoreInfoMessage,
+          'База данных восстановлена из резервной копии: desks-backup.db',
         );
       },
     );

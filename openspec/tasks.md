@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (26 / 26)
+## Прогресс (31 / 31)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -41,6 +41,11 @@
 - [x] `T-24` — Settings & Backup Domain, Infrastructure (`SettingsDao`, `SqliteBackupExecutor`) и Application (`BackupService`)
 - [x] `T-25` — Главное меню, диалог «О программе», экран `/settings`, роутер и стартовый бэкап
 - [x] `T-26` — Сквозной `integration_test`, синхронизация документации, скриншотов, диаграмм и `.pdf`
+- [x] `T-27` — GTK3-канал `pickBackupFile` и порт `IBackupFilePicker`
+- [x] `T-28` — Domain восстановления (`BackupFilePath`, `RestoreResult`, `BackupFailure`, `IBackupRestorer`)
+- [x] `T-29` — `AppReloadController`, `SqliteBackupRestorer` и расширение `BackupService`
+- [x] `T-30` — UI восстановления в `/settings`, `RestoreConfirmDialog`, `DesksApp` и `DatabaseFatalErrorApp`
+- [x] `T-31` — E2E `integration_test`, синхронизация документации, скриншотов, диаграмм и `.pdf` для `v1.2.0`
 
 ---
 
@@ -325,5 +330,31 @@
 * **Сделать:**
   * Добавить e2e-сценарий меню, настроек, ручного/стартового бэкапа, очистки устаревших копий и отключения бэкапа в `integration_test/app_test.dart`.
   * Обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `linux/packaging/deb.md`, `docs/README.md`, `docs/user/linux-deb/user-guide.md`, `docs/developer/linux-deb/developer-guide.md`, `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` и пересобрать артефакты через `./tool/build_docs.sh --with-screenshots`.
+* **Проверка:**
+  `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart analyze && flutter test --coverage && dbus-run-session -- flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots && ./tool/build_deb.sh`
+
+---
+
+## Этап 6. Восстановление базы данных из резервной копии (`v1.2.0`)
+
+### `T-27` — GTK3-канал `pickBackupFile` и порт `IBackupFilePicker`
+* **Читать:** `openspec/changes/database-restore-from-backup.md`, `openspec/platforms/linux_flutter.md`.
+* **Сделать:** добавить `handle_pick_backup_file` в `linux/runner/desktop_platform_channel.cc` и `IBackupFilePicker` / `FilePickerFailure` в `lib/core/platform/desktop_platform_channel.dart` с тестами.
+
+### `T-28` — Domain восстановления (`BackupFilePath`, `RestoreResult`, `BackupFailure`, `IBackupRestorer`)
+* **Читать:** `openspec/specs/settings/spec.md`, `openspec/specs/use_cases.md`.
+* **Сделать:** реализовать `BackupFilePath`, `RestoreResult`, новые варианты `BackupFailure`, порт `IBackupRestorer` и unit-тесты.
+
+### `T-29` — `AppReloadController`, `SqliteBackupRestorer` и расширение `BackupService`
+* **Читать:** `openspec/specs/settings/spec.md`, `openspec/platforms/linux_flutter.md`.
+* **Сделать:** реализовать `SqliteBackupRestorer` (проверка в `Isolate.run`, `PRAGMA quick_check`, структура таблиц/колонок, `foreign_key_check`, миграция `v1 → v2` на `.tmp`, защитная копия `pre-restore`, атомарный swap и откат), `AppReloadController` и взаимную блокировку в `BackupService`.
+
+### `T-30` — UI восстановления в `/settings`, `RestoreConfirmDialog`, `DesksApp` и `DatabaseFatalErrorApp`
+* **Читать:** `openspec/specs/settings/spec.md`.
+* **Сделать:** добавить карточку восстановления в `SettingsPage`, `RestoreConfirmDialog`, живую перезагрузку в `DesksApp` (без запуска `runStartupBackupIfEnabled`), блок восстановления в `DatabaseFatalErrorApp`, DI в `injection.dart` и `main.dart`.
+
+### `T-31` — E2E `integration_test`, синхронизация документации, скриншотов, диаграмм и `.pdf` для `v1.2.0`
+* **Читать:** `AGENTS.md`, `openspec/specs/settings/spec.md`.
+* **Сделать:** добавить сквозной e2e-сценарий восстановления в `integration_test/app_test.dart`, обновить `CHANGELOG.md`, `README.md`, `desks_flutter.md`, `linux/packaging/deb.md`, `docs/README.md`, руководства пользователя и разработчика (`.md` + `.pdf`), диаграммы и 17 скриншотов UI.
 * **Проверка:**
   `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart analyze && flutter test --coverage && dbus-run-session -- flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots && ./tool/build_deb.sh`

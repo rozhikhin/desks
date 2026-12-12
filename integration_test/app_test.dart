@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:desks/app.dart';
 import 'package:desks/core/config/app_info.dart';
 import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/database/app_reload_controller.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
 import 'package:desks/core/di/injection.dart';
 import 'package:desks/features/auth/infrastructure/session_storage.dart';
@@ -340,6 +341,180 @@ void main() {
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    testWidgets('settings/spec.md — сквозное восстановление БД из резервной копии '
+        '(живая перезагрузка, защитная копия pre-restore и редирект на /login '
+        'при отсутствии пользователя)', (tester) async {
+      // 1. Seed user A with board 'Проект А', list, card, and create a backup.
+      await launch(tester);
+      await openRegister(tester);
+      await submitRegister(
+        tester,
+        email: 'owner_a@example.com',
+        password: _password,
+      );
+      await pumpUntilFound(
+        tester,
+        textWidget('У вас пока нет досок'),
+        timeout: _authTimeout,
+      );
+      await createBoard(tester, title: 'Проект А');
+      await openBoard(tester, 'Проект А');
+      await createList(tester, 'Сделать');
+      await createCard(
+        tester,
+        title: 'Задача из бэкапа',
+        description: 'Описание из бэкапа',
+      );
+      await tapFinder(tester, find.byTooltip('К доскам'));
+      await pumpUntilFound(tester, textWidget('Проект А'));
+
+      final backupDir = Directory(path.join(_tempDir!.path, 'restore_e2e'))
+        ..createSync(recursive: true);
+      await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+      await pumpUntilFound(tester, textWidget('Настройки'));
+      await tapText(tester, 'Настройки');
+      await pumpUntilFound(
+        tester,
+        find.byKey(const Key('backup_enabled_checkbox')),
+      );
+      await tapFinder(tester, find.byKey(const Key('backup_enabled_checkbox')));
+      await tester.pump(const Duration(milliseconds: 200));
+      await enterLabeled(tester, 'Каталог для резервных копий', backupDir.path);
+      await tapFinder(tester, find.byKey(const Key('backup_save_button')));
+      await pumpUntilFound(tester, textWidget('Настройки сохранены'));
+
+      await tapFinder(tester, find.byKey(const Key('backup_run_now_button')));
+      await pumpUntilFound(
+        tester,
+        find.textContaining('Резервная копия создана:'),
+        timeout: _authTimeout,
+      );
+      final backupA = _backupDbFiles(backupDir).single;
+
+      // 2. Disable backup and create a temporary board after backup.
+      await tapFinder(tester, find.byKey(const Key('backup_enabled_checkbox')));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tapFinder(tester, find.byKey(const Key('backup_save_button')));
+      await pumpUntilFound(tester, textWidget('Настройки сохранены'));
+
+      await tapFinder(tester, find.byTooltip('Назад'));
+      await pumpUntilFound(tester, textWidget('Проект А'));
+      await tapFinder(tester, find.byTooltip('Создать доску'));
+      await pumpUntilFound(tester, textWidget('Создать доску'));
+      await enterLabeled(tester, 'Название', 'Лишняя доска');
+      await tapText(tester, 'Создать');
+      await pumpUntilFound(tester, textWidget('Лишняя доска'));
+
+      // 3. Open Settings (even with backup disabled!) and restore backupA.
+      await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+      await pumpUntilFound(tester, textWidget('Настройки'));
+      await tapText(tester, 'Настройки');
+      await pumpUntilFound(
+        tester,
+        find.byKey(const Key('restore_file_path_field')),
+      );
+      await enterLabeled(tester, 'Файл резервной копии', backupA.path);
+      await tapFinder(tester, find.byKey(const Key('restore_run_button')));
+      await pumpUntilFound(tester, textWidget('Восстановить базу данных?'));
+      await tapFinder(tester, find.byKey(const Key('restore_confirm_button')));
+
+      await pumpUntilFound(
+        tester,
+        textWidget(
+          'База данных восстановлена из резервной копии: '
+          '${path.basename(backupA.path)}',
+        ),
+        timeout: _authTimeout,
+      );
+      expect(currentRoute(), '/boards');
+      expect(textWidget('Проект А'), findsOneWidget);
+      expect(textWidget('Лишняя доска'), findsNothing);
+
+      final safetyCopies = _tempDir!
+          .listSync()
+          .whereType<File>()
+          .where(
+            (file) =>
+                path.basename(file.path).startsWith('app.db.pre-restore-'),
+          )
+          .toList();
+      expect(safetyCopies, hasLength(1));
+
+      // 4. Create an isolated backup for user B, switch back to A, then
+      // restore B's backup -> orphaned session cleared, redirected to /login.
+      await tapText(tester, 'Выйти');
+      await pumpUntilFound(tester, textWidget('Войти'));
+      await openRegister(tester);
+      await submitRegister(
+        tester,
+        email: 'owner_b@example.com',
+        password: _password,
+      );
+      await pumpUntilFound(
+        tester,
+        textWidget('У вас пока нет досок'),
+        timeout: _authTimeout,
+      );
+      await createBoard(tester, title: 'Доска Б');
+      final backupBPath = path.join(backupDir.path, 'backup_only_b.db');
+      final dbHandle = sl<AppDatabase>();
+      await dbHandle.customStatement(
+        "DELETE FROM users WHERE email = 'owner_a@example.com';",
+      );
+      // Copy via SQLite Online Backup API (WAL-safe) into backupBPath.
+      await dbHandle.customStatement("VACUUM INTO '$backupBPath';");
+
+      // Register owner_c, then restore backupBPath -> redirects to /login!
+      await tapText(tester, 'Выйти');
+      await pumpUntilFound(tester, textWidget('Войти'));
+      await openRegister(tester);
+      await submitRegister(
+        tester,
+        email: 'owner_c@example.com',
+        password: _password,
+      );
+      await pumpUntilFound(
+        tester,
+        textWidget('У вас пока нет досок'),
+        timeout: _authTimeout,
+      );
+
+      await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+      await pumpUntilFound(tester, textWidget('Настройки'));
+      await tapText(tester, 'Настройки');
+      await pumpUntilFound(
+        tester,
+        find.byKey(const Key('restore_file_path_field')),
+      );
+      await enterLabeled(tester, 'Файл резервной копии', backupBPath);
+      await tapFinder(tester, find.byKey(const Key('restore_run_button')));
+      await pumpUntilFound(tester, textWidget('Восстановить базу данных?'));
+      await tapFinder(tester, find.byKey(const Key('restore_confirm_button')));
+
+      await pumpUntilFound(
+        tester,
+        textWidget(
+          'База данных восстановлена из резервной копии: backup_only_b.db. '
+          'Войдите в учётную запись.',
+        ),
+        timeout: _authTimeout,
+      );
+      expect(currentRoute(), '/login');
+      expect(_session.currentUserId, isNull);
+
+      await submitLogin(
+        tester,
+        email: 'owner_b@example.com',
+        password: _password,
+      );
+      await pumpUntilFound(
+        tester,
+        textWidget('Доска Б'),
+        timeout: _authTimeout,
+      );
+      expect(currentRoute(), '/boards');
+    }, timeout: const Timeout(Duration(minutes: 4)));
   });
 }
 
@@ -390,14 +565,18 @@ Future<void> boot(WidgetTester tester) async {
     reason: 'DatabaseBootstrap.prepare($_dbPath) вернул $prepared',
   );
   final database = AppDatabase(NativeDatabase(File(_dbPath)));
+  final reloadController = AppReloadController();
   configureDependencies(
     database: database,
     dbPath: _dbPath,
     sessionStorage: _session,
+    reloadController: reloadController,
   );
   sl<AuthBloc>().add(const AuthEvent.started());
   await sl<BackupService>().runStartupBackupIfEnabled();
-  await tester.pumpWidget(DesksApp(key: UniqueKey()));
+  await tester.pumpWidget(
+    DesksApp(key: UniqueKey(), reloadController: reloadController),
+  );
 }
 
 Future<void> openRegister(WidgetTester tester) async {

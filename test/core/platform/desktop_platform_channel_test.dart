@@ -120,5 +120,55 @@ void main() {
         );
       },
     );
+
+    test(
+      'pickBackupFile returns chosen path, null on cancel, or failure',
+      () async {
+        MethodCall? captured;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              captured = call;
+              return '/home/alex/backups/desks-backup-20261212T200000Z.db';
+            });
+
+        final picked = await platform.pickBackupFile(
+          initialDirectory: '  /home/alex/backups  ',
+        );
+        expect(
+          picked,
+          const Right<FilePickerFailure, String?>(
+            '/home/alex/backups/desks-backup-20261212T200000Z.db',
+          ),
+        );
+        expect(captured?.method, 'pickBackupFile');
+        expect(captured?.arguments, <String, Object?>{
+          'title': 'Выбор файла резервной копии',
+          'initialDirectory': '/home/alex/backups',
+        });
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (_) async => null);
+        expect(
+          await platform.pickBackupFile(),
+          const Right<FilePickerFailure, String?>(null),
+        );
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (_) async {
+              throw PlatformException(code: 'ERR');
+            });
+        expect(
+          await platform.pickBackupFile(),
+          const Left<FilePickerFailure, String?>(FilePickerFailure.unavailable),
+        );
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+        expect(
+          await platform.pickBackupFile(),
+          const Left<FilePickerFailure, String?>(FilePickerFailure.unavailable),
+        );
+      },
+    );
   });
 }

@@ -23,6 +23,25 @@ void main() {
             'Не удалось создать резервную копию базы данных',
         const BackupFailure.databaseFailure():
             'Не удалось сохранить или прочитать настройки',
+        const BackupFailure.emptyRestoreFilePath():
+            'Укажите файл резервной копии',
+        const BackupFailure.invalidRestoreFilePath():
+            'Укажите корректный абсолютный путь к файлу',
+        const BackupFailure.restoreFileNotFound():
+            'Выбранный файл резервной копии не найден',
+        const BackupFailure.restoreFileNotAccessible():
+            'Не удалось прочитать выбранный файл резервной копии',
+        const BackupFailure.cannotRestoreFromActiveDatabase():
+            'Нельзя восстановить базу данных из текущего рабочего файла',
+        const BackupFailure.invalidBackupFile():
+            'Выбранный файл не является корректной резервной копией Desks',
+        const BackupFailure.unsupportedBackupSchemaVersion():
+            'Резервная копия создана более новой версией Desks. '
+            'Обновите приложение.',
+        const BackupFailure.restoreAlreadyInProgress():
+            'Восстановление базы данных уже выполняется',
+        const BackupFailure.restoreFailed():
+            'Не удалось восстановить базу данных из резервной копии',
       };
 
       for (final entry in expected.entries) {
@@ -41,5 +60,12 @@ void main() {
         );
       },
     );
+
+    test('maps every FilePickerFailure variant 1-to-1 to Russian text', () {
+      expect(
+        mapFilePickerFailureToMessage(FilePickerFailure.unavailable),
+        'Не удалось открыть диалог выбора файла. Введите путь вручную.',
+      );
+    });
   });
 }

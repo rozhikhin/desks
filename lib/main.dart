@@ -4,13 +4,18 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:desks/app.dart';
 import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/database/app_reload_controller.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
+import 'package:desks/core/database/database_bootstrap_failure.dart';
 import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:desks/core/di/injection.dart';
 import 'package:desks/core/logging/app_logger.dart';
+import 'package:desks/core/platform/desktop_platform_channel.dart';
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/infrastructure/sqlite_backup_restorer.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
@@ -43,6 +48,8 @@ Future<Widget> buildRootApp({
   Future<void> Function()? resetDependencies,
   void Function()? onDependenciesReady,
   Widget Function()? buildApp,
+  ISessionStorage? fatalSessionStorage,
+  IBackupFilePicker? fatalFilePicker,
   AppLogger? logger,
 }) async {
   final activeLogger = logger ?? const AppLogger.noop();
@@ -59,6 +66,13 @@ Future<Widget> buildRootApp({
       });
   final appBuilder = buildApp ?? (() => const DesksApp());
 
+  final reloadController = AppReloadController(
+    bootstrap: bootstrapper,
+    openDatabase: openDb,
+    resetDependencies: resetDeps,
+    logger: activeLogger,
+  );
+
   AppDatabase? database;
   String? dbPath;
   var databaseOpened = false;
@@ -73,10 +87,14 @@ Future<Widget> buildRootApp({
       return null;
     }, (result) => result);
     if (preparedResult == null) {
-      return DatabaseFatalErrorApp(
+      return _buildFatalScreen(
         failure: prepared.getLeft().toNullable(),
         dbPath: dbPath,
         logPath: activeLogger.logFilePath,
+        logger: activeLogger,
+        reloadController: reloadController,
+        sessionStorage: fatalSessionStorage,
+        filePicker: fatalFilePicker,
       );
     }
 
@@ -107,6 +125,7 @@ Future<Widget> buildRootApp({
       configureDependencies(
         database: database,
         dbPath: dbPath,
+        reloadController: reloadController,
         logger: activeLogger,
       );
     }
@@ -120,13 +139,74 @@ Future<Widget> buildRootApp({
     if (database != null) {
       await _closeQuietly(database, activeLogger);
     }
-    return DatabaseFatalErrorApp(
+    return _buildFatalScreen(
       dbPath: dbPath,
       logPath: activeLogger.logFilePath,
       errorType: error.runtimeType.toString(),
       databaseUnmodified: !databaseOpened,
+      logger: activeLogger,
+      reloadController: reloadController,
+      sessionStorage: fatalSessionStorage,
+      filePicker: fatalFilePicker,
     );
   }
+}
+
+DatabaseFatalErrorApp _buildFatalScreen({
+  required String? dbPath,
+  required String? logPath,
+  required AppLogger logger,
+  required AppReloadController reloadController,
+  DatabaseBootstrapFailure? failure,
+  String? errorType,
+  bool databaseUnmodified = true,
+  ISessionStorage? sessionStorage,
+  IBackupFilePicker? filePicker,
+}) {
+  if (dbPath == null) {
+    return DatabaseFatalErrorApp(
+      failure: failure,
+      logPath: logPath,
+      errorType: errorType,
+      databaseUnmodified: databaseUnmodified,
+    );
+  }
+
+  final platform = MethodChannelDesktopPlatform(logger: logger);
+  final resolvedPicker = filePicker ?? platform;
+  final restorer = SqliteBackupRestorer(
+    dbPath: dbPath,
+    logger: logger,
+    swapAndReload:
+        ({
+          required dbPath,
+          required restoredFileName,
+          required swapOnDisk,
+          required rollbackOnDisk,
+        }) {
+          return reloadController.recoverFromFatalScreen(
+            dbPath: dbPath,
+            swapOnDisk: swapOnDisk,
+            rollbackOnDisk: rollbackOnDisk,
+            sessionStorage: sessionStorage,
+            urlLauncher: platform,
+            directoryPicker: platform,
+            filePicker: resolvedPicker,
+          );
+        },
+  );
+
+  return DatabaseFatalErrorApp(
+    failure: failure,
+    dbPath: dbPath,
+    logPath: logPath,
+    errorType: errorType,
+    databaseUnmodified: databaseUnmodified,
+    filePicker: resolvedPicker,
+    reloadController: reloadController,
+    onRestoreFromBackup: (backupPath) =>
+        restorer.restoreBackup(backupFilePath: backupPath),
+  );
 }
 
 AppDatabase _defaultOpenDatabase(String dbPath) {

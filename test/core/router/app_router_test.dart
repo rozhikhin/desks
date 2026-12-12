@@ -352,6 +352,8 @@ final class _MockBackupService extends Mock implements BackupService;
 
 final class _MockDirectoryPicker extends Mock implements IDirectoryPicker;
 
+final class _MockBackupFilePicker extends Mock implements IBackupFilePicker;
+
 final class _MockUrlLauncher extends Mock implements IExternalUrlLauncher;
 
 void _stubBackup(BackupService backup) {
@@ -359,6 +361,7 @@ void _stubBackup(BackupService backup) {
       .thenAnswer((_) => const Stream<BackupRunStatus>.empty());
   when(() => backup.currentStatus).thenReturn(const BackupRunStatus.idle());
   when(() => backup.isRunning).thenReturn(false);
+  when(() => backup.isRestoring).thenReturn(false);
   when(() => backup.loadSettings())
       .thenAnswer((_) async => const Right(BackupSettings.defaults));
 }
@@ -390,6 +393,9 @@ Widget _routerApp({
       RepositoryProvider<BoardDetailService>.value(value: boardDetailService),
       RepositoryProvider<BackupService>.value(value: backupService),
       RepositoryProvider<IDirectoryPicker>.value(value: _MockDirectoryPicker()),
+      RepositoryProvider<IBackupFilePicker>.value(
+        value: _MockBackupFilePicker(),
+      ),
       RepositoryProvider<IExternalUrlLauncher>.value(value: _MockUrlLauncher()),
     ],
     child: BlocProvider<AuthBloc>.value(
