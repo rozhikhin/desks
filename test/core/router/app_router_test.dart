@@ -1,4 +1,5 @@
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/core/router/app_router.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/email_address.dart';
@@ -10,6 +11,8 @@ import 'package:desks/features/kanban/application/boards_service.dart';
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/domain/backup_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,7 +54,9 @@ void main() {
         .thenAnswer((_) => const Stream<SessionChange>.empty());
     final boardsService = _MockBoardsService();
     final boardDetailService = _MockBoardDetailService();
+    final backupService = _MockBackupService();
     _stubKanban(boardsService, boardDetailService);
+    _stubBackup(backupService);
     final authBloc = AuthBloc(authService);
     blocs.add(authBloc);
     if (state != const AuthState.unknown()) {
@@ -65,6 +70,7 @@ void main() {
         authService: authService,
         boardsService: boardsService,
         boardDetailService: boardDetailService,
+        backupService: backupService,
         authBloc: authBloc,
         router: router,
       ),
@@ -95,6 +101,13 @@ void main() {
         tester,
         state: const AuthState.unauthenticated(),
         requested: '/boards/board-1',
+        settled: '/login',
+        page: LoginPage,
+      );
+      await show(
+        tester,
+        state: const AuthState.unauthenticated(),
+        requested: '/settings',
         settled: '/login',
         page: LoginPage,
       );
@@ -157,6 +170,13 @@ void main() {
         settled: '/boards/123e4567-e89b-42d3-a456-426614174000',
         page: BoardDetailPage,
         boardId: '123e4567-e89b-42d3-a456-426614174000',
+      );
+      await show(
+        tester,
+        state: AuthState.authenticated(_sessionUser),
+        requested: '/settings',
+        settled: '/settings',
+        page: SettingsPage,
       );
     });
 
@@ -259,7 +279,9 @@ void main() {
           .thenAnswer((_) => const Stream<SessionChange>.empty());
       final boardsService = _MockBoardsService();
       final boardDetailService = _MockBoardDetailService();
+      final backupService = _MockBackupService();
       _stubKanban(boardsService, boardDetailService);
+      _stubBackup(backupService);
       final authBloc = AuthBloc(authService);
       blocs.add(authBloc);
       final router = createAppRouter(authBloc);
@@ -270,6 +292,7 @@ void main() {
           authService: authService,
           boardsService: boardsService,
           boardDetailService: boardDetailService,
+          backupService: backupService,
           authBloc: authBloc,
           router: router,
         ),
@@ -325,6 +348,21 @@ final class _MockBoardsService extends Mock implements BoardsService;
 
 final class _MockBoardDetailService extends Mock implements BoardDetailService;
 
+final class _MockBackupService extends Mock implements BackupService;
+
+final class _MockDirectoryPicker extends Mock implements IDirectoryPicker;
+
+final class _MockUrlLauncher extends Mock implements IExternalUrlLauncher;
+
+void _stubBackup(BackupService backup) {
+  when(() => backup.statusStream)
+      .thenAnswer((_) => const Stream<BackupRunStatus>.empty());
+  when(() => backup.currentStatus).thenReturn(const BackupRunStatus.idle());
+  when(() => backup.isRunning).thenReturn(false);
+  when(() => backup.loadSettings())
+      .thenAnswer((_) async => const Right(BackupSettings.defaults));
+}
+
 void _stubKanban(BoardsService boards, BoardDetailService detail) {
   when(
     () => boards.watchBoards(any()),
@@ -341,6 +379,7 @@ Widget _routerApp({
   required AuthService authService,
   required BoardsService boardsService,
   required BoardDetailService boardDetailService,
+  required BackupService backupService,
   required AuthBloc authBloc,
   required GoRouter router,
 }) {
@@ -349,6 +388,9 @@ Widget _routerApp({
       RepositoryProvider<AuthService>.value(value: authService),
       RepositoryProvider<BoardsService>.value(value: boardsService),
       RepositoryProvider<BoardDetailService>.value(value: boardDetailService),
+      RepositoryProvider<BackupService>.value(value: backupService),
+      RepositoryProvider<IDirectoryPicker>.value(value: _MockDirectoryPicker()),
+      RepositoryProvider<IExternalUrlLauncher>.value(value: _MockUrlLauncher()),
     ],
     child: BlocProvider<AuthBloc>.value(
       value: authBloc,

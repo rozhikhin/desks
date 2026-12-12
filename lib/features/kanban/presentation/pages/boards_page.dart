@@ -15,6 +15,7 @@ import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_board_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/rename_board_dialog.dart';
+import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -61,6 +62,7 @@ class _BoardsView extends StatelessWidget {
                   icon: const Icon(Icons.add),
                 ),
               const _LogoutButton(),
+              const AppMenuButton(),
             ],
           ),
           body: Column(

@@ -7,6 +7,7 @@ import 'package:desks/features/auth/presentation/pages/register_page.dart';
 import 'package:desks/features/auth/presentation/pages/splash_page.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:desks/features/settings/presentation/pages/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -15,6 +16,7 @@ export 'package:desks/features/auth/presentation/pages/register_page.dart';
 export 'package:desks/features/auth/presentation/pages/splash_page.dart';
 export 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 export 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+export 'package:desks/features/settings/presentation/pages/settings_page.dart';
 
 /// Builds the router bound to [authBloc].
 ///
@@ -43,6 +45,7 @@ GoRouter createAppRouter(
           return BoardDetailPage(boardId: state.pathParameters['boardId']!);
         },
       ),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
     ],
   );
 }
@@ -54,7 +57,8 @@ String? _redirectFor(AuthState authState, String path) {
   return switch (authState) {
     AuthUnknown() => location == '/splash' ? null : '/splash',
     AuthUnauthenticated() => _guestPaths.contains(location) ? null : '/login',
-    AuthAuthenticated() => _isBoardLocation(location) ? null : '/boards',
+    AuthAuthenticated() =>
+      _isAuthenticatedLocation(location) ? null : '/boards',
   };
 }
 
@@ -65,8 +69,8 @@ String _canonicalPath(String path) {
   return path;
 }
 
-bool _isBoardLocation(String location) {
-  if (location == '/boards') {
+bool _isAuthenticatedLocation(String location) {
+  if (location == '/boards' || location == '/settings') {
     return true;
   }
   final segments = Uri.parse(location).pathSegments;
