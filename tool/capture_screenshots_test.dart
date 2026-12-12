@@ -1,0 +1,410 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:desks/app.dart';
+import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/database/database_bootstrap_failure.dart';
+import 'package:desks/core/database/database_fatal_error_app.dart';
+import 'package:desks/core/di/injection.dart';
+import 'package:desks/features/auth/application/auth_service.dart';
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
+import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+const _outputDir = 'docs/screenshots/linux-deb';
+
+final class _InMemorySessionStorage implements ISessionStorage {
+  String? _userId;
+
+  @override
+  Future<String?> readCurrentUserId() async => _userId;
+
+  @override
+  Future<void> writeCurrentUserId(String userId) async {
+    _userId = userId;
+  }
+
+  @override
+  Future<void> deleteCurrentUserId() async {
+    _userId = null;
+  }
+}
+
+Future<void> _loadRealFonts() async {
+  final robotoLoader = FontLoader('Roboto');
+  final textFontPaths = <String>[
+    '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+    '/usr/share/fonts/truetype/noto/NotoSans-Medium.ttf',
+    '/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf',
+    '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf',
+  ];
+  var loadedText = 0;
+  for (final fontPath in textFontPaths) {
+    final file = File(fontPath);
+    if (file.existsSync()) {
+      final bytes = await file.readAsBytes();
+      robotoLoader.addFont(
+        Future<ByteData>.syncValue(ByteData.sublistView(bytes)),
+      );
+      loadedText++;
+    }
+  }
+  if (loadedText == 0) {
+    final fallback = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+    if (fallback.existsSync()) {
+      final bytes = await fallback.readAsBytes();
+      robotoLoader.addFont(
+        Future<ByteData>.syncValue(ByteData.sublistView(bytes)),
+      );
+    }
+  }
+  await robotoLoader.load();
+
+  const releaseIconsPath =
+      'build/linux/x64/release/bundle/data/flutter_assets/fonts/'
+      'MaterialIcons-Regular.otf';
+  final iconPaths = <String>[
+    'build/flutter_assets/fonts/MaterialIcons-Regular.otf',
+    releaseIconsPath,
+    if (Platform.environment['FLUTTER_ROOT'] case final root?)
+      '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+  ];
+  for (final iconPath in iconPaths) {
+    final file = File(iconPath);
+    if (file.existsSync()) {
+      final iconLoader = FontLoader('MaterialIcons');
+      final bytes = await file.readAsBytes();
+      iconLoader.addFont(
+        Future<ByteData>.syncValue(ByteData.sublistView(bytes)),
+      );
+      await iconLoader.load();
+      break;
+    }
+  }
+}
+
+Future<void> _setSurface(
+  WidgetTester tester, {
+  required double width,
+  required double height,
+  double pixelRatio = 2.0,
+}) async {
+  tester.view.devicePixelRatio = pixelRatio;
+  tester.view.physicalSize = Size(width * pixelRatio, height * pixelRatio);
+  await tester.pump();
+}
+
+Future<void> _settleFrames(WidgetTester tester, [int count = 6]) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _capture(
+  WidgetTester tester,
+  GlobalKey boundaryKey,
+  String filename,
+) async {
+  await _settleFrames(tester, 8);
+  await tester.runAsync(() async {
+    final boundary =
+        boundaryKey.currentContext!.findRenderObject()!
+            as RenderRepaintBoundary;
+    final image = await boundary.toImage(
+      pixelRatio: tester.view.devicePixelRatio,
+    );
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    final dir = Directory(_outputDir);
+    if (!dir.existsSync()) {
+      dir.createSync(recursive: true);
+    }
+    final outFile = File('$_outputDir/$filename');
+    await outFile.writeAsBytes(byteData!.buffer.asUint8List());
+  });
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('capture Desks Linux desktop documentation screenshots', (
+    tester,
+  ) async {
+    WidgetsApp.debugAllowBannerOverride = false;
+    await tester.runAsync(_loadRealFonts);
+    addTearDown(() {
+      WidgetsApp.debugAllowBannerOverride = true;
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final database = AppDatabase(NativeDatabase.memory());
+    final sessionStorage = _InMemorySessionStorage();
+    configureDependencies(database: database, sessionStorage: sessionStorage);
+    addTearDown(() async {
+      await sl.reset();
+    });
+
+    final boundaryKey = GlobalKey();
+    await _setSurface(tester, width: 960, height: 600);
+    await tester.pumpWidget(
+      RepaintBoundary(key: boundaryKey, child: const DesksApp()),
+    );
+    sl<AuthBloc>().add(const AuthEvent.started());
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await _settleFrames(tester);
+
+    // 1. Login screen (/login)
+    expect(find.text('Войти'), findsOneWidget);
+    await _capture(tester, boundaryKey, '01-login.png');
+
+    // 2. Register screen (/register)
+    await tester.tap(find.text('Создать аккаунт'));
+    await _settleFrames(tester);
+    expect(find.text('Зарегистрироваться'), findsOneWidget);
+    await _capture(tester, boundaryKey, '02-register.png');
+
+    // Register a realistic user via AuthService (in real runAsync for Isolate)
+    final registered = await tester.runAsync(() async {
+      final result = await sl<AuthService>().register(
+        email: 'alex@example.com',
+        password: 'DemoPassword123',
+        confirmPassword: 'DemoPassword123',
+      );
+      return result.getOrElse((l) => throw StateError('Register failed: $l'));
+    });
+    final user = registered!;
+    await _settleFrames(tester, 10);
+
+    // 3. Empty boards screen (/boards)
+    expect(find.text('У вас пока нет досок'), findsOneWidget);
+    await _capture(tester, boundaryKey, '03-boards-empty.png');
+
+    // 4. Create board dialog with full 8-color palette
+    await tester.tap(find.text('Создайте первую доску'));
+    await _settleFrames(tester);
+    await tester.enterText(find.byType(TextField).first, 'Релиз v1.1');
+    await _settleFrames(tester);
+    expect(find.text('Создать доску'), findsOneWidget);
+    await _capture(tester, boundaryKey, '04-create-board-dialog.png');
+
+    // Close dialog without submitting, then seed 5 boards with staggered times
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    final boardsService = sl<BoardsService>();
+    Future<void> pause() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+
+    final b5 = (await boardsService.createBoard(
+      ownerId: user.id,
+      title: 'Поездка летом',
+      colorHex: '#00AECC',
+    )).getOrElse((l) => throw StateError('$l'));
+    await pause();
+    final b4 = (await boardsService.createBoard(
+      ownerId: user.id,
+      title: 'Книги и обучение',
+      colorHex: '#89609E',
+    )).getOrElse((l) => throw StateError('$l'));
+    await pause();
+    final b3 = (await boardsService.createBoard(
+      ownerId: user.id,
+      title: 'Домашние дела',
+      colorHex: '#D29034',
+    )).getOrElse((l) => throw StateError('$l'));
+    await pause();
+    final b2 = (await boardsService.createBoard(
+      ownerId: user.id,
+      title: 'Личные проекты',
+      colorHex: '#519839',
+    )).getOrElse((l) => throw StateError('$l'));
+    await pause();
+    final b1 = (await boardsService.createBoard(
+      ownerId: user.id,
+      title: 'Релиз v1.1',
+      colorHex: '#0079BF',
+    )).getOrElse((l) => throw StateError('$l'));
+    await pause();
+    final primaryBoard = b1;
+    final emptyBoard = b2;
+    expect([b3, b4, b5], hasLength(3));
+
+    // 5. Populated boards grid (/boards)
+    await _setSurface(tester, width: 1120, height: 640);
+    await _settleFrames(tester, 10);
+    expect(find.text('Релиз v1.1'), findsOneWidget);
+    await _capture(tester, boundaryKey, '05-boards-grid.png');
+
+    // 6. Empty board (/boards/:boardId)
+    await _setSurface(tester, width: 960, height: 600);
+    sl<GoRouter>().go('/boards/${emptyBoard.id.getOrCrash()}');
+    await _settleFrames(tester, 10);
+    expect(find.text('На доске пока нет колонок'), findsOneWidget);
+    await _capture(tester, boundaryKey, '06-board-empty.png');
+
+    // Seed columns and cards for the main Kanban board
+    final detailService = sl<BoardDetailService>();
+    final listTodo = (await detailService.createList(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      title: 'Запланировано',
+    )).getOrElse((l) => throw StateError('$l'));
+    final listInProgress = (await detailService.createList(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      title: 'В работе',
+    )).getOrElse((l) => throw StateError('$l'));
+    final listDone = (await detailService.createList(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      title: 'Готово',
+    )).getOrElse((l) => throw StateError('$l'));
+
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listTodo.id,
+      title: 'Добавить экран настроек',
+      description:
+          'Вынести каталог резервных копий и параметры расписания '
+          'в отдельный экран приложения.',
+    );
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listTodo.id,
+      title: 'Проверить миграцию схемы БД',
+      description:
+          'Убедиться, что резервная копия pre-migration создаётся и '
+          'проверяется до запуска onUpgrade.',
+    );
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listTodo.id,
+      title: 'Обновить иконку в меню Ubuntu',
+      description: '',
+    );
+
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listInProgress.id,
+      title: 'Подготовить руководство пользователя',
+      description:
+          'Описать установку и обновление .deb-пакета, основные сценарии '
+          'работы с досками, колонками и карточками.\n'
+          'Добавить актуальные скриншоты всех экранов и диалогов.',
+    );
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listInProgress.id,
+      title: 'Собрать PDF-версии руководств',
+      description:
+          'Настроить автоматическую генерацию PDF из Markdown с '
+          'оглавлением, таблицами и скриншотами.',
+    );
+
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listDone.id,
+      title: 'Собрать пакет desks_1.0.2_amd64.deb',
+      description:
+          'Проверить установку через apt, ярлык в меню приложений и '
+          'контрольную сумму .sha256.',
+    );
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listDone.id,
+      title: 'Проверить автологин GNOME Keyring',
+      description: '',
+    );
+    await _settleFrames(tester);
+
+    // 7. Full Kanban board (/boards/:boardId)
+    await _setSurface(tester, width: 1180, height: 680);
+    sl<GoRouter>().go('/boards/${primaryBoard.id.getOrCrash()}');
+    await _settleFrames(tester, 10);
+    expect(find.text('Запланировано'), findsOneWidget);
+    expect(find.text('В работе'), findsOneWidget);
+    expect(find.text('Готово'), findsOneWidget);
+    await _capture(tester, boundaryKey, '07-board-kanban.png');
+
+    // 8. Create card dialog
+    await tester.tap(find.text('Добавить карточку').first);
+    await _settleFrames(tester);
+    final createFields = find.byType(TextField);
+    await tester.enterText(createFields.at(0), 'Настроить автобэкап базы');
+    await tester.enterText(
+      createFields.at(1),
+      'Сохранять резервную копию app.db при запуске приложения.\n'
+      'Хранить последние 5 копий в выбранной папке.',
+    );
+    await _settleFrames(tester);
+    expect(find.text('Новая карточка'), findsOneWidget);
+    await _capture(tester, boundaryKey, '08-create-card-dialog.png');
+
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    // 9. Edit card dialog
+    await tester.tap(find.text('Подготовить руководство пользователя'));
+    await _settleFrames(tester);
+    expect(find.text('Редактировать карточку'), findsOneWidget);
+    await _capture(tester, boundaryKey, '09-edit-card-dialog.png');
+
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    // 10. Delete confirmation dialog (column delete)
+    await tester.tap(find.byTooltip('Действия с колонкой').last);
+    await _settleFrames(tester);
+    await tester.tap(find.text('Удалить'));
+    await _settleFrames(tester);
+    expect(find.text('Удалить колонку?'), findsOneWidget);
+    await _capture(tester, boundaryKey, '10-delete-confirm-dialog.png');
+
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    // 11. Database fatal error diagnostic screen
+    await _setSurface(tester, width: 960, height: 340);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundaryKey,
+        child: const DatabaseFatalErrorApp(
+          failure: DatabaseBootstrapFailure.openFailed(
+            dbPath: '/home/user/.local/share/ru.itwk.desks/app.db',
+            message: 'SQLITE_BUSY',
+          ),
+          dbPath: '/home/user/.local/share/ru.itwk.desks/app.db',
+          logPath: '/home/user/.local/state/ru.itwk.desks/desks.log',
+        ),
+      ),
+    );
+    await _settleFrames(tester, 8);
+    expect(
+      find.text('Не удалось открыть данные. Файл базы не изменён.'),
+      findsOneWidget,
+    );
+    await _capture(tester, boundaryKey, '11-database-error.png');
+  });
+}
