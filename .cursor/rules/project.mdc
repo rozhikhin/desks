@@ -31,3 +31,12 @@ alwaysApply: true
 - Develop each new version in a dedicated git branch created from `main`, run full automated and manual checks, and merge into `main` only after testing passes.
 - Maintain a per-version changelog in `CHANGELOG.md` for every release (version, date, user-facing changes, and any DB `schemaVersion` migration notes).
 - Never commit built `.deb` artifacts to git; tag each merged release on `main` as `v<VERSION>` and publish the `.deb` with its `.sha256` checksum and changelog notes to GitHub/GitLab Releases.
+
+## Documentation Synchronization (Mandatory)
+- Every change to code, UI, validation, DB schema, dependencies, packaging, releases, or supported platforms MUST synchronously update **all affected types and formats of documentation** before the task is considered complete (see also `AGENTS.md` and `CLAUDE.md`):
+  1. **OpenSpec SSOT:** `openspec/changes/`, `openspec/project.md`, `openspec/specs/`, `openspec/fixtures/`, `openspec/platforms/`, `openspec/tasks.md`.
+  2. **Repository & packaging docs:** `README.md`, `CHANGELOG.md`, `desks_flutter.md`, `linux/packaging/deb.md`, `docs/README.md`.
+  3. **User documentation (both `.md` and `.pdf`) for every affected platform:** `docs/user/<platform>/user-guide.md` and `docs/user/<platform>/user-guide.pdf` (currently `linux-deb`).
+  4. **Developer documentation (both `.md` and `.pdf`) for every affected platform:** `docs/developer/<platform>/developer-guide.md` and `docs/developer/<platform>/developer-guide.pdf` (currently `linux-deb`).
+  5. **Screenshots & diagrams:** whenever UI screens, dialogs, colors, or flows change, regenerate screenshots (`flutter test tool/capture_screenshots_test.dart` -> `docs/screenshots/<platform>/*.png`); whenever architecture or DB schema changes, regenerate diagrams (`python3 tool/generate_diagrams.py` -> `docs/assets/diagrams/*.png`).
+- Always rebuild `.pdf` files after editing `.md`, screenshots, or diagrams by running `./tool/build_docs.sh` (or `./tool/build_docs.sh --with-screenshots` when UI changed). Never leave `.pdf` files out of sync with `.md`.

@@ -4,6 +4,25 @@
 
 ## Документация
 
+### Руководства для пользователя и разработчика (`.md` и `.pdf`)
+
+Документация структурирована по платформам в [docs/README.md](docs/README.md) и поддерживается одновременно в **Markdown** и **PDF**:
+
+| Платформа | Руководство пользователя (со скриншотами) | Руководство разработчика |
+| --- | --- | --- |
+| **Linux — `.deb`** (Ubuntu 22.04 / 24.04 LTS, `x64`) | [Markdown](docs/user/linux-deb/user-guide.md) / [PDF](docs/user/linux-deb/user-guide.pdf) | [Markdown](docs/developer/linux-deb/developer-guide.md) / [PDF](docs/developer/linux-deb/developer-guide.pdf) |
+
+Пересборка диаграмм и PDF (и при необходимости скриншотов UI):
+
+```bash
+./tool/build_docs.sh                     # диаграммы + .pdf из .md
+./tool/build_docs.sh --with-screenshots  # также перегенерировать скриншоты UI
+```
+
+> **Для разработчиков и ИИ-агентов:** при внесении изменений в проект обязательно обновляйте **все затронутые типы документации** (`openspec/`, `CHANGELOG.md`, `README.md`, руководства пользователя и разработчика в `.md` и `.pdf`, скриншоты и диаграммы). Подробные правила зафиксированы в [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) и [.cursor/rules/project.mdc](.cursor/rules/project.mdc).
+
+### Спецификации и архитектура (SSOT)
+
 Продуктовые требования, границы MVP, контракты операций, схема данных, фикстуры и профили платформ заданы в `openspec/` (единый источник правды):
 
 * [openspec/project.md](openspec/project.md) — продуктовый устав, границы MVP, структура 3-слойной спецификации и правила переносимости.
