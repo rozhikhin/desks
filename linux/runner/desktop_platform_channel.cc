@@ -154,7 +154,8 @@ void handle_pick_backup_file(FlMethodCall* method_call, GtkWindow* window) {
   gtk_file_filter_add_pattern(backup_filter, "*.db");
   gtk_file_filter_add_pattern(backup_filter, "*.sqlite");
   gtk_file_filter_add_pattern(backup_filter, "*.sqlite3");
-  gtk_file_filter_add_pattern(backup_filter, "app.db.pre-*");
+  gtk_file_filter_add_pattern(backup_filter, "app.db.pre-*Z");
+  gtk_file_filter_add_pattern(backup_filter, "app.db.pre-*[0-9]");
   gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), backup_filter);
 
   GtkFileFilter* all_filter = gtk_file_filter_new();

@@ -80,11 +80,11 @@ openspec/
 1. **Domain.** Не зависит от Flutter и SQLite. Допустимы `fpdart` и `freezed`.
    * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath`, `BackupFilePath`, `RetentionDays` (`1..3650`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
    * Сущности и агрегаты: `User`, `Board`, `BoardList`, `KanbanCard`, `BoardDetail`, `BackupSettings`, `BackupResult`, `RestoreResult`, а также чистая доменная политика `BackupFilenamePolicy`.
-   * Репозитории и порты: `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `IBackupRestorer`, результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
+   * Репозитории и порты: `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `IBackupRestorer` (и `UnconfiguredBackupRestorer`), результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
    * Ошибки: `AuthFailure`, `KanbanFailure`, `BackupFailure`.
-2. **Application.** Связные сервисы (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) собирают value objects и вызывают порты/репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся.
-3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `AppReloadController`, `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/FK и staging в `Isolate.run`, миграция `v1 → v2`, защитная копия `pre-restore` и атомарный swap с откатом), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
-4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики. Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются.
+2. **Application.** Связные сервисы (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) собирают value objects и вызывают порты/репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся; слой не импортирует `infrastructure/`.
+3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `AppReloadController` (независимый от feature-слоёв, получает колбэки DI из `createAppReloadController` в `injection.dart`), `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK, жёстких ссылок и staging в `Isolate.run`, фоновая миграция `v1 → v2` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго через `readOnly` или побайтово вместе с sidecars, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
+4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики и побочных эффектов (`SnackBar` и навигация управляются через слушатели и посткадровые колбэки). Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. `FatalRestoreCard` изолирован в `features/settings/presentation/`, чтобы `DatabaseFatalErrorApp` оставался в `core/` без циклических импортов. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются.
 
 ### Контракты Application-слоя и `IKanbanRepository`
 
@@ -160,10 +160,10 @@ lib/
 │   │   ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
 │   │   └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), DialogActionCubit, диалоги, доска
 │   └── settings/
-│       ├── domain/            # BackupDirectoryPath, BackupFilePath, RetentionDays, BackupSettings, BackupResult, RestoreResult, BackupFilenamePolicy, BackupFailure, IBackupRestorer
+│       ├── domain/            # BackupDirectoryPath, BackupFilePath, RetentionDays, BackupSettings, BackupResult, RestoreResult, BackupFilenamePolicy, BackupFailure, IBackupRestorer, UnconfiguredBackupRestorer
 │       ├── application/       # BackupService (manual/startup backup + restore, statusStream)
 │       ├── infrastructure/    # SettingsDao, SqliteBackupSettingsRepository, SqliteBackupExecutor, SqliteBackupRestorer
-│       └── presentation/      # BackupSettingsCubit, SettingsPage, RestoreConfirmDialog, AppMenuButton, AboutAppDialog, failure mapper
+│       └── presentation/      # BackupSettingsCubit, SettingsPage, RestoreConfirmDialog, FatalRestoreCard, AppMenuButton, AboutAppDialog, failure mapper
 drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json, drift_schema_v2.json) для SchemaVerifier
 test/
 ├── core/

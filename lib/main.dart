@@ -4,10 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:desks/app.dart';
 import 'package:desks/core/database/app_database.dart';
-import 'package:desks/core/database/app_reload_controller.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
-import 'package:desks/core/database/database_bootstrap_failure.dart';
-import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:desks/core/di/injection.dart';
 import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/core/platform/desktop_platform_channel.dart';
@@ -15,7 +12,6 @@ import 'package:desks/features/auth/infrastructure/session_storage.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
-import 'package:desks/features/settings/infrastructure/sqlite_backup_restorer.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
@@ -39,7 +35,7 @@ Future<void> main() async {
 ///
 /// Any failure (including [Error] / [StateError] during directory lookup,
 /// bootstrap, database open, or `onUpgrade`) closes an opened handle and
-/// returns [DatabaseFatalErrorApp] instead of throwing or mounting `GoRouter`.
+/// returns `DatabaseFatalErrorApp` instead of throwing or mounting `GoRouter`.
 Future<Widget> buildRootApp({
   Future<Directory> Function()? getSupportDirectory,
   DatabaseBootstrap? bootstrap,
@@ -64,14 +60,21 @@ Future<Widget> buildRootApp({
         sl<AuthBloc>().add(const AuthEvent.started());
         unawaited(sl<BackupService>().runStartupBackupIfEnabled());
       });
-  final appBuilder = buildApp ?? (() => const DesksApp());
 
-  final reloadController = AppReloadController(
+  final defaultPlatform = MethodChannelDesktopPlatform(logger: activeLogger);
+  final resolvedFatalPicker = fatalFilePicker ?? defaultPlatform;
+  final reloadController = createAppReloadController(
     bootstrap: bootstrapper,
     openDatabase: openDb,
     resetDependencies: resetDeps,
+    sessionStorage: fatalSessionStorage,
+    urlLauncher: defaultPlatform,
+    directoryPicker: defaultPlatform,
+    backupFilePicker: resolvedFatalPicker,
     logger: activeLogger,
   );
+  final appBuilder =
+      buildApp ?? (() => DesksApp(reloadController: reloadController));
 
   AppDatabase? database;
   String? dbPath;
@@ -87,14 +90,13 @@ Future<Widget> buildRootApp({
       return null;
     }, (result) => result);
     if (preparedResult == null) {
-      return _buildFatalScreen(
+      return buildFatalErrorApp(
         failure: prepared.getLeft().toNullable(),
         dbPath: dbPath,
         logPath: activeLogger.logFilePath,
         logger: activeLogger,
         reloadController: reloadController,
-        sessionStorage: fatalSessionStorage,
-        filePicker: fatalFilePicker,
+        filePicker: resolvedFatalPicker,
       );
     }
 
@@ -139,74 +141,16 @@ Future<Widget> buildRootApp({
     if (database != null) {
       await _closeQuietly(database, activeLogger);
     }
-    return _buildFatalScreen(
+    return buildFatalErrorApp(
       dbPath: dbPath,
       logPath: activeLogger.logFilePath,
       errorType: error.runtimeType.toString(),
       databaseUnmodified: !databaseOpened,
       logger: activeLogger,
       reloadController: reloadController,
-      sessionStorage: fatalSessionStorage,
-      filePicker: fatalFilePicker,
+      filePicker: resolvedFatalPicker,
     );
   }
-}
-
-DatabaseFatalErrorApp _buildFatalScreen({
-  required String? dbPath,
-  required String? logPath,
-  required AppLogger logger,
-  required AppReloadController reloadController,
-  DatabaseBootstrapFailure? failure,
-  String? errorType,
-  bool databaseUnmodified = true,
-  ISessionStorage? sessionStorage,
-  IBackupFilePicker? filePicker,
-}) {
-  if (dbPath == null) {
-    return DatabaseFatalErrorApp(
-      failure: failure,
-      logPath: logPath,
-      errorType: errorType,
-      databaseUnmodified: databaseUnmodified,
-    );
-  }
-
-  final platform = MethodChannelDesktopPlatform(logger: logger);
-  final resolvedPicker = filePicker ?? platform;
-  final restorer = SqliteBackupRestorer(
-    dbPath: dbPath,
-    logger: logger,
-    swapAndReload:
-        ({
-          required dbPath,
-          required restoredFileName,
-          required swapOnDisk,
-          required rollbackOnDisk,
-        }) {
-          return reloadController.recoverFromFatalScreen(
-            dbPath: dbPath,
-            swapOnDisk: swapOnDisk,
-            rollbackOnDisk: rollbackOnDisk,
-            sessionStorage: sessionStorage,
-            urlLauncher: platform,
-            directoryPicker: platform,
-            filePicker: resolvedPicker,
-          );
-        },
-  );
-
-  return DatabaseFatalErrorApp(
-    failure: failure,
-    dbPath: dbPath,
-    logPath: logPath,
-    errorType: errorType,
-    databaseUnmodified: databaseUnmodified,
-    filePicker: resolvedPicker,
-    reloadController: reloadController,
-    onRestoreFromBackup: (backupPath) =>
-        restorer.restoreBackup(backupFilePath: backupPath),
-  );
 }
 
 AppDatabase _defaultOpenDatabase(String dbPath) {

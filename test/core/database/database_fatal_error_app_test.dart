@@ -225,6 +225,43 @@ void main() {
       expect(preRestore.single.readAsBytesSync(), <int>[10, 20, 30, 40]);
     },
   );
+
+  testWidgets(
+    'hides restore card when failure is DatabaseOpenFailed (file locked)',
+    (tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('fatal_open_fail_');
+      addTearDown(() {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      final dbPath = path.join(tempDir.path, 'app.db');
+      final logPath = path.join(tempDir.path, 'desks.log');
+      final fatal = buildFatalErrorApp(
+        failure: DatabaseBootstrapFailure.openFailed(
+          dbPath: dbPath,
+          message: 'database is locked',
+        ),
+        dbPath: dbPath,
+        logPath: logPath,
+        logger: const AppLogger.noop(),
+        reloadController: createAppReloadController(),
+        filePicker: _StaticFilePicker(path.join(tempDir.path, 'bak.db')),
+      );
+
+      await tester.pumpWidget(fatal);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Не удалось открыть данные. Файл базы не изменён.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('блокировка'), findsOneWidget);
+      expect(find.text('Восстановление из резервной копии'), findsNothing);
+      expect(find.byKey(const Key('fatal_restore_button')), findsNothing);
+    },
+  );
 }
 
 final class _StaticFilePicker implements IBackupFilePicker {

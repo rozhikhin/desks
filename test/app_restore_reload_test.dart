@@ -4,7 +4,9 @@ import 'package:desks/app.dart';
 import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/app_reload_controller.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
+import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:desks/core/di/injection.dart';
+import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/infrastructure/session_storage.dart';
@@ -32,7 +34,7 @@ void main() {
       tempDir = Directory.systemTemp.createTempSync('app_restore_reload_');
       dbPath = path.join(tempDir.path, 'app.db');
       sessionStorage = _InMemorySessionStorage();
-      reloadController = AppReloadController();
+      reloadController = createAppReloadController();
     });
 
     tearDown(() {
@@ -250,7 +252,190 @@ void main() {
         expect(await sessionStorage.readCurrentUserId(), isNull);
       },
     );
+
+    testWidgets(
+      'surfaces restoreFailed SnackBar on remounted UI when live swap fails '
+      'and rolls back',
+      (tester) async {
+        addTearDown(() => cleanUpWidgetAndSl(tester));
+        final openCount = <int>[0];
+        final logFile = File(path.join(tempDir.path, 'desks.log'));
+        final customController = createAppReloadController(
+          logger: AppLogger(logFile: logFile),
+          openDatabase: (pathArg) {
+            openCount[0]++;
+            // Fail opening the swapped DB (call #1 during swapAndReload),
+            // succeed when reopening the rolled-back DB (call #2).
+            if (openCount[0] == 1) {
+              throw StateError('Simulated post-swap open error');
+            }
+            return AppDatabase(NativeDatabase(File(pathArg)));
+          },
+        );
+
+        await tester.runAsync(() async {
+          final backupPath = await createBackupWithUser(
+            filename: 'snapshot_rollback.db',
+            email: 'bak@example.com',
+            boardTitle: 'Доска из бэкапа',
+          );
+          final activeDb = AppDatabase(NativeDatabase(File(dbPath)));
+          configureDependencies(
+            database: activeDb,
+            dbPath: dbPath,
+            sessionStorage: sessionStorage,
+            backupFilePicker: _FixedFilePicker(backupPath),
+            reloadController: customController,
+            logger: AppLogger(logFile: logFile),
+          );
+          await sl<AuthService>().register(
+            email: 'cur@example.com',
+            password: 'Secret123!',
+            confirmPassword: 'Secret123!',
+          );
+        });
+
+        sl<AuthBloc>().add(const AuthEvent.started());
+        await tester.pumpWidget(DesksApp(reloadController: customController));
+        await pumpUntilFound(tester, find.byType(BoardsPage));
+
+        await tester.tap(find.byKey(const Key('app_menu_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Настройки'));
+        await tester.pumpAndSettle();
+
+        final pickBtn = find.byKey(const Key('restore_pick_file_button'));
+        await tester.ensureVisible(pickBtn);
+        await tester.tap(pickBtn);
+        await tester.pumpAndSettle();
+
+        final runBtn = find.byKey(const Key('restore_run_button'));
+        await tester.ensureVisible(runBtn);
+        await tester.tap(runBtn);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('restore_confirm_button')));
+        await pumpUntilFound(
+          tester,
+          find.text('Не удалось восстановить базу данных из резервной копии'),
+        );
+        expect(find.byType(BoardsPage), findsOneWidget);
+      },
+    );
+
+    testWidgets('transitions from failed rollback showFatalError to functional '
+        'DatabaseFatalErrorApp with logPath and recovers via another backup', (
+      tester,
+    ) async {
+      addTearDown(() => cleanUpWidgetAndSl(tester));
+      final logFile = File(path.join(tempDir.path, 'desks.log'));
+      var failNextReopen = true;
+      final controller = createAppReloadController(
+        logger: AppLogger(logFile: logFile),
+        openDatabase: (pathArg) {
+          if (failNextReopen) {
+            throw StateError('Simulated catastrophic open failure');
+          }
+          return AppDatabase(NativeDatabase(File(pathArg)));
+        },
+      );
+
+      final secondBackup = (await tester.runAsync(() async {
+        final firstBak = await createBackupWithUser(
+          filename: 'bak1.db',
+          email: 'bak1@example.com',
+          boardTitle: 'Доска 1',
+        );
+        final secondBak = await createBackupWithUser(
+          filename: 'bak2.db',
+          email: 'bak2@example.com',
+          boardTitle: 'Доска 2',
+        );
+        final activeDb = AppDatabase(NativeDatabase(File(dbPath)));
+        final picker = _SequenceFilePicker(<String>[firstBak, secondBak]);
+        configureDependencies(
+          database: activeDb,
+          dbPath: dbPath,
+          sessionStorage: sessionStorage,
+          backupFilePicker: picker,
+          reloadController: controller,
+          logger: AppLogger(logFile: logFile),
+        );
+        await sl<AuthService>().register(
+          email: 'cur@example.com',
+          password: 'Secret123!',
+          confirmPassword: 'Secret123!',
+        );
+        return secondBak;
+      }))!;
+      expect(secondBackup, isNotEmpty);
+
+      sl<AuthBloc>().add(const AuthEvent.started());
+      await tester.pumpWidget(DesksApp(reloadController: controller));
+      await pumpUntilFound(tester, find.byType(BoardsPage));
+
+      await tester.tap(find.byKey(const Key('app_menu_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Настройки'));
+      await tester.pumpAndSettle();
+
+      final pickBtn = find.byKey(const Key('restore_pick_file_button'));
+      await tester.ensureVisible(pickBtn);
+      await tester.tap(pickBtn);
+      await tester.pumpAndSettle();
+
+      final runBtn = find.byKey(const Key('restore_run_button'));
+      await tester.ensureVisible(runBtn);
+      await tester.tap(runBtn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('restore_confirm_button')));
+      await pumpUntilFound(tester, find.byType(DatabaseFatalErrorApp));
+
+      expect(find.text('Не удалось запустить приложение.'), findsOneWidget);
+      expect(find.text('Журнал ошибок: ${logFile.path}'), findsOneWidget);
+      expect(find.text('Восстановление из резервной копии'), findsOneWidget);
+
+      // Allow reopening on the next recovery attempt from the fatal screen.
+      failNextReopen = false;
+
+      final fatalPick = find.byKey(const Key('fatal_restore_pick_file_button'));
+      await tester.ensureVisible(fatalPick);
+      await tester.tap(fatalPick);
+      await tester.pumpAndSettle();
+
+      final fatalRun = find.byKey(const Key('fatal_restore_button'));
+      await tester.ensureVisible(fatalRun);
+      await tester.tap(fatalRun);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('restore_confirm_button')));
+      await pumpUntilFound(
+        tester,
+        find.text(
+          'База данных восстановлена из резервной копии: bak2.db. '
+          'Войдите в учётную запись.',
+        ),
+      );
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
   });
+}
+
+final class _SequenceFilePicker implements IBackupFilePicker {
+  new(this.paths);
+
+  final List<String> paths;
+  var _index = 0;
+
+  @override
+  Future<Either<FilePickerFailure, String?>> pickBackupFile({
+    String? initialDirectory,
+  }) async {
+    final chosen = _index < paths.length ? paths[_index] : paths.last;
+    _index++;
+    return Right(chosen);
+  }
 }
 
 final class _FixedFilePicker implements IBackupFilePicker {

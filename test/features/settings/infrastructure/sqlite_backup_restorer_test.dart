@@ -258,6 +258,20 @@ void main() {
             viaSymlink.getLeft().toNullable(),
             const BackupFailure.cannotRestoreFromActiveDatabase(),
           );
+
+          final hardlinkPath = path.join(tempDir.path, 'app_hardlink.db');
+          final lnResult = Process.runSync('ln', <String>[
+            dbPath,
+            hardlinkPath,
+          ]);
+          expect(lnResult.exitCode, 0);
+          final viaHardlink = await restorer.restoreBackup(
+            backupFilePath: BackupFilePath(hardlinkPath),
+          );
+          expect(
+            viaHardlink.getLeft().toNullable(),
+            const BackupFailure.cannotRestoreFromActiveDatabase(),
+          );
         }
       },
     );
@@ -444,5 +458,207 @@ void main() {
           .get();
       expect(users.single.read<String>('email'), 'current@example.com');
     });
+
+    test('rejects backup containing foreign SQLite trigger or view', () async {
+      final triggeredBackup = await createValidV2Backup('with_trigger.db');
+      sqlite3.open(triggeredBackup)
+        ..execute(
+          'CREATE TRIGGER evil_trigger AFTER INSERT ON users '
+          'BEGIN SELECT 1; END;',
+        )
+        ..close();
+
+      final restorer = SqliteBackupRestorer(dbPath: dbPath);
+      final triggerOutcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(triggeredBackup),
+      );
+      expect(
+        triggerOutcome.getLeft().toNullable(),
+        const BackupFailure.invalidBackupFile(),
+      );
+
+      final viewBackup = await createValidV2Backup('with_view.db');
+      sqlite3.open(viewBackup)
+        ..execute('CREATE VIEW extra_view AS SELECT id FROM users;')
+        ..close();
+      final viewOutcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(viewBackup),
+      );
+      expect(
+        viewOutcome.getLeft().toNullable(),
+        const BackupFailure.invalidBackupFile(),
+      );
+    });
+
+    test('preserves corrupted app.db AND sidecars byte-for-byte without '
+        'readWrite mutation and restores sidecars on rollback', () async {
+      final backupPath = await createValidV2Backup('valid_for_sidecar.db');
+      final corruptedBytes = <int>[1, 2, 3, 4, 5];
+      final journalBytes = <int>[9, 8, 7, 6];
+      final walBytes = <int>[11, 22, 33];
+      final shmBytes = <int>[44, 55, 66];
+      File(dbPath).writeAsBytesSync(corruptedBytes);
+      File('$dbPath-journal').writeAsBytesSync(journalBytes);
+      File('$dbPath-wal').writeAsBytesSync(walBytes);
+      File('$dbPath-shm').writeAsBytesSync(shmBytes);
+
+      final restorer = SqliteBackupRestorer(
+        dbPath: dbPath,
+        clock: () => DateTime.utc(2026, 12, 13, 13),
+        swapAndReload:
+            ({
+              required dbPath,
+              required restoredFileName,
+              required swapOnDisk,
+              required rollbackOnDisk,
+            }) async {
+              swapOnDisk();
+              // Verify sidecars were cleared before swap.
+              expect(File('$dbPath-journal').existsSync(), isFalse);
+              expect(File('$dbPath-wal').existsSync(), isFalse);
+              expect(File('$dbPath-shm').existsSync(), isFalse);
+              rollbackOnDisk();
+              return false;
+            },
+      );
+
+      final outcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(backupPath),
+      );
+      expect(
+        outcome.getLeft().toNullable(),
+        const BackupFailure.restoreFailed(),
+      );
+
+      const safetyPrefix = 'app.db.pre-restore-20261213T130000Z';
+      final safetyDb = File(path.join(tempDir.path, safetyPrefix));
+      final safetyJournal = File(
+        path.join(tempDir.path, '$safetyPrefix-journal'),
+      );
+      final safetyWal = File(path.join(tempDir.path, '$safetyPrefix-wal'));
+      final safetyShm = File(path.join(tempDir.path, '$safetyPrefix-shm'));
+
+      expect(safetyDb.readAsBytesSync(), corruptedBytes);
+      expect(safetyJournal.readAsBytesSync(), journalBytes);
+      expect(safetyWal.readAsBytesSync(), walBytes);
+      expect(safetyShm.readAsBytesSync(), shmBytes);
+
+      if (Platform.isLinux) {
+        expect(FileStat.statSync(safetyJournal.path).mode & 0x1ff, 0x180);
+        expect(FileStat.statSync(safetyWal.path).mode & 0x1ff, 0x180);
+        expect(FileStat.statSync(safetyShm.path).mode & 0x1ff, 0x180);
+      }
+
+      // Rollback must restore exact app.db and all sidecar bytes as well.
+      expect(File(dbPath).readAsBytesSync(), corruptedBytes);
+      expect(File('$dbPath-journal').readAsBytesSync(), journalBytes);
+      expect(File('$dbPath-wal').readAsBytesSync(), walBytes);
+      expect(File('$dbPath-shm').readAsBytesSync(), shmBytes);
+    });
+
+    test('valid app.db with non-empty hot journal uses read-only byte copy '
+        'without mutating hot journal before swap', () async {
+      final backupPath = await createValidV2Backup('valid_hot_journal.db');
+      final originalDbBytes = File(dbPath).readAsBytesSync();
+      final hotJournalBytes = <int>[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63];
+      File('$dbPath-journal').writeAsBytesSync(hotJournalBytes);
+
+      final restorer = SqliteBackupRestorer(
+        dbPath: dbPath,
+        clock: () => DateTime.utc(2026, 12, 13, 14),
+      );
+      final outcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(backupPath),
+      );
+      final result = outcome.getOrElse((l) => fail('Unexpected failure: $l'));
+      final safetyPath = result.safetyBackupPath!;
+
+      expect(File(safetyPath).readAsBytesSync(), originalDbBytes);
+      expect(File('$safetyPath-journal').readAsBytesSync(), hotJournalBytes);
+      expect(File('$dbPath-journal').existsSync(), isFalse);
+    });
+
+    test('rollback when app.db did not exist before restore deletes swapped '
+        'file instead of leaving unverified DB', () async {
+      File(dbPath).deleteSync();
+      final backupPath = await createValidV2Backup('no_prior_db.db');
+
+      final restorer = SqliteBackupRestorer(
+        dbPath: dbPath,
+        swapAndReload:
+            ({
+              required dbPath,
+              required restoredFileName,
+              required swapOnDisk,
+              required rollbackOnDisk,
+            }) async {
+              swapOnDisk();
+              expect(File(dbPath).existsSync(), isTrue);
+              rollbackOnDisk();
+              return false;
+            },
+      );
+
+      final outcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(backupPath),
+      );
+      expect(
+        outcome.getLeft().toNullable(),
+        const BackupFailure.restoreFailed(),
+      );
+      expect(File(dbPath).existsSync(), isFalse);
+    });
+
+    test('rejects restore when another process holds an exclusive OS lock on '
+        'app.db', () async {
+      final backupPath = await createValidV2Backup('locked_target.db');
+      const lockScript =
+          'import fcntl, sys; '
+          'f = open(sys.argv[1], "a+b"); '
+          'fcntl.lockf(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB); '
+          'print("LOCKED", flush=True); '
+          'sys.stdin.readline()';
+      final lockProcess = await Process.start('python3', <String>[
+        '-c',
+        lockScript,
+        dbPath,
+      ]);
+      addTearDown(() async {
+        try {
+          lockProcess.stdin.writeln('unlock');
+          await lockProcess.stdin.flush();
+        } on Object {
+          // Process may already have exited.
+        }
+        lockProcess.kill();
+        await lockProcess.exitCode;
+      });
+
+      final firstLine = await lockProcess.stdout
+          .transform(const SystemEncoding().decoder)
+          .first;
+      expect(firstLine.trim(), 'LOCKED');
+
+      final restorer = SqliteBackupRestorer(dbPath: dbPath);
+      final outcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(backupPath),
+      );
+      expect(
+        outcome.getLeft().toNullable(),
+        const BackupFailure.restoreFailed(),
+      );
+      expect(tempDir.listSync().where((e) => e.path.endsWith('.tmp')), isEmpty);
+
+      lockProcess.stdin.writeln('unlock');
+      await lockProcess.stdin.flush();
+      await lockProcess.exitCode;
+
+      final activeDb = AppDatabase(NativeDatabase(File(dbPath)));
+      addTearDown(activeDb.close);
+      final users = await activeDb
+          .customSelect('SELECT email FROM users;')
+          .get();
+      expect(users.single.read<String>('email'), 'current@example.com');
+    }, skip: !Platform.isLinux);
   });
 }

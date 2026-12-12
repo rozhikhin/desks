@@ -1,33 +1,26 @@
-import 'dart:async';
-
-import 'package:desks/app.dart';
-import 'package:desks/core/database/app_reload_controller.dart';
 import 'package:desks/core/database/database_bootstrap_failure.dart';
-import 'package:desks/core/domain/value_failure.dart';
-import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/core/theme/app_theme.dart';
-import 'package:desks/features/settings/domain/backup_failure.dart';
-import 'package:desks/features/settings/domain/backup_file_path.dart';
-import 'package:desks/features/settings/domain/restore_result.dart';
-import 'package:desks/features/settings/presentation/backup_failure_mapper.dart';
-import 'package:desks/features/settings/presentation/widgets/restore_confirm_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:fpdart/fpdart.dart' show Either, Left;
-import 'package:path/path.dart' as path;
 
-/// Callback invoked from [DatabaseFatalErrorApp] when the user restores a
-/// verified backup file to recover from a fatal startup database error.
-typedef FatalRestoreCallback =
-    Future<Either<BackupFailure, RestoreResult>> Function(
-      BackupFilePath backupFilePath,
-    );
+/// Builder for an optional recovery card rendered inside
+/// [DatabaseFatalErrorApp].
+typedef FatalRestoreSectionBuilder = Widget Function(
+  BuildContext dialogContext,
+  ValueChanged<String> onRecovered,
+);
 
-/// Standalone window shown when startup fails before the app can run.
+/// Builder that constructs the replacement root app widget once recovery
+/// succeeds and [restoredFileName] should be surfaced to the user.
+typedef FatalRecoveredAppBuilder = Widget Function(String restoredFileName);
+
+/// Standalone window shown when startup fails before the app can run, or when
+/// even a restore rollback fails at runtime.
 ///
-/// Does not mount a router or the session bloc. When [databaseUnmodified] is
-/// true, `app.db` was left untouched. When [onRestoreFromBackup] and a known
-/// `dbPath` are supplied, offers in-app recovery from a backup file.
+/// Does not mount a router or feature modules directly. When
+/// [databaseUnmodified] is true, `app.db` was left untouched. When
+/// [restoreSectionBuilder] and a known `dbPath` are supplied (and [failure] is
+/// not [DatabaseOpenFailed]), renders an optional recovery card.
 class DatabaseFatalErrorApp extends StatefulWidget {
   /// Russian fatal screen with diagnostic details and optional restore UI.
   const new({
@@ -36,9 +29,8 @@ class DatabaseFatalErrorApp extends StatefulWidget {
     this.logPath,
     this.errorType,
     this.databaseUnmodified = true,
-    this.onRestoreFromBackup,
-    this.filePicker,
-    this.reloadController,
+    this.restoreSectionBuilder,
+    this.buildRecoveredApp,
     super.key,
   });
 
@@ -54,156 +46,30 @@ class DatabaseFatalErrorApp extends StatefulWidget {
   /// Runtime type name of an unexpected startup exception/error.
   final String? errorType;
 
-  /// False when the failure occurred after opening `AppDatabase`.
+  /// False when the failure occurred after opening or modifying `AppDatabase`.
   final bool databaseUnmodified;
 
-  /// Optional recovery callback enabled when `dbPath` is resolved.
-  final FatalRestoreCallback? onRestoreFromBackup;
+  /// Optional recovery section rendered when `dbPath` is resolved and
+  /// [failure] is not [DatabaseOpenFailed].
+  final FatalRestoreSectionBuilder? restoreSectionBuilder;
 
-  /// Native file picker used on the fatal screen.
-  final IBackupFilePicker? filePicker;
-
-  /// Controller passed to [DesksApp] after successful recovery.
-  final AppReloadController? reloadController;
+  /// Optional root app builder invoked after [restoreSectionBuilder] reports a
+  /// completed recovery via `onRecovered`.
+  final FatalRecoveredAppBuilder? buildRecoveredApp;
 
   @override
   State<DatabaseFatalErrorApp> createState() => _DatabaseFatalErrorAppState();
 }
 
 class _DatabaseFatalErrorAppState extends State<DatabaseFatalErrorApp> {
-  final TextEditingController _restoreController = TextEditingController();
-  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
-
-  String? _fieldError;
-  BackupFailure? _restoreFailure;
-  String? _pickerWarning;
-  var _isBusy = false;
   String? _recoveredFileName;
-
-  @override
-  void dispose() {
-    _restoreController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickFile() async {
-    final picker = widget.filePicker;
-    if (picker == null || _isBusy) {
-      return;
-    }
-    final dbPath = widget.dbPath ?? _dbPathFromFailure(widget.failure);
-    final initialDir = _restoreController.text.trim().isNotEmpty
-        ? path.dirname(_restoreController.text.trim())
-        : (dbPath != null ? path.dirname(dbPath) : null);
-
-    final picked = await picker.pickBackupFile(initialDirectory: initialDir);
-    if (!mounted) {
-      return;
-    }
-    picked.match(
-      (failure) {
-        setState(() {
-          _pickerWarning = mapFilePickerFailureToMessage(failure);
-        });
-      },
-      (selected) {
-        if (selected == null || selected.isEmpty) {
-          return;
-        }
-        setState(() {
-          _restoreController.text = selected;
-          _fieldError = null;
-          _restoreFailure = null;
-          _pickerWarning = null;
-        });
-      },
-    );
-  }
-
-  Future<void> _promptRestore() async {
-    final onRestore = widget.onRestoreFromBackup;
-    if (onRestore == null || _isBusy) {
-      return;
-    }
-    final candidate = BackupFilePath(_restoreController.text);
-    final validPath = candidate.value.fold((failure) {
-      final mapped = switch (failure) {
-        EmptyValue() => const BackupFailure.emptyRestoreFilePath(),
-        _ => const BackupFailure.invalidRestoreFilePath(),
-      };
-      setState(() {
-        _fieldError = mapBackupFailureToMessage(mapped);
-        _restoreFailure = null;
-        _pickerWarning = null;
-      });
-      return null;
-    }, (_) => candidate);
-
-    if (validPath == null) {
-      return;
-    }
-    final navContext = _navigatorKey.currentContext;
-    if (navContext == null) {
-      return;
-    }
-
-    final normalized = validPath.getOrCrash();
-    _restoreController.text = normalized;
-    setState(() {
-      _fieldError = null;
-      _restoreFailure = null;
-      _pickerWarning = null;
-    });
-
-    final result = await showDialog<RestoreResult>(
-      context: navContext,
-      barrierDismissible: false,
-      builder: (_) => RestoreConfirmDialog(
-        fileName: path.basename(normalized),
-        onConfirm: () async {
-          setState(() => _isBusy = true);
-          try {
-            final outcome = await onRestore(validPath);
-            if (!mounted) {
-              return outcome;
-            }
-            outcome.match((failure) {
-              setState(() {
-                _isBusy = false;
-                _restoreFailure = failure;
-              });
-            }, (_) {});
-            return outcome;
-          } on Object {
-            if (mounted) {
-              setState(() {
-                _isBusy = false;
-                _restoreFailure = const BackupFailure.restoreFailed();
-              });
-            }
-            return const Left(BackupFailure.restoreFailed());
-          }
-        },
-      ),
-    );
-
-    if (!mounted || result == null) {
-      return;
-    }
-    setState(() {
-      _isBusy = false;
-      _recoveredFileName = path.basename(result.sourceFilePath);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final recoveredFile = _recoveredFileName;
-    if (recoveredFile != null) {
-      return DesksApp(
-        reloadController: widget.reloadController,
-        initialRestoredFileName: recoveredFile,
-      );
+    final recoveredAppBuilder = widget.buildRecoveredApp;
+    if (recoveredFile != null && recoveredAppBuilder != null) {
+      return recoveredAppBuilder(recoveredFile);
     }
 
     final headline = widget.databaseUnmodified
@@ -214,10 +80,11 @@ class _DatabaseFatalErrorAppState extends State<DatabaseFatalErrorApp> {
     final resolvedErrorType = widget.errorType;
     final resolvedLogPath = widget.logPath;
     final canRestore =
-        widget.onRestoreFromBackup != null && resolvedDbPath != null;
+        widget.restoreSectionBuilder != null &&
+        resolvedDbPath != null &&
+        widget.failure is! DatabaseOpenFailed;
 
     return MaterialApp(
-      navigatorKey: _navigatorKey,
       title: 'Доски',
       theme: AppTheme.light(),
       locale: const Locale('ru'),
@@ -264,105 +131,17 @@ class _DatabaseFatalErrorAppState extends State<DatabaseFatalErrorApp> {
                   ],
                   if (canRestore) ...[
                     const SizedBox(height: 24),
-                    Card.outlined(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text(
-                              'Восстановление из резервной копии',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Выберите проверенную резервную копию, чтобы '
-                              'восстановить базу данных. Повреждённый файл '
-                              'будет предварительно сохранён рядом с app.db.',
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    key: const Key(
-                                      'fatal_restore_file_path_field',
-                                    ),
-                                    controller: _restoreController,
-                                    enabled: !_isBusy,
-                                    decoration: InputDecoration(
-                                      labelText: 'Файл резервной копии',
-                                      errorText: _fieldError,
-                                    ),
-                                    onChanged: (_) {
-                                      if (_fieldError != null ||
-                                          _restoreFailure != null ||
-                                          _pickerWarning != null) {
-                                        setState(() {
-                                          _fieldError = null;
-                                          _restoreFailure = null;
-                                          _pickerWarning = null;
-                                        });
-                                      }
-                                    },
-                                  ),
-                                ),
-                                if (widget.filePicker != null) ...[
-                                  const SizedBox(width: 8),
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: OutlinedButton.icon(
-                                      key: const Key(
-                                        'fatal_restore_pick_file_button',
-                                      ),
-                                      onPressed: _isBusy
-                                          ? null
-                                          : () => unawaited(_pickFile()),
-                                      icon: const Icon(
-                                        Icons.file_open_outlined,
-                                      ),
-                                      label: const Text('Выбрать файл...'),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: FilledButton.tonalIcon(
-                                key: const Key('fatal_restore_button'),
-                                onPressed: _isBusy
-                                    ? null
-                                    : () => unawaited(_promptRestore()),
-                                icon: const Icon(Icons.restore),
-                                label: const Text('Восстановить базу данных'),
-                              ),
-                            ),
-                            if (_pickerWarning != null) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                _pickerWarning!,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                              ),
-                            ],
-                            if (_restoreFailure != null) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                mapBackupFailureToMessage(_restoreFailure!),
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                    Builder(
+                      builder: (dialogContext) => widget.restoreSectionBuilder!(
+                        dialogContext,
+                        (restoredFileName) {
+                          if (!mounted) {
+                            return;
+                          }
+                          setState(() {
+                            _recoveredFileName = restoredFileName;
+                          });
+                        },
                       ),
                     ),
                   ],

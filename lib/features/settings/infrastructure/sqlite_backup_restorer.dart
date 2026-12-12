@@ -64,10 +64,6 @@ final class SqliteBackupRestorer implements IBackupRestorer {
     final sourcePath = backupFilePath.getOrCrash();
     final dbPath = _dbPath;
 
-    if (_isSameFilePath(sourcePath, dbPath)) {
-      return const Left(BackupFailure.cannotRestoreFromActiveDatabase());
-    }
-
     final warnings = <String>[];
     final nowUtc = _clock().toUtc();
     final _StageOutcome staged;
@@ -247,21 +243,14 @@ final class SqliteBackupRestorer implements IBackupRestorer {
   }
 }
 
-/// Fallback restorer used when no on-disk `dbPath` exists
-/// (e.g. in-memory tests).
-final class UnconfiguredBackupRestorer implements IBackupRestorer {
-  /// Always reports [BackupFailure.restoreFailed].
-  const new();
-
-  @override
-  Future<Either<BackupFailure, RestoreResult>> restoreBackup({
-    required BackupFilePath backupFilePath,
-  }) async {
-    return const Left(BackupFailure.restoreFailed());
-  }
-}
+const List<String> _sqliteSidecarSuffixes = <String>[
+  '-journal',
+  '-wal',
+  '-shm',
+];
 
 enum _RestoreFailureKind {
+  cannotRestoreFromActiveDatabase,
   restoreFileNotFound,
   restoreFileNotAccessible,
   invalidBackupFile,
@@ -271,6 +260,8 @@ enum _RestoreFailureKind {
 
 BackupFailure _mapFailureKind(_RestoreFailureKind kind) {
   return switch (kind) {
+    _RestoreFailureKind.cannotRestoreFromActiveDatabase =>
+      const BackupFailure.cannotRestoreFromActiveDatabase(),
     _RestoreFailureKind.restoreFileNotFound =>
       const BackupFailure.restoreFileNotFound(),
     _RestoreFailureKind.restoreFileNotAccessible =>
@@ -322,10 +313,41 @@ final class _SafetyBackupOutcome {
   final List<String> warnings;
 }
 
-bool _isSameFilePath(String candidatePath, String dbPath) {
+bool _isSameFileOrHardlink(String candidatePath, String dbPath) {
   final canonicalCandidate = _resolveCanonicalPath(candidatePath);
   final canonicalDb = _resolveCanonicalPath(dbPath);
-  return canonicalCandidate == canonicalDb;
+  if (canonicalCandidate == canonicalDb) {
+    return true;
+  }
+  if (!Platform.isLinux) {
+    return false;
+  }
+  try {
+    if (!File(candidatePath).existsSync() || !File(dbPath).existsSync()) {
+      return false;
+    }
+    final result = Process.runSync('stat', <String>[
+      '-L',
+      '-c',
+      '%d:%i',
+      '--',
+      candidatePath,
+      dbPath,
+    ]);
+    if (result.exitCode != 0) {
+      return false;
+    }
+    final lines = result.stdout
+        .toString()
+        .trim()
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    return lines.length == 2 && lines[0] == lines[1];
+  } on Object {
+    return false;
+  }
 }
 
 String _resolveCanonicalPath(String rawPath) {
@@ -379,6 +401,12 @@ Future<_StageOutcome> _prepareStagedBackup({
   SqliteRestoreBackupAction? backupAction,
 }) async {
   final warnings = <String>[];
+  if (_isSameFileOrHardlink(sourcePath, dbPath)) {
+    return const _StageOutcome.failure(
+      failureKind: _RestoreFailureKind.cannotRestoreFromActiveDatabase,
+      errorMessage: 'Restore source points to the active app.db file.',
+    );
+  }
   try {
     final entityType = FileSystemEntity.typeSync(sourcePath);
     if (entityType == FileSystemEntityType.notFound) {
@@ -553,7 +581,7 @@ Future<_StageOutcome> _prepareStagedBackup({
 }
 
 Future<void> _defaultMigrateStagedDatabase(String stagedPath) async {
-  final db = AppDatabase(NativeDatabase(File(stagedPath)));
+  final db = AppDatabase(NativeDatabase.createInBackground(File(stagedPath)));
   try {
     await db.customSelect('SELECT 1').get();
   } finally {
@@ -620,19 +648,28 @@ Future<_SafetyBackupOutcome> _createSafetyBackup({
   final runNonce = Random.secure().nextInt(0x7fffffff).toRadixString(16);
   final tmpSafetyPath = '$candidate.$pid.$runNonce.tmp';
 
-  // Prefer SQLite Online Backup API when current app.db is non-empty and valid;
-  // fall back to byte-for-byte copy when recovering a corrupted/0-byte app.db.
+  // Prefer read-only SQLite Online Backup API only when app.db is non-empty,
+  // valid, and has no non-empty hot rollback journal (avoid readWrite opens
+  // so a corrupted DB or hot journal is never mutated before preservation).
+  final hotJournal = File('$dbPath-journal');
+  var hasHotJournal = false;
+  try {
+    hasHotJournal = hotJournal.existsSync() && hotJournal.lengthSync() > 0;
+  } on Object {
+    hasHotJournal = true;
+  }
+
   var copiedViaSqlite = false;
-  if (currentFile.lengthSync() > 0) {
+  if (currentFile.lengthSync() > 0 && !hasHotJournal) {
     Database? sourceDb;
     Database? destDb;
     try {
-      sourceDb = sqlite3.open(dbPath, mode: OpenMode.readWrite)
-        ..execute('PRAGMA busy_timeout = 5000;');
+      sourceDb = sqlite3.open(dbPath, mode: OpenMode.readOnly)
+        ..execute('PRAGMA busy_timeout = 5000;')
+        ..execute('PRAGMA query_only = ON;');
       final qc = sourceDb.select('PRAGMA quick_check;');
       final qcOk = qc.length == 1 && qc.first.values.first == 'ok';
       if (qcOk) {
-        sourceDb.execute('PRAGMA query_only = ON;');
         File(tmpSafetyPath).createSync(exclusive: true);
         _applyPosixModeBestEffort(tmpSafetyPath, '600', warnings);
         destDb = sqlite3.open(tmpSafetyPath);
@@ -662,14 +699,32 @@ Future<_SafetyBackupOutcome> _createSafetyBackup({
     }
   }
 
+  final sidecarPairs = <(String tmpPath, String targetPath)>[];
   if (!copiedViaSqlite) {
     try {
       File(tmpSafetyPath).createSync(exclusive: true);
       _applyPosixModeBestEffort(tmpSafetyPath, '600', warnings);
       currentFile.copySync(tmpSafetyPath);
       _applyPosixModeBestEffort(tmpSafetyPath, '600', warnings);
+
+      for (final suffix in _sqliteSidecarSuffixes) {
+        final sourceSidecarPath = '$dbPath$suffix';
+        if (FileSystemEntity.typeSync(sourceSidecarPath) ==
+            FileSystemEntityType.file) {
+          final tmpSidecarPath = '$candidate$suffix.$pid.$runNonce.tmp';
+          final targetSidecarPath = '$candidate$suffix';
+          File(tmpSidecarPath).createSync(exclusive: true);
+          _applyPosixModeBestEffort(tmpSidecarPath, '600', warnings);
+          File(sourceSidecarPath).copySync(tmpSidecarPath);
+          _applyPosixModeBestEffort(tmpSidecarPath, '600', warnings);
+          sidecarPairs.add((tmpSidecarPath, targetSidecarPath));
+        }
+      }
     } on Object catch (error) {
       _deleteFileAndSidecarsQuietly(tmpSafetyPath);
+      for (final pair in sidecarPairs) {
+        _deleteFileQuietly(pair.$1);
+      }
       return _SafetyBackupOutcome.failure(
         errorMessage: 'Byte-copy safety backup failed: $error',
         warnings: warnings,
@@ -677,14 +732,24 @@ Future<_SafetyBackupOutcome> _createSafetyBackup({
     }
   }
 
+  final renamedTargets = <String>[];
   try {
     File(tmpSafetyPath).renameSync(candidate);
+    renamedTargets.add(candidate);
+    for (final pair in sidecarPairs) {
+      File(pair.$1).renameSync(pair.$2);
+      renamedTargets.add(pair.$2);
+    }
     return _SafetyBackupOutcome.success(
       safetyBackupPath: candidate,
       warnings: warnings,
     );
   } on Object catch (error) {
     _deleteFileAndSidecarsQuietly(tmpSafetyPath);
+    for (final pair in sidecarPairs) {
+      _deleteFileQuietly(pair.$1);
+    }
+    renamedTargets.forEach(_deleteFileQuietly);
     return _SafetyBackupOutcome.failure(
       errorMessage: 'Cannot finalize safety backup: $error',
       warnings: warnings,
@@ -697,9 +762,22 @@ void _swapStagedIntoDb({
   required String dbPath,
   required List<String> warnings,
 }) {
-  _deleteSidecarsAndMigrationMarkers(dbPath);
-  File(stagedPath).renameSync(dbPath);
-  _applyPosixModeBestEffort(dbPath, '600', warnings);
+  RandomAccessFile? lockHandle;
+  try {
+    final dbFile = File(dbPath);
+    if (dbFile.existsSync()) {
+      lockHandle = dbFile.openSync(mode: FileMode.append)..lockSync();
+    }
+    _deleteSidecarsAndMigrationMarkers(dbPath);
+    File(stagedPath).renameSync(dbPath);
+    _applyPosixModeBestEffort(dbPath, '600', warnings);
+  } finally {
+    try {
+      lockHandle?.closeSync();
+    } on Object {
+      // Ignore unlock/close errors after the inode has been replaced.
+    }
+  }
 }
 
 void _rollbackFromSafetyBackup({
@@ -708,20 +786,48 @@ void _rollbackFromSafetyBackup({
   required List<String> warnings,
 }) {
   _deleteSidecarsAndMigrationMarkers(dbPath);
-  if (safetyPath == null || !File(safetyPath).existsSync()) {
+  if (safetyPath == null) {
+    final dbFile = File(dbPath);
+    if (dbFile.existsSync()) {
+      dbFile.deleteSync();
+    }
     return;
+  }
+  if (!File(safetyPath).existsSync()) {
+    throw StateError('Safety backup missing at $safetyPath');
   }
   final nonce = Random.secure().nextInt(0x7fffffff).toRadixString(16);
   final rollbackTmp = '$dbPath.rollback.$pid.$nonce.tmp';
+  final sidecarTemps = <(String tmpPath, String targetPath)>[];
   try {
     File(rollbackTmp).createSync(exclusive: true);
     _applyPosixModeBestEffort(rollbackTmp, '600', warnings);
     File(safetyPath).copySync(rollbackTmp);
     _applyPosixModeBestEffort(rollbackTmp, '600', warnings);
+
+    for (final suffix in _sqliteSidecarSuffixes) {
+      final safetySidecar = File('$safetyPath$suffix');
+      if (safetySidecar.existsSync()) {
+        final sidecarTmp = '$dbPath$suffix.rollback.$pid.$nonce.tmp';
+        File(sidecarTmp).createSync(exclusive: true);
+        _applyPosixModeBestEffort(sidecarTmp, '600', warnings);
+        safetySidecar.copySync(sidecarTmp);
+        _applyPosixModeBestEffort(sidecarTmp, '600', warnings);
+        sidecarTemps.add((sidecarTmp, '$dbPath$suffix'));
+      }
+    }
+
     File(rollbackTmp).renameSync(dbPath);
     _applyPosixModeBestEffort(dbPath, '600', warnings);
+    for (final pair in sidecarTemps) {
+      File(pair.$1).renameSync(pair.$2);
+      _applyPosixModeBestEffort(pair.$2, '600', warnings);
+    }
   } catch (_) {
     _deleteFileAndSidecarsQuietly(rollbackTmp);
+    for (final pair in sidecarTemps) {
+      _deleteFileQuietly(pair.$1);
+    }
     rethrow;
   }
 }
@@ -766,6 +872,15 @@ String? _validateDesksSchema(Database db, int schemaVersion) {
     if (missingColumns.isNotEmpty) {
       return 'Missing required columns on ${entry.key}: $missingColumns';
     }
+  }
+
+  final unexpectedObjects = db.select(
+    "SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view');",
+  );
+  if (unexpectedObjects.isNotEmpty) {
+    final first = unexpectedObjects.first;
+    return 'Backup contains unsupported SQLite ${first['type']}: '
+        '${first['name']}';
   }
   return null;
 }
@@ -882,20 +997,20 @@ void _closeQuietly(Database? db) {
   }
 }
 
-void _deleteSidecarsQuietly(String dbOrTmpPath) {
-  for (final sidecar in <String>[
-    '$dbOrTmpPath-journal',
-    '$dbOrTmpPath-wal',
-    '$dbOrTmpPath-shm',
-  ]) {
-    try {
-      final file = File(sidecar);
-      if (file.existsSync()) {
-        file.deleteSync();
-      }
-    } on Object {
-      // Ignore cleanup errors.
+void _deleteFileQuietly(String filePath) {
+  try {
+    final file = File(filePath);
+    if (file.existsSync()) {
+      file.deleteSync();
     }
+  } on Object {
+    // Ignore cleanup errors.
+  }
+}
+
+void _deleteSidecarsQuietly(String dbOrTmpPath) {
+  for (final suffix in _sqliteSidecarSuffixes) {
+    _deleteFileQuietly('$dbOrTmpPath$suffix');
   }
 }
 

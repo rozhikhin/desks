@@ -11,3 +11,17 @@ abstract interface class IBackupRestorer {
     required BackupFilePath backupFilePath,
   });
 }
+
+/// Fallback restorer used when no on-disk `dbPath` exists
+/// (e.g. in-memory tests).
+final class UnconfiguredBackupRestorer implements IBackupRestorer {
+  /// Always reports [BackupFailure.restoreFailed].
+  const new();
+
+  @override
+  Future<Either<BackupFailure, RestoreResult>> restoreBackup({
+    required BackupFilePath backupFilePath,
+  }) async {
+    return const Left(BackupFailure.restoreFailed());
+  }
+}

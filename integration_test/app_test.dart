@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:desks/app.dart';
 import 'package:desks/core/config/app_info.dart';
 import 'package:desks/core/database/app_database.dart';
-import 'package:desks/core/database/app_reload_controller.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
 import 'package:desks/core/di/injection.dart';
 import 'package:desks/features/auth/infrastructure/session_storage.dart';
@@ -565,7 +564,7 @@ Future<void> boot(WidgetTester tester) async {
     reason: 'DatabaseBootstrap.prepare($_dbPath) вернул $prepared',
   );
   final database = AppDatabase(NativeDatabase(File(_dbPath)));
-  final reloadController = AppReloadController();
+  final reloadController = createAppReloadController();
   configureDependencies(
     database: database,
     dbPath: _dbPath,

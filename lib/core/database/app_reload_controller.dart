@@ -3,33 +3,32 @@ import 'dart:io';
 import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
 import 'package:desks/core/database/database_bootstrap_failure.dart';
-import 'package:desks/core/di/injection.dart';
 import 'package:desks/core/logging/app_logger.dart';
-import 'package:desks/core/platform/desktop_platform_channel.dart';
-import 'package:desks/features/auth/infrastructure/session_storage.dart';
-import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 
 /// Host widget contract driven by [AppReloadController] during a live
 /// database swap so Drift watchers, BLoCs, and `GoRouter` dispose cleanly
-/// before `sl.reset()` and remount cleanly after reopening `app.db`.
+/// before DI reset and remount cleanly after reopening `app.db`.
 abstract interface class AppReloadHost {
-  /// Unmounts the active `MultiRepositoryProvider` / `AuthBloc` / `GoRouter`
-  /// tree and shows a neutral progress indicator while `app.db` is swapped.
+  /// Unmounts the active app subtree and shows a neutral progress indicator
+  /// while `app.db` is swapped.
   Future<void> beginDatabaseReload();
 
   /// Remounts the app tree with freshly wired DI and surfaces a confirmation
-  /// banner for [restoredFileName] once `AuthBloc` resolves session state.
+  /// banner for [restoredFileName] once auth session state resolves.
   void completeDatabaseReload({required String restoredFileName});
 
   /// Restores the mounted UI after an aborted or rolled-back swap.
-  void abortDatabaseReload();
+  ///
+  /// When [restoreFailed] is `true`, surfaces a failure banner after remounting
+  /// because the previous `BackupSettingsCubit` was unmounted by reload.
+  void abortDatabaseReload({bool restoreFailed = false});
 
   /// Switches the host to a fatal error screen when even rollback failed.
   void showFatalError({
     required String dbPath,
+    String? logPath,
     DatabaseBootstrapFailure? failure,
     String? errorType,
     bool databaseUnmodified = true,
@@ -37,30 +36,32 @@ abstract interface class AppReloadHost {
 }
 
 /// Coordinates atomic database file replacement, dependency re-wiring, and
-/// live UI reload (both from `DesksApp` and from `DatabaseFatalErrorApp`).
+/// live UI reload without importing feature modules into core.
 final class AppReloadController {
-  /// Injects test hooks when needed; defaults mirror `buildRootApp`.
+  /// Composition-root dependencies and test hooks are injected cleanly from DI.
   new({
+    required this._registerDependencies,
+    required this._resetDependencies,
+    required this._onRestoredDependenciesReady,
+    this._capturePreservedDependencies,
     DatabaseBootstrap? bootstrap,
     AppDatabase Function(String dbPath)? openDatabase,
-    this._registerDependencies,
-    Future<void> Function()? resetDependencies,
-    void Function()? onRestoredDependenciesReady,
     AppLogger? logger,
   }) : _bootstrap = bootstrap ?? DatabaseBootstrap(),
        _openDatabase = openDatabase ?? _defaultOpenDatabase,
-       _resetDependencies = resetDependencies ?? sl.reset,
-       _onRestoredDependenciesReady =
-           onRestoredDependenciesReady ?? _defaultOnRestoredReady,
        _logger = logger ?? const AppLogger.noop();
 
-  final DatabaseBootstrap _bootstrap;
-  final AppDatabase Function(String dbPath) _openDatabase;
-  final void Function(AppDatabase database, String dbPath)?
+  final void Function(AppDatabase database, String dbPath)
   _registerDependencies;
   final Future<void> Function() _resetDependencies;
   final void Function() _onRestoredDependenciesReady;
+  final void Function()? _capturePreservedDependencies;
+  final DatabaseBootstrap _bootstrap;
+  final AppDatabase Function(String dbPath) _openDatabase;
   final AppLogger _logger;
+
+  /// Logger bound to this reload controller (used when showing fatal UI).
+  AppLogger get logger => _logger;
 
   AppReloadHost? _host;
 
@@ -78,8 +79,9 @@ final class AppReloadController {
   }
 
   /// Executes Phase B of restore inside an already running app session:
-  /// unmounts UI, resets `GetIt` (closing `AppDatabase`), swaps `app.db`,
-  /// re-opens & re-wires DI without triggering startup backup, and remounts.
+  /// captures host-level dependencies, unmounts UI, resets DI (closing
+  /// `AppDatabase`), swaps `app.db`, re-opens & re-wires DI without triggering
+  /// startup backup, and remounts.
   ///
   /// On any swap/open failure, rolls back from [rollbackOnDisk] and restores
   /// the prior session cleanly (or calls [AppReloadHost.showFatalError] if
@@ -91,18 +93,7 @@ final class AppReloadController {
     required void Function() rollbackOnDisk,
   }) async {
     final host = _host;
-    final preservedSessionStorage = sl.isRegistered<ISessionStorage>()
-        ? sl<ISessionStorage>()
-        : null;
-    final preservedUrlLauncher = sl.isRegistered<IExternalUrlLauncher>()
-        ? sl<IExternalUrlLauncher>()
-        : null;
-    final preservedDirPicker = sl.isRegistered<IDirectoryPicker>()
-        ? sl<IDirectoryPicker>()
-        : null;
-    final preservedFilePicker = sl.isRegistered<IBackupFilePicker>()
-        ? sl<IBackupFilePicker>()
-        : null;
+    _capturePreservedDependencies?.call();
 
     if (host != null) {
       await host.beginDatabaseReload();
@@ -129,30 +120,7 @@ final class AppReloadController {
       newDatabase = _openDatabase(dbPath);
       await newDatabase.customSelect('SELECT 1').get();
 
-      if (preparedResult.backupPath != null &&
-          preparedResult.previousVersion > 0) {
-        try {
-          await _bootstrap.markMigrationSucceeded(
-            dbPath: dbPath,
-            fromVersion: preparedResult.previousVersion,
-          );
-        } on Object catch (archiveError, archiveStack) {
-          _logger.warning(
-            'Failed to archive migration backup during restore',
-            archiveError,
-            archiveStack,
-          );
-        }
-      }
-
-      _wireDependencies(
-        database: newDatabase,
-        dbPath: dbPath,
-        sessionStorage: preservedSessionStorage,
-        urlLauncher: preservedUrlLauncher,
-        directoryPicker: preservedDirPicker,
-        filePicker: preservedFilePicker,
-      );
+      _registerDependencies(newDatabase, dbPath);
       wiredNew = true;
       _onRestoredDependenciesReady();
 
@@ -171,14 +139,12 @@ final class AppReloadController {
         final reopened = await _reopenPriorDatabase(
           dbPath: dbPath,
           host: host,
-          sessionStorage: preservedSessionStorage,
-          urlLauncher: preservedUrlLauncher,
-          directoryPicker: preservedDirPicker,
-          filePicker: preservedFilePicker,
+          restoreFailed: true,
         );
         if (!reopened) {
           host?.showFatalError(
             dbPath: dbPath,
+            logPath: _logger.logFilePath,
             errorType: error.runtimeType.toString(),
           );
         }
@@ -195,6 +161,7 @@ final class AppReloadController {
         );
         host?.showFatalError(
           dbPath: dbPath,
+          logPath: _logger.logFilePath,
           errorType: rollbackError.runtimeType.toString(),
           databaseUnmodified: false,
         );
@@ -204,14 +171,12 @@ final class AppReloadController {
       final rolledBackOk = await _reopenPriorDatabase(
         dbPath: dbPath,
         host: host,
-        sessionStorage: preservedSessionStorage,
-        urlLauncher: preservedUrlLauncher,
-        directoryPicker: preservedDirPicker,
-        filePicker: preservedFilePicker,
+        restoreFailed: true,
       );
       if (!rolledBackOk) {
         host?.showFatalError(
           dbPath: dbPath,
+          logPath: _logger.logFilePath,
           errorType: error.runtimeType.toString(),
           databaseUnmodified: false,
         );
@@ -221,15 +186,11 @@ final class AppReloadController {
   }
 
   /// Executes Phase B when recovering from `DatabaseFatalErrorApp` (no prior
-  /// open `AppDatabase` or registered `GetIt` container exists).
+  /// open `AppDatabase` exists).
   Future<bool> recoverFromFatalScreen({
     required String dbPath,
     required void Function() swapOnDisk,
     required void Function() rollbackOnDisk,
-    ISessionStorage? sessionStorage,
-    IExternalUrlLauncher? urlLauncher,
-    IDirectoryPicker? directoryPicker,
-    IBackupFilePicker? filePicker,
   }) async {
     var swapped = false;
     AppDatabase? newDatabase;
@@ -251,14 +212,7 @@ final class AppReloadController {
       await newDatabase.customSelect('SELECT 1').get();
 
       await _resetQuietly();
-      _wireDependencies(
-        database: newDatabase,
-        dbPath: dbPath,
-        sessionStorage: sessionStorage,
-        urlLauncher: urlLauncher,
-        directoryPicker: directoryPicker,
-        filePicker: filePicker,
-      );
+      _registerDependencies(newDatabase, dbPath);
       wired = true;
       _onRestoredDependenciesReady();
       return true;
@@ -288,10 +242,7 @@ final class AppReloadController {
   Future<bool> _reopenPriorDatabase({
     required String dbPath,
     required AppReloadHost? host,
-    required ISessionStorage? sessionStorage,
-    required IExternalUrlLauncher? urlLauncher,
-    required IDirectoryPicker? directoryPicker,
-    required IBackupFilePicker? filePicker,
+    required bool restoreFailed,
   }) async {
     AppDatabase? priorDb;
     var wired = false;
@@ -302,17 +253,10 @@ final class AppReloadController {
       }
       priorDb = _openDatabase(dbPath);
       await priorDb.customSelect('SELECT 1').get();
-      _wireDependencies(
-        database: priorDb,
-        dbPath: dbPath,
-        sessionStorage: sessionStorage,
-        urlLauncher: urlLauncher,
-        directoryPicker: directoryPicker,
-        filePicker: filePicker,
-      );
+      _registerDependencies(priorDb, dbPath);
       wired = true;
       _onRestoredDependenciesReady();
-      host?.abortDatabaseReload();
+      host?.abortDatabaseReload(restoreFailed: restoreFailed);
       return true;
     } on Object catch (error, stackTrace) {
       _logger.error('Failed to reopen prior database', error, stackTrace);
@@ -324,31 +268,6 @@ final class AppReloadController {
       }
       return false;
     }
-  }
-
-  void _wireDependencies({
-    required AppDatabase database,
-    required String dbPath,
-    required ISessionStorage? sessionStorage,
-    required IExternalUrlLauncher? urlLauncher,
-    required IDirectoryPicker? directoryPicker,
-    required IBackupFilePicker? filePicker,
-  }) {
-    final customRegister = _registerDependencies;
-    if (customRegister != null) {
-      customRegister(database, dbPath);
-      return;
-    }
-    configureDependencies(
-      database: database,
-      dbPath: dbPath,
-      sessionStorage: sessionStorage,
-      urlLauncher: urlLauncher,
-      directoryPicker: directoryPicker,
-      backupFilePicker: filePicker,
-      reloadController: this,
-      logger: _logger,
-    );
   }
 
   Future<void> _resetQuietly() async {
@@ -376,14 +295,8 @@ AppDatabase _defaultOpenDatabase(String dbPath) {
   return AppDatabase(NativeDatabase(File(dbPath)));
 }
 
-void _defaultOnRestoredReady() {
-  // Intentionally do NOT call BackupService.runStartupBackupIfEnabled() after
-  // restore so older backups are not immediately pruned by restored retention.
-  sl<AuthBloc>().add(const AuthEvent.started());
-}
-
 /// Awaits one frame so Flutter finishes unmounting the old widget tree before
-/// `sl.reset()` closes `AppDatabase`.
+/// DI reset closes `AppDatabase`.
 Future<void> waitForReloadFrameUnmount() async {
   final binding = WidgetsBinding.instance..scheduleFrame();
   await binding.endOfFrame;
