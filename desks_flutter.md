@@ -30,11 +30,13 @@ openspec/
     ├── data_model.md          # ER-диаграмма и портативный SQL-контракт
     ├── auth/
     │   └── spec.md            # Регистрация, вход, сессия, выход, редиректы, тексты и ошибки Auth
-    └── kanban/
-        ├── ordering.md        # Инвариант position > 0, формулы позиций, перенумерация
-        ├── boards.md          # Доски, палитра, диалоги, удаление на /boards и /boards/:boardId
-        ├── lists.md           # Колонки, перестановка, правила владения, диалоги
-        └── cards.md           # Карточки, превью описания, диалоги, перетаскивание
+    ├── kanban/
+    │   ├── ordering.md        # Инвариант position > 0, формулы позиций, перенумерация
+    │   ├── boards.md          # Доски, палитра, диалоги, удаление на /boards и /boards/:boardId
+    │   ├── lists.md           # Колонки, перестановка, правила владения, диалоги
+    │   └── cards.md           # Карточки, превью описания, диалоги, перетаскивание
+    └── settings/
+        └── spec.md            # Главное меню, «О программе», ссылка на документацию, /settings и бэкап БД
 ```
 
 Изменения уже принятых контрактов оформляются в `openspec/changes/` до правки кода и затем синхронизируются с `openspec/project.md`, `openspec/specs/` и соответствующим `openspec/platforms/*.md`.
@@ -70,17 +72,18 @@ openspec/
 
 1. **`auth`** — регистрация, вход, выход, восстановление сессии при старте.
 2. **`kanban`** — доски, колонки, карточки, порядок, перетаскивание.
-3. **`core`** — `UniqueId`, базовые ошибки, bootstrap/база, роутер, тема.
+3. **`settings`** — главное меню приложения, диалог «О программе», переход к документации на GitHub, экран `/settings`, хранение настроек резервного копирования и выполнение ручного/стартового бэкапа SQLite с политикой срока хранения.
+4. **`core`** — `UniqueId`, базовые ошибки, метаданные `AppInfo`, нативный GTK3-канал `ru.itwk.desks/desktop`, bootstrap/база, роутер, тема.
 
 ### Слои
 
 1. **Domain.** Не зависит от Flutter и SQLite. Допустимы `fpdart` и `freezed`.
-   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
-   * Сущности и агрегаты: `User`, `Board`, `BoardList`, `KanbanCard`, а также агрегат/проекция чтения `BoardDetail` (`Board board`, `List<BoardListWithCards> lists`, где `BoardListWithCards` содержит `BoardList list` и упорядоченный `List<KanbanCard> cards`).
-   * Репозитории: `IAuthRepository`, `IKanbanRepository`, результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
-   * Ошибки: `AuthFailure`, `KanbanFailure`.
-2. **Application.** Три связных сервиса собирают value objects и вызывают репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся.
-3. **Infrastructure.** Drift DAO, `DatabaseBootstrap`, `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
+   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath`, `RetentionDays` (`1..3650`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
+   * Сущности и агрегаты: `User`, `Board`, `BoardList`, `KanbanCard`, `BoardDetail` (`Board board`, `List<BoardListWithCards> lists`), `BackupSettings`, `BackupResult`, а также чистая доменная политика `BackupFilenamePolicy`.
+   * Репозитории и порты: `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
+   * Ошибки: `AuthFailure`, `KanbanFailure`, `BackupFailure`.
+2. **Application.** Связные сервисы (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) собирают value objects и вызывают порты/репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся.
+3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
 4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики. Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются.
 
 ### Контракты Application-слоя и `IKanbanRepository`
@@ -118,6 +121,15 @@ openspec/
 * `reorderLists` и `moveCard` принимают `targetIndex` (не предвычисленный `position` из UI): чтение актуальных соседей без переносимого элемента, проверка зазора `< 0.001`, перенумерация (всех элементов контейнера, **кроме переносимого**, с последующим пересчётом позиции переносимого) и запись выполняются в одной SQLite-транзакции (детали — в `openspec/specs/kanban/ordering.md`).
 * Матрица ошибок владения единая во всех операциях: чужая или отсутствующая доска (`boardId`) -> `boardNotFound`; отсутствующая или принадлежащая другой доске колонка (`listId` / `targetListId`) -> `listNotFound`; отсутствующая или не принадлежащая доске карточка (`cardId`) -> `cardNotFound`.
 
+`BackupService` (сериализует операции резервного копирования и публикует `statusStream`):
+
+* `Stream<BackupRunStatus> get statusStream` / `BackupRunStatus get currentStatus` — состояние последнего запуска (`idle`, `running`, `succeeded`, `failed` с триггером `manual` или `startup`)
+* `loadSettings()` -> `Future<Either<BackupFailure, BackupSettings>>`
+* `saveSettings({required bool isEnabled, required String directoryPath, required bool backupOnStartup, required String retentionDaysInput})` -> `Future<Either<BackupFailure, BackupSettings>>`
+* `runManualBackup()` -> `Future<Either<BackupFailure, BackupResult>>` (возвращает `backupDisabled`, если главный чекбокс снят)
+* `runStartupBackupIfEnabled()` -> `Future<Either<BackupFailure, Option<BackupResult>>>` (запускается в фоне из `main.dart` только при `isEnabled && backupOnStartup`)
+* `dispose()` -> `Future<void>`
+
 ### Структура папок
 
 ```text
@@ -125,10 +137,12 @@ lib/
 ├── main.dart
 ├── app.dart                   # DesksApp (MultiRepositoryProvider, AuthBloc, MaterialApp.router)
 ├── core/
+│   ├── config/                # AppInfo (версия из pubspec.yaml, GitHub URL документации)
 │   ├── di/
-│   ├── database/              # DatabaseBootstrap, AppDatabase (Drift), таблицы, фатальный экран
+│   ├── database/              # DatabaseBootstrap, AppDatabase (Drift v2), таблицы, фатальный экран
 │   ├── domain/                # ValueObject, UniqueId, Failure
 │   ├── logging/               # AppLogger (ротация в XDG state и редактирование секретов)
+│   ├── platform/              # IExternalUrlLauncher, IDirectoryPicker, MethodChannelDesktopPlatform
 │   ├── router/                # GoRouter, редирект по AuthBloc, fallback неизвестных маршрутов
 │   └── theme/
 ├── features/
@@ -137,17 +151,23 @@ lib/
 │   │   ├── application/
 │   │   ├── infrastructure/    # UsersDao, PasswordHasher (Isolate.run), SqliteAuthRepository
 │   │   └── presentation/      # AuthBloc, LoginFormCubit, RegisterFormCubit, pages
-│   └── kanban/
-│       ├── domain/            # Board, BoardList, KanbanCard, BoardDetail, IKanbanRepository
-│       ├── application/       # BoardsService, BoardDetailService
-│       ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
-│       └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), DialogActionCubit, диалоги, доска
-drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json) для SchemaVerifier
+│   ├── kanban/
+│   │   ├── domain/            # Board, BoardList, KanbanCard, BoardDetail, IKanbanRepository
+│   │   ├── application/       # BoardsService, BoardDetailService
+│   │   ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
+│   │   └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), DialogActionCubit, диалоги, доска
+│   └── settings/
+│       ├── domain/            # BackupDirectoryPath, RetentionDays, BackupSettings, BackupFilenamePolicy, BackupFailure
+│       ├── application/       # BackupService (manual + startup backup, statusStream)
+│       ├── infrastructure/    # SettingsDao, SqliteBackupSettingsRepository, SqliteBackupExecutor (Isolate.run)
+│       └── presentation/      # BackupSettingsCubit, SettingsPage, AppMenuButton, AboutAppDialog, failure mapper
+drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json, drift_schema_v2.json) для SchemaVerifier
 test/
 ├── core/
 └── features/
     ├── auth/
-    └── kanban/
+    ├── kanban/
+    └── settings/
 ```
 
 Импорты только вида `package:desks/...`.
@@ -167,8 +187,9 @@ test/
 | `/splash` | ожидание проверки сессии | состояние `unknown` |
 | `/login` | вход | неавторизованный; email, пароль, переход на `/register` |
 | `/register` | регистрация | неавторизованный; email, пароль, повтор пароля |
-| `/boards` | список досок | авторизованный; сетка досок, создание/переименование/удаление досок, «Выйти» |
-| `/boards/:boardId` | канбан-доска | авторизованный; переименование/удаление открытой доски в `AppBar`, горизонтальные колонки, CRUD и DnD колонок и карточек |
+| `/boards` | список досок | авторизованный; сетка досок, создание/переименование/удаление досок, «Выйти», меню |
+| `/boards/:boardId` | канбан-доска | авторизованный; переименование/удаление открытой доски в `AppBar`, горизонтальные колонки, CRUD и DnD колонок и карточек, меню |
+| `/settings` | настройки | авторизованный; раздел «Резервное копирование» (включение, каталог, запуск при старте, срок хранения, ручной запуск) |
 
 Редиректы (включая неизвестные маршруты) и все сценарии Auth заданы в `openspec/specs/auth/spec.md`. Чужая или отсутствующая доска на `/boards/:boardId` (или удаление открытой доски) возвращает пользователя на `/boards`.
 
@@ -216,6 +237,14 @@ CREATE TABLE cards (
 CREATE INDEX idx_boards_owner_created ON boards(owner_id, created_at DESC);
 CREATE INDEX idx_lists_board_pos ON board_lists(board_id, position);
 CREATE INDEX idx_cards_list_pos ON cards(list_id, position);
+
+CREATE TABLE backup_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
+    directory_path TEXT NOT NULL DEFAULT '',
+    backup_on_startup INTEGER NOT NULL DEFAULT 0 CHECK (backup_on_startup IN (0, 1)),
+    retention_days INTEGER NOT NULL DEFAULT 30 CHECK (retention_days >= 1 AND retention_days <= 3650)
+);
 ```
 
 Сортировки: списки и карточки — `ORDER BY position ASC, id ASC`; доски — `WHERE owner_id = ? ORDER BY created_at DESC, id ASC`. Ограничения `UNIQUE` на `position` нет.

@@ -16,7 +16,7 @@ alwaysApply: true
 - Keep Linux `APPLICATION_ID = ru.itwk.desks` for Release (`ru.itwk.desks.dev` for Debug/Profile) and `BINARY_NAME = desks`.
 
 ## DDD, Style & TDD
-- Layers: `domain` (pure Dart, `fpdart`/`freezed` only) -> `application` (3 services: `AuthService`, `BoardsService`, `BoardDetailService`) -> `infrastructure` -> `presentation`.
+- Layers: `domain` (pure Dart, `fpdart`/`freezed` only) -> `application` (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) -> `infrastructure` -> `presentation`.
 - Imports must always use `package:desks/...`. Format with `dart format --line-length 80` and satisfy `very_good_analysis` + strict analyzer flags.
 - Presentation maps typed `Failure` values 1-to-1 to Russian strings from `openspec/specs/`; never parse exception messages in UI and never set `TextField.maxLength` (domain validates `String.length`).
 - Follow Red -> Green -> Refactor; cover every OpenSpec `Scenario:` with a test whose `group`/`test` name traces back to that `Requirement`/`Scenario`, and mark completed steps `[x]` in `openspec/tasks.md`.

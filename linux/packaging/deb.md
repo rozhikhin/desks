@@ -29,7 +29,7 @@ sudo apt-get install -y binutils dpkg libsecret-1-dev
 
 ## Быстрая воспроизводимая сборка (рекомендуется)
 
-Используйте скрипт [tool/build_deb.sh](../../tool/build_deb.sh): он читает версию из `pubspec.yaml`, собирает релизный бандл (если не передан `--skip-build`), проверяет наличие `libsqlite3.so`, вычисляет `Depends: libc6 (>= ...)`, добавляет `DEBIAN/postinst` и `DEBIAN/postrm` для обновления кэша иконок и меню, упаковывает `.deb` и считает `.sha256` (а при наличии `lintian` запускает его проверку):
+Используйте скрипт [tool/build_deb.sh](../../tool/build_deb.sh): он читает версию из `pubspec.yaml`, собирает релизный бандл с `--dart-define=DESKS_APP_VERSION=${VERSION}` (если не передан `--skip-build`), проверяет наличие `libsqlite3.so`, вычисляет `Depends: libc6 (>= ...)`, добавляет `DEBIAN/postinst` и `DEBIAN/postrm` для обновления кэша иконок и меню, упаковывает `.deb` и считает `.sha256` (а при наличии `lintian` запускает его проверку):
 
 ```bash
 ./tool/build_deb.sh
@@ -48,13 +48,13 @@ sudo apt-get install -y binutils dpkg libsecret-1-dev
 ### 1. Собрать релизный бандл Flutter
 
 ```bash
-flutter build linux --release
+flutter build linux --release --dart-define=DESKS_APP_VERSION=1.1.0
 ```
 
 ### 2. Подготовить структуру пакета
 
 ```bash
-VERSION=1.0.2
+VERSION=1.1.0
 PKG="build/deb/desks_${VERSION}_amd64"
 
 rm -rf "$PKG"
@@ -127,7 +127,7 @@ chmod 0644 \
 dpkg-deb --root-owner-group --build "$PKG"
 ```
 
-Готовый файл появится по пути `build/deb/desks_1.0.2_amd64.deb` (каталог `build/` уже в `.gitignore`).
+Готовый файл появится по пути `build/deb/desks_1.1.0_amd64.deb` (каталог `build/` уже в `.gitignore`).
 
 ## Хранение и публикация релизов (`.deb`)
 
@@ -164,14 +164,14 @@ gh release create "v${VERSION}" \
 ### Установка
 
 ```bash
-sudo apt install ./build/deb/desks_1.0.2_amd64.deb
+sudo apt install ./build/deb/desks_1.1.0_amd64.deb
 ```
 
 Проверка содержимого и метаданных пакета до установки:
 
 ```bash
-dpkg-deb --info build/deb/desks_1.0.2_amd64.deb
-dpkg-deb --contents build/deb/desks_1.0.2_amd64.deb
+dpkg-deb --info build/deb/desks_1.1.0_amd64.deb
+dpkg-deb --contents build/deb/desks_1.1.0_amd64.deb
 ```
 
 ### Обновление и откат

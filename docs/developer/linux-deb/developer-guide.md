@@ -1,7 +1,7 @@
 # Desks — Руководство разработчика
 
 **Платформа:** Linux Desktop (`.deb` — Ubuntu 22.04 / 24.04 LTS, `x64`, Flutter Linux)  
-**Актуальная версия приложения:** `1.0.2+3` (схема БД: `schemaVersion = 1`)  
+**Актуальная версия приложения:** `1.1.0+4` (схема БД: `schemaVersion = 2`)  
 **SDK:** Flutter `>=3.50.0 <4.0.0`, Dart `^3.14.0`
 
 ---
@@ -11,7 +11,7 @@
 **Desks** — локальный офлайн-канбан с личными учётными записями, локальной базой SQLite (`drift`) и хранением сессии в системном GNOME Keyring (`flutter_secure_storage`). Проект построен на четырёх взаимосвязанных инженерных принципах:
 
 1. **SDD (Specification-Driven Development / OpenSpec):** спецификации в `openspec/` являются единственным источником правды (**SSOT**) для продуктовых правил, границ MVP, валидации, математики позиций, контрактов операций, схемы данных и точных русских строк интерфейса. При любом расхождении кода и документации приоритет имеет `openspec/`.
-2. **DDD (Domain-Driven Design):** разделение на ограниченные контексты (`core`, `auth`, `kanban`) и четыре слоя (`domain`, `application`, `infrastructure`, `presentation`) с инверсией зависимостей к чистому домену.
+2. **DDD (Domain-Driven Design):** разделение на ограниченные контексты (`core`, `auth`, `kanban`, `settings`) и четыре слоя (`domain`, `application`, `infrastructure`, `presentation`) с инверсией зависимостей к чистому домену.
 3. **TDD (Test-Driven Development):** цикл *Red → Green → Refactor*; каждый сценарий `Given/When/Then` из `openspec/specs/` покрыт тестами со ссылкой на соответствующий `Requirement` / `Scenario`.
 4. **Style Guide (Effective Dart):** строгий статический анализ (`very_good_analysis` + `strict-casts`, `strict-inference`, `strict-raw-types`), единое форматирование (`dart format --line-length 80`) и только пакетные импорты (`package:desks/...`).
 
@@ -71,6 +71,7 @@ flutter run -d linux
 | База данных SQLite | `~/.local/share/ru.itwk.desks.dev/app.db` | `~/.local/share/ru.itwk.desks/app.db` |
 | Ключ сессии GNOME Keyring | `current_user_id.dev` | `current_user_id` |
 | Ротируемый лог (`AppLogger`) | `$XDG_STATE_HOME/ru.itwk.desks.dev/desks.log` | `$XDG_STATE_HOME/ru.itwk.desks/desks.log` |
+| Префикс файлов резервных копий | `desks-dev-backup-<UTC>.db` | `desks-backup-<UTC>.db` |
 
 ---
 
@@ -90,21 +91,24 @@ flutter run -d linux
 │   ├── screenshots/linux-deb/  # Реальные скриншоты Flutter UI (Linux .deb)
 │   ├── user/linux-deb/         # Руководство пользователя (.md и .pdf)
 │   └── developer/linux-deb/    # Руководство разработчика (.md и .pdf)
-├── drift_schemas/              # Эталонные снимки схемы БД (drift_schema_v1.json)
+├── drift_schemas/              # Эталонные снимки схемы БД (drift_schema_v1.json, v2.json)
 ├── lib/
-│   ├── main.dart               # buildRootApp(): bootstrap -> БД -> DI -> DesksApp
+│   ├── main.dart               # buildRootApp(): bootstrap -> БД -> DI -> Auth + startup backup
 │   ├── app.dart                # DesksApp (Providers, AuthBloc, MaterialApp.router)
 │   ├── core/
-│   │   ├── database/           # AppDatabase, tables, DatabaseBootstrap, FatalErrorApp
+│   │   ├── config/             # AppInfo (версия из pubspec.yaml, GitHub URL документации)
+│   │   ├── database/           # AppDatabase (v2), tables, DatabaseBootstrap, FatalErrorApp
 │   │   ├── di/                 # injection.dart (ручная регистрация GetIt)
 │   │   ├── domain/             # UniqueId, ValueObject, Failure, ValueFailure
 │   │   ├── logging/            # AppLogger (ротация и редактирование секретов)
+│   │   ├── platform/           # IExternalUrlLauncher, IDirectoryPicker, GTK3 MethodChannel
 │   │   ├── router/             # createAppRouter() (GoRouter + редиректы AuthBloc)
 │   │   └── theme/              # AppTheme.light() (Material 3)
 │   └── features/
 │       ├── auth/               # domain / application / infrastructure / presentation
-│       └── kanban/             # domain / application / infrastructure / presentation
-├── linux/                      # GTK/C++ раннер (single-instance) и packaging/icons/
+│       ├── kanban/             # domain / application / infrastructure / presentation
+│       └── settings/           # domain / application / infrastructure / presentation (бэкап, меню)
+├── linux/                      # GTK/C++ раннер (single-instance, desktop_platform_channel) и icons/
 ├── test/                       # Unit-, widget-, DB-, migration- и fixture-тесты
 ├── integration_test/           # E2E-тесты на Linux
 └── tool/                       # build_deb.sh, build_docs.sh, build_docs_pdf.py,
@@ -113,21 +117,22 @@ flutter run -d linux
 
 ### Слои DDD и правила зависимостей
 
-1. **`domain/` (чистый Dart):** запрещены импорты `package:flutter/...` и `drift`. Разрешены `fpdart` и `freezed`.
-   * **Value Objects:** `UniqueId` (UUID v4, `UniqueId.fromUniqueString`), `EmailAddress` (`trim` + `lowercase`, `<= 254`, regex `^[^@\s]+@[^@\s]+\.[^@\s]+$`), `Password` (без `trim`, `8..128`, маскирует `failedValue: '***'` и `toString()`), `BoardTitle`, `ListTitle`, `CardTitle` (`trim`, `1..100`), `CardDescription` (`trim`, `0..2000`, сохраняет внутренние `\n`), `BoardColor` (8 hex-цветов), `Position` (`isFinite && > 0`).
-   * **Сущности и агрегаты:** `User`, `Board`, `BoardList`, `KanbanCard`, а также проекция чтения `BoardDetail` (`Board` + `List<BoardListWithCards>`).
-   * **Порты и ошибки:** `IAuthRepository`, `IKanbanRepository`, `AuthFailure`, `KanbanFailure`.
-   * **Математика порядка:** `PositionCalculator`.
-2. **`application/` (три связных сервиса):**
-   * `AuthService` — `register`, `login`, `getCurrentUser`, `logout`, `dispose`, broadcast-поток `sessionChanges` (`authenticated`, `unauthenticated`, `registrationPersistenceFailed`), сериализация операций с сессией.
+1. **`domain/` (чистый Dart):** запрещены импорты `package:flutter/...`, `dart:io` и `drift`. Разрешены `fpdart` и `freezed`.
+   * **Value Objects:** `UniqueId`, `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath` (абсолютный путь Linux `1..4096`), `RetentionDays` (`1..3650`, default `30`).
+   * **Сущности и политики:** `User`, `Board`, `BoardList`, `KanbanCard`, `BoardDetail`, `BackupSettings`, `BackupResult`, `PositionCalculator`, `BackupFilenamePolicy`.
+   * **Порты и ошибки:** `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `AuthFailure`, `KanbanFailure`, `BackupFailure`.
+2. **`application/` (четыре связных сервиса):**
+   * `AuthService` — `register`, `login`, `getCurrentUser`, `logout`, `dispose`, broadcast-поток `sessionChanges`, сериализация операций с сессией.
    * `BoardsService` — `watchBoards`, `createBoard`, `renameBoard`, `deleteBoard`.
    * `BoardDetailService` — `watchBoard`, `createList`, `renameList`, `deleteList`, `reorderLists`, `createCard`, `updateCard`, `deleteCard`, `moveCard`.
-3. **`infrastructure/`:** `AppDatabase`, `DatabaseBootstrap`, `UsersDao`, `KanbanDao`, `PasswordHasher`, `SecureSessionStorage`, `SqliteAuthRepository`, `SqliteKanbanRepository`, мапперы. Все исключения SQLite и `libsecret` перехватываются и переводятся в типизированные `Failure`.
+   * `BackupService` — `loadSettings`, `saveSettings`, `runManualBackup`, `runStartupBackupIfEnabled`, `statusStream` (`BackupRunStatus`), `dispose`.
+3. **`infrastructure/`:** `AppDatabase`, `DatabaseBootstrap`, `UsersDao`, `KanbanDao`, `SettingsDao`, `PasswordHasher`, `SecureSessionStorage`, `SqliteAuthRepository`, `SqliteKanbanRepository`, `SqliteBackupSettingsRepository`, `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `MethodChannelDesktopPlatform`. Все исключения SQLite, ФС и `libsecret` перехватываются и переводятся в типизированные `Failure`.
 4. **`presentation/`:**
-   * `AuthBloc` (`unknown`, `authenticated(user, isLoggingOut, failure)`, `unauthenticated(failure)`), `LoginFormCubit`, `RegisterFormCubit`.
-   * `BoardsBloc`, `BoardDetailBloc` (обрабатывает события перестановки через `sequential()` из `bloc_concurrency`), `DialogActionCubit` (единое управление отправкой, ошибками и блокировкой закрытия во всех 7 диалогах).
-   * `GoRouter` (`lib/core/router/app_router.dart`): маршруты `/splash`, `/login`, `/register`, `/boards`, `/boards/:boardId` с валидацией UUID `boardId` и fallback неизвестных путей.
-   * Мапперы `auth_failure_mapper.dart` и `kanban_failure_mapper.dart`: переводят `Failure` 1-в-1 в русские строки из `openspec/specs/`. UI **никогда** не парсит тексты исключений и **никогда** не ставит `TextField.maxLength`.
+   * `AuthBloc`, `LoginFormCubit`, `RegisterFormCubit`.
+   * `BoardsBloc`, `BoardDetailBloc` (`sequential()`), `DialogActionCubit`.
+   * `BackupSettingsCubit`, `SettingsPage`, `AppMenuButton`, `AboutAppDialog`.
+   * `GoRouter` (`lib/core/router/app_router.dart`): маршруты `/splash`, `/login`, `/register`, `/boards`, `/boards/:boardId`, `/settings` (защищённый) с валидацией UUID `boardId` и fallback неизвестных путей.
+   * Мапперы `auth_failure_mapper.dart`, `kanban_failure_mapper.dart` и `backup_failure_mapper.dart`: переводят `Failure` 1-в-1 в русские строки из `openspec/specs/`. UI **никогда** не парсит тексты исключений и **никогда** не ставит `TextField.maxLength`.
 
 ### Дисциплина зависимостей (`pubspec.yaml`)
 
@@ -146,7 +151,7 @@ flutter run -d linux
 
 ## 4. База данных, `DatabaseBootstrap` и миграции
 
-### Логическая и физическая схема (`schemaVersion = 1`)
+### Логическая и физическая схема (`schemaVersion = 2`)
 
 ![ER-диаграмма модели данных Desks](../../assets/diagrams/data-model-er.png)
 
@@ -156,7 +161,8 @@ flutter run -d linux
 * Каскадное удаление `ON DELETE CASCADE` на всех внешних ключах (`boards.owner_id`, `board_lists.board_id`, `cards.list_id`).
 * Регистронезависимая уникальность email обеспечивается `UNIQUE COLLATE NOCASE`.
 * Ограничения `UNIQUE` на `position` намеренно нет — детерминированный порядок гарантирует тай-брейк `id ASC`.
-* Единый источник версии схемы — `AppDatabase.latestSchemaVersion` (сейчас `1`). Эталонный снимок хранится в `drift_schemas/drift_schema_v1.json`.
+* Синглтон-таблица `backup_settings` (`CHECK (id = 1)`, `CHECK (retention_days >= 1 AND retention_days <= 3650)`) добавлена транзакционной миграцией `v1 → v2` без изменения пользовательских таблиц.
+* Единый источник версии схемы — `AppDatabase.latestSchemaVersion` (`2`). Эталонные снимки хранятся в `drift_schemas/drift_schema_v1.json` и `drift_schemas/drift_schema_v2.json`.
 
 ### Жизненный цикл запуска (`buildRootApp` и `DatabaseBootstrap`)
 
@@ -208,10 +214,18 @@ flutter run -d linux
 * **Маскирование секретов:** `Password` заменяет `failedValue` на `'***'` и скрывает значение в `toString()`; `LoginFormState` / `RegisterFormState` скрывают пароли в `toString()`; `AppLogger` редактирует `pbkdf2_sha256$...` и поля `password` / `passwordHash` / `confirmPassword`.
 * **GNOME Keyring (`SecureSessionStorage`):** используется `flutter_secure_storage` (`libsecret`). Фолбэк в открытый файл категорически запрещён. Операции сессии сериализованы в `AuthService`, а события доставляются в `AuthBloc` через `sessionChanges` (даже если экран формы уже закрыт во время хеширования).
 
-### Linux GTK Runner и диагностическое логирование
+### Резервное копирование БД (`SqliteBackupExecutor` и `BackupService`)
+
+* **Критичные файлы:** единственный критичный файл — `app.db` (содержит `users`, `boards`, `board_lists`, `cards`, `backup_settings`). Ключ GNOME Keyring в файл не выгружается; логи `desks.log*` и служебные `pre-migration-v*` не копируются.
+* **Безопасность, права и изоляция:** `SqliteBackupExecutor` выполняется в `Isolate.run(...)`, открывает исходный `app.db` в `OpenMode.readOnly` с `PRAGMA busy_timeout = 5000`, создаёт уникальный временный файл `<target>.<pid>.<nonce>.tmp` (`exclusive: true`) и ограничивает его правами `0600` до записи данных, копирует через `source.backup(dest)`, проверяет `.tmp` через `PRAGMA quick_check == 'ok'` и атомарно переименовывает его в `<prefix>-YYYYMMDDTHHMMSSZ.db` (`desks-backup` в Release, `desks-dev-backup` в Debug/Profile). Вновь создаваемые каталоги резервных копий получают права `0700` (права уже существующих каталогов не меняются); на non-POSIX ФС (FAT32/exFAT/NTFS) сбой `chmod` логируется предупреждением без прерывания бэкапа. Ошибки `FileSystemException` классифицируются по `osError.errorCode` (`EPERM`/`ENOENT`/`EACCES`/`ENOTDIR`/`EROFS` → `directoryNotAccessible`, прочие, например `ENOSPC`, → `backupFailed`).
+* **Политика хранения (`BackupFilenamePolicy`):** удаление устаревших копий (`timestamp < nowUtc - retentionDays`) выполняется строго **после** успешного создания новой копии и затрагивает только файлы своего префикса; при сбое копирования старые копии не трогаются, а `.tmp`-артефакты удаляются.
+* **Синхронизация, главный переключатель и строгий ручной запуск:** в `BackupService` флаг `_isRunning` выставляется синхронно до первого `await` (и снимается в `finally`), исключая гонку между `runStartupBackupIfEnabled()` и `runManualBackup()`. При `isEnabled == false` поля и кнопка ручного бэкапа отключены в UI, а `BackupService` блокирует и ручной (`BackupFailure.backupDisabled`), и стартовый (`Right(None())`) запуск. Кнопка **«Создать резервную копию сейчас»** работает строго по уже сохранённым настройкам: пока `BackupSettingsState.hasUnsavedChanges == true`, кнопка отключена, а `BackupSettingsCubit.runManualBackup()` не выполняет неявного сохранения. При `isEnabled && backupOnStartup` `main.dart` запускает `unawaited(sl<BackupService>().runStartupBackupIfEnabled())` после успешного открытия БД и регистрации DI.
+
+### Linux GTK Runner, нативный канал и диагностическое логирование
 
 * **Один экземпляр (`linux/runner/my_application.cc`):** `GtkApplication` создаётся без `G_APPLICATION_NON_UNIQUE`. Повторный запуск переводит фокус на существующее окно через `gtk_window_present` (с отложенным показом `present_after_first_frame`, если активация пришла до сигнала `first-frame`) и защищён от `argc == 0`.
-* **Окно и иконка:** стартовый размер `1280×720`, заголовок «Доски», `g_set_prgname(APPLICATION_ID)`, `gtk_window_set_icon_name(window, APPLICATION_ID)`.
+* **Нативный GTK3-канал (`linux/runner/desktop_platform_channel.{h,cc}`, `ru.itwk.desks/desktop`):** реализует `openUrl` (`gtk_show_uri_on_window`, строго для `https://`) и неблокирующий `pickDirectory` (`GtkFileChooserNative` с `GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER`) на уже подключённом `gtk+-3.0` без добавления сторонних Dart-пакетов.
+* **Окно, версия и иконка:** стартовый размер `1280×720`, заголовок «Доски», `g_set_prgname(APPLICATION_ID)`, `gtk_window_set_icon_name(window, APPLICATION_ID)`. Версия в `AppInfo` проверяется на равенство `pubspec.yaml` тестом `test/core/config/app_info_test.dart`.
 * **`AppLogger` (`lib/core/logging/app_logger.dart`):** пишет в `$XDG_STATE_HOME/<appId>/desks.log` (по умолчанию `~/.local/state/...`), ротирует при достижении `512 КБ` (до 3 архивных файлов `.1`–`.3`), никогда не выбрасывает исключения ввода-вывода и подключается к `FlutterError.onError` и `PlatformDispatcher.instance.onError`.
 
 ---
@@ -279,8 +293,8 @@ dbus-run-session -- flutter test -d linux integration_test/
 
 Что делает `tool/build_deb.sh`:
 
-1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.0.2`).
-2. Запускает `flutter build linux --release` (если не передан `--skip-build`) и проверяет наличие `desks` и `lib/libsqlite3.so`.
+1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.1.0`).
+2. Запускает `flutter build linux --release --dart-define="DESKS_APP_VERSION=${VERSION}"` (если не передан `--skip-build`) и проверяет наличие `desks` и `lib/libsqlite3.so`.
 3. Автоматически вычисляет минимально требуемую версию `libc6 (>= ...)` через `readelf -V` по ELF-бинарникам.
 4. Генерирует `DEBIAN/control`, `DEBIAN/postinst`, `DEBIAN/postrm`, ярлык `/usr/share/applications/ru.itwk.desks.desktop` и включает иконки `ru.itwk.desks.svg` и `ru.itwk.desks.png`.
 5. Упаковывает `build/deb/desks_<VERSION>_amd64.deb`, вычисляет `desks_<VERSION>_amd64.deb.sha256` и при наличии `lintian` запускает его проверку.
@@ -339,7 +353,7 @@ docs/
 
 | Задача | Команда | Результат |
 | --- | --- | --- |
-| Перегенерировать все 11 реальных скриншотов UI (Linux `.deb`) | `flutter test tool/capture_screenshots_test.dart` | `docs/screenshots/linux-deb/*.png` |
+| Перегенерировать все 15 реальных скриншотов UI (Linux `.deb`) | `flutter test tool/capture_screenshots_test.dart` | `docs/screenshots/linux-deb/*.png` |
 | Перегенерировать диаграммы архитектуры и БД | `python3 tool/generate_diagrams.py` | `docs/assets/diagrams/*.png` |
 | Пересобрать все `.pdf` из `.md` | `python3 tool/build_docs_pdf.py` | `docs/{user,developer}/<platform>/*.pdf` |
 | Пересобрать диаграммы и все `.pdf` одной командой | `./tool/build_docs.sh` | Диаграммы + все `.pdf` |
