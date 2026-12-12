@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/database_bootstrap_failure.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' show immutable;
@@ -60,19 +61,32 @@ final class DatabaseBootstrapResult {
 /// create an empty database (only a missing parent directory). Copies use
 /// the SQLite backup API, not `File.copy`.
 final class DatabaseBootstrap {
-  /// [targetSchemaVersion] defaults to the initial schema version `1`.
+  /// [targetSchemaVersion] defaults to [AppDatabase.latestSchemaVersion].
   ///
   /// [openAction] defaults to `OpenMode.readWrite` so SQLite can finish
   /// crash-recovery (hot `-journal` or WAL/`-shm`) before `PRAGMA quick_check`.
   /// [backupAction] defaults to `source.backup(dest).drain<void>()`.
   /// [migrationRunner] is called only after a successful backup.
+  /// [clock] provides UTC timestamps when archiving completed backups.
   new({
-    this.targetSchemaVersion = 1,
+    this.targetSchemaVersion = AppDatabase.latestSchemaVersion,
     DatabaseBackupAction? backupAction,
     this.migrationRunner,
     DatabaseOpenAction? openAction,
+    DateTime Function()? clock,
   }) : backupAction = backupAction ?? _defaultBackup,
-       openAction = openAction ?? _defaultOpen;
+       openAction = openAction ?? _defaultOpen,
+       _clock = clock ?? DateTime.now;
+
+  /// Path to the active pre-migration backup for [dbPath] and [userVersion].
+  static String preMigrationBackupPath(String dbPath, int userVersion) {
+    return '$dbPath.pre-migration-v$userVersion';
+  }
+
+  /// Path to the pending-migration marker for [dbPath] and [userVersion].
+  static String migrationMarkerPath(String dbPath, int userVersion) {
+    return '$dbPath.migration-in-progress-v$userVersion';
+  }
 
   /// Schema version this build can open and migrate to.
   final int targetSchemaVersion;
@@ -83,8 +97,10 @@ final class DatabaseBootstrap {
   /// Injected so tests can fail the copy without touching `app.db`.
   final DatabaseBackupAction backupAction;
 
-  /// Injected transactional migration. Drift supplies this in production.
+  /// Injected transactional migration.
   final DatabaseMigrationRunner? migrationRunner;
+
+  final DateTime Function() _clock;
 
   static Database _defaultOpen(String dbPath) {
     return sqlite3.open(dbPath, mode: OpenMode.readWrite);
@@ -101,7 +117,13 @@ final class DatabaseBootstrap {
     String dbPath,
   ) async {
     final databaseFile = File(dbPath);
-    if (!databaseFile.existsSync()) {
+    final bool fileExists;
+    try {
+      fileExists = databaseFile.existsSync();
+    } on FileSystemException catch (error) {
+      return _openFailed(dbPath, error.toString());
+    }
+    if (!fileExists) {
       return _missingFile(databaseFile);
     }
 
@@ -131,6 +153,14 @@ final class DatabaseBootstrap {
       case _BootstrapReady(:final result):
         return Right(result);
       case _BootstrapNeedsMigration(:final previousVersion, :final backupPath):
+        if (migrationRunner == null) {
+          return Right(
+            DatabaseBootstrapResult(
+              previousVersion: previousVersion,
+              backupPath: backupPath,
+            ),
+          );
+        }
         final migrationFailure = await _migrationFailure(
           dbPath: dbPath,
           fromVersion: previousVersion,
@@ -139,25 +169,56 @@ final class DatabaseBootstrap {
         if (migrationFailure != null) {
           return Left(migrationFailure);
         }
+        final archivedPath = await markMigrationSucceeded(
+          dbPath: dbPath,
+          fromVersion: previousVersion,
+        );
         return Right(
           DatabaseBootstrapResult(
             previousVersion: previousVersion,
-            backupPath: backupPath,
+            backupPath: archivedPath ?? backupPath,
           ),
         );
     }
+  }
+
+  /// Archives `pre-migration-v<fromVersion>` with a UTC timestamp and removes
+  /// the pending-migration marker once schema migration completes.
+  Future<String?> markMigrationSucceeded({
+    required String dbPath,
+    required int fromVersion,
+  }) async {
+    final backupPath = preMigrationBackupPath(dbPath, fromVersion);
+    final backupFile = File(backupPath);
+    String? archivedPath;
+    if (backupFile.existsSync()) {
+      final stamp = _formatUtcTimestamp(_clock().toUtc());
+      var candidate = '$backupPath-$stamp';
+      var suffix = 1;
+      while (File(candidate).existsSync()) {
+        candidate = '$backupPath-$stamp-$suffix';
+        suffix++;
+      }
+      backupFile.renameSync(candidate);
+      archivedPath = candidate;
+    }
+    final markerFile = File(migrationMarkerPath(dbPath, fromVersion));
+    if (markerFile.existsSync()) {
+      markerFile.deleteSync();
+    }
+    return archivedPath;
   }
 
   Either<DatabaseBootstrapFailure, DatabaseBootstrapResult> _missingFile(
     File databaseFile,
   ) {
     final parent = databaseFile.parent;
-    if (!parent.existsSync()) {
-      try {
+    try {
+      if (!parent.existsSync()) {
         parent.createSync(recursive: true);
-      } on FileSystemException catch (error) {
-        return _openFailed(databaseFile.path, error.toString());
       }
+    } on FileSystemException catch (error) {
+      return _openFailed(databaseFile.path, error.toString());
     }
 
     return const Right(
@@ -166,14 +227,13 @@ final class DatabaseBootstrap {
   }
 
   Future<_InspectOutcome> _inspect(Database sourceDb, String dbPath) async {
-    var closed = false;
+    var closeAttempted = false;
     try {
       final outcome = await _inspectBody(sourceDb, dbPath);
+      closeAttempted = true;
       try {
         sourceDb.close();
-        closed = true;
       } on Exception catch (closeError) {
-        closed = true;
         if (outcome is! _BootstrapFailed) {
           return _BootstrapFailed(
             DatabaseBootstrapFailure.openFailed(
@@ -185,7 +245,7 @@ final class DatabaseBootstrap {
       }
       return outcome;
     } finally {
-      if (!closed) {
+      if (!closeAttempted) {
         try {
           sourceDb.close();
         } on Exception {
@@ -225,7 +285,18 @@ final class DatabaseBootstrap {
         );
       }
 
-      if (userVersion <= 0 || userVersion == targetSchemaVersion) {
+      if (userVersion <= 0) {
+        return _BootstrapFailed(
+          DatabaseBootstrapFailure.corruptedDatabase(
+            dbPath: dbPath,
+            message:
+                'Existing database has invalid PRAGMA user_version '
+                '($userVersion).',
+          ),
+        );
+      }
+
+      if (userVersion == targetSchemaVersion) {
         return _BootstrapReady(
           DatabaseBootstrapResult(
             previousVersion: userVersion,
@@ -322,13 +393,15 @@ final class DatabaseBootstrap {
     required String dbPath,
     required int userVersion,
   }) async {
-    final backupPath = '$dbPath.pre-migration-v$userVersion';
+    final backupPath = preMigrationBackupPath(dbPath, userVersion);
     final tmpPath = '$backupPath.tmp';
-    final backupFile = File(backupPath);
+    final markerFile = File(migrationMarkerPath(dbPath, userVersion));
 
     final bool keepExisting;
     try {
-      keepExisting = backupFile.existsSync() && backupFile.lengthSync() > 0;
+      keepExisting =
+          markerFile.existsSync() &&
+          _isValidBackup(backupPath, expectedUserVersion: userVersion);
     } on FileSystemException catch (error) {
       return _backupFailure(dbPath, backupPath, error);
     }
@@ -350,7 +423,18 @@ final class DatabaseBootstrap {
       await backupAction(source, destination);
       destination.close();
       destination = null;
+      if (!_isValidBackup(tmpPath, expectedUserVersion: userVersion)) {
+        _deleteArtifacts(tmpPath);
+        return _backupFailure(
+          dbPath,
+          backupPath,
+          'Created backup failed integrity verification.',
+        );
+      }
       File(tmpPath).renameSync(backupPath);
+      markerFile.writeAsStringSync(
+        'from=$userVersion\nto=$targetSchemaVersion\n',
+      );
       return Right(backupPath);
     } on Exception catch (error) {
       final opened = destination;
@@ -374,6 +458,39 @@ final class DatabaseBootstrap {
     }
   }
 
+  bool _isValidBackup(
+    String candidatePath, {
+    required int expectedUserVersion,
+  }) {
+    final file = File(candidatePath);
+    if (!file.existsSync() || file.lengthSync() <= 0) {
+      return false;
+    }
+    Database? candidate;
+    try {
+      candidate = sqlite3.open(candidatePath, mode: OpenMode.readOnly);
+      final quickCheck = candidate.select('PRAGMA quick_check;');
+      if (quickCheck.length != 1 ||
+          quickCheck.first.values.isEmpty ||
+          quickCheck.first.values.first != 'ok') {
+        return false;
+      }
+      final versionRows = candidate.select('PRAGMA user_version;');
+      if (versionRows.length != 1 || versionRows.first.values.isEmpty) {
+        return false;
+      }
+      return versionRows.first.values.first == expectedUserVersion;
+    } on Object {
+      return false;
+    } finally {
+      try {
+        candidate?.close();
+      } on Object {
+        // Ignore close failures during probe.
+      }
+    }
+  }
+
   Future<DatabaseBootstrapFailure?> _migrationFailure({
     required String dbPath,
     required int fromVersion,
@@ -390,7 +507,7 @@ final class DatabaseBootstrap {
         fromVersion: fromVersion,
         toVersion: toVersion,
       );
-    } on Exception catch (error) {
+    } on Object catch (error) {
       return DatabaseBootstrapFailure.migrationFailed(
         dbPath: dbPath,
         fromVersion: fromVersion,
@@ -414,6 +531,13 @@ final class DatabaseBootstrap {
       }
     }
   }
+}
+
+String _formatUtcTimestamp(DateTime utc) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  final year = utc.year.toString().padLeft(4, '0');
+  return '$year${two(utc.month)}${two(utc.day)}'
+      'T${two(utc.hour)}${two(utc.minute)}${two(utc.second)}Z';
 }
 
 Either<DatabaseBootstrapFailure, T> _corrupted<T>(

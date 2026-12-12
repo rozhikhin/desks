@@ -20,6 +20,9 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthFailureCleared>(_onFailureCleared);
     on<AuthLogoutRequested>(_onLogoutRequested);
     _sessionSubscription = _authService.sessionChanges.listen((change) {
+      if (isClosed) {
+        return;
+      }
       switch (change) {
         case SessionAuthenticated(:final user):
           add(AuthEvent.signedIn(user));
@@ -115,8 +118,16 @@ final class AuthBloc extends Bloc<AuthEvent, AuthState> {
         return;
       }
       result.match(
-        (failure) => emit(AuthState.authenticated(user, failure: failure)),
-        (_) => emit(const AuthState.unauthenticated()),
+        (failure) {
+          final latest = state;
+          if (latest is AuthAuthenticated && latest.user == user) {
+            emit(AuthState.authenticated(user, failure: failure));
+          }
+        },
+        (_) {
+          // Successful logout publishes SessionChange.unauthenticated() on
+          // AuthService.sessionChanges, so AuthSignedOut owns the transition.
+        },
       );
     } finally {
       _logoutInFlight = false;

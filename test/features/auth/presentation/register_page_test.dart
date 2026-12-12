@@ -171,6 +171,31 @@ void main() {
       },
     );
 
+    testWidgets(
+      'Enter (next) в полях Email и Пароль не отправляет форму досрочно',
+      (tester) async {
+        final flow = AuthFlow(location: '/register');
+        addTearDown(flow.dispose);
+        await flow.pump(tester);
+
+        await tester.enterText(fieldLabeled('Email'), 'user@example.com');
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pump();
+        await tester.enterText(fieldLabeled('Пароль'), 'Secret123!');
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pump();
+
+        expect(find.text('Введите пароль'), findsNothing);
+        verifyNever(
+          () => flow.service.register(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+            confirmPassword: any(named: 'confirmPassword'),
+          ),
+        );
+      },
+    );
+
     for (final entry in <AuthFailure, String>{
       const AuthFailure.invalidEmail(): 'Введите корректный email',
       const AuthFailure.invalidPassword():
@@ -302,8 +327,8 @@ void main() {
     });
 
     testWidgets(
-      'unmounting RegisterPage before registrationSessionFailure still '
-      'updates AuthBloc',
+      'Scenario: Сбой сохранения сессии после закрытия формы регистрации — '
+      'размонтирование RegisterPage всё равно обновляет AuthBloc',
       (tester) async {
         registerFallbackValue(EmailAddress('user@example.com'));
         registerFallbackValue(Password('Secret123!'));

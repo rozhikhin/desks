@@ -1,6 +1,6 @@
 # План атомарных задач (Этапы 0–4)
 
-Этот файл разбивает реализацию из `desks_flutter.md` на **18 атомарных шагов**, рассчитанных на выполнение агентскими сессиями (в том числе быстрыми и бюджетными моделями).
+Этот файл разбивает реализацию из `desks_flutter.md` на **18 атомарных шагов MVP** (`T-01…T-18`) и последующие задачи патч-релизов (`T-19…T-21`), рассчитанные на выполнение агентскими сессиями (в том числе быстрыми и бюджетными моделями).
 
 ## Правила работы по шагам
 
@@ -45,14 +45,14 @@
 
 Нельзя делать резервную копию внутри Drift `onUpgrade` (там уже открыта транзакция) и нельзя копировать `app.db` через `File.copy` (риск несогласованного снапшота в WAL). Порядок в `DatabaseBootstrap`:
 
-1. Если `app.db` уже существует — открыть сырой хендл через `package:sqlite3` (`sqlite3.open(dbPath)`).
-2. Выполнить `PRAGMA quick_check;` — при любом результате, отличном от `ok`, закрыть хендл и вернуть фатальную ошибку (не трогая `app.db`).
-3. Прочитать `PRAGMA user_version;`.
+1. Если `app.db` уже существует — проверить `lengthSync() > 0` и открыть сырой хендл через `package:sqlite3` в режиме `OpenMode.readWrite`, чтобы SQLite мог выполнить штатный crash-recovery (горячий `-journal` или WAL/`-wal`/`-shm`).
+2. Выполнить `PRAGMA quick_check;` — при ошибке или результате, отличном от `ok`, классифицировать `SqliteException` по первичному `resultCode` (`SQLITE_CORRUPT`/`SQLITE_NOTADB` → `corruptedDatabase`, операционные ошибки вроде `SQLITE_BUSY`/`SQLITE_LOCKED`/`SQLITE_READONLY*`/`SQLITE_PERM`/`SQLITE_IOERR`/`SQLITE_CANTOPEN` → `openFailed`), закрыть хендл и вернуть фатальную ошибку (не перезаписывая `app.db`).
+3. Сразу перевести соединение в `PRAGMA query_only = ON;` и прочитать `PRAGMA user_version;`.
 4. Если `0 < userVersion < targetSchemaVersion`:
    * Проверить `app.db.pre-migration-v$userVersion`: если файл существует и его размер `> 0`, **не перезаписывать** его.
-   * Иначе открыть целевую БД `sqlite3.open(tmpPath)` (`app.db.pre-migration-v$userVersion.tmp`), прогнать `sourceDb.backup(destDb)` до конца, вызвать `destDb.dispose()`, затем атомарно `File(tmpPath).renameSync(backupPath)`.
-   * При любой ошибке удалить `.tmp` (если создан), закрыть хендлы и вернуть фатальную ошибку.
-5. Закрыть сырой `sourceDb.dispose()` **до** открытия Drift `NativeDatabase(File(dbPath))`.
+   * Иначе открыть целевую БД `sqlite3.open(tmpPath)` (`app.db.pre-migration-v$userVersion.tmp`), прогнать `sourceDb.backup(destDb)` до конца, вызвать `destDb.close()`, затем атомарно `File(tmpPath).renameSync(backupPath)`.
+   * При любой ошибке удалить `.tmp` (и sidecar-файлы), закрыть хендлы и вернуть фатальную ошибку.
+5. Закрыть сырой `sourceDb.close()` **до** открытия Drift `NativeDatabase(File(dbPath))` (ошибка закрытия после успешной проверки → `openFailed`).
 6. Открыть Drift `AppDatabase` с `PRAGMA foreign_keys = ON` и выполнить `onUpgrade`.
 
 ### 2. Индекс `targetIndex` при DnD (`reorderLists` и `moveCard`)
@@ -237,7 +237,7 @@
     2. Выход → повторный вход тем же паролем.
     3. Частичный успех регистрации (SQLite ok, fake Keyring fail) → переход на `/login` с пояснением → успешный вход теми же данными.
 * **Проверка:**
-  `flutter test -d linux integration_test/`
+  `dbus-run-session -- flutter test -d linux integration_test/`
 
 ### `T-18` — Финальный аудит качества и ручная проверка на Ubuntu
 * **Читать:** `openspec/project.md`, `desks_flutter.md` (§8).

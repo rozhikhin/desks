@@ -5,6 +5,8 @@ import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/auth_failure.dart';
 import 'package:desks/features/auth/domain/email_address.dart';
+import 'package:desks/features/auth/domain/i_auth_repository.dart';
+import 'package:desks/features/auth/domain/password.dart';
 import 'package:desks/features/auth/domain/user.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
@@ -14,11 +16,18 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
 
 const _userId = '550e8400-e29b-41d4-a716-446655440000';
+const _otherUserId = '660e8400-e29b-41d4-a716-446655440001';
 
 final _user = User(
   id: const UniqueId.fromTrustedString(_userId),
   email: EmailAddress.fromTrustedString('user@example.com'),
   createdAt: DateTime.utc(2026, 12, 5, 9),
+);
+
+final _otherUser = User(
+  id: const UniqueId.fromTrustedString(_otherUserId),
+  email: EmailAddress.fromTrustedString('other@example.com'),
+  createdAt: DateTime.utc(2026, 12, 5, 10),
 );
 
 void main() {
@@ -192,7 +201,10 @@ void main() {
       'Scenario: Нажата кнопка «Выйти» — '
       'isLoggingOut, затем unauthenticated',
       setUp: () {
-        when(() => service.logout()).thenAnswer((_) async => const Right(unit));
+        when(() => service.logout()).thenAnswer((_) async {
+          sessionChanges.add(const SessionChange.unauthenticated());
+          return const Right(unit);
+        });
       },
       build: () => AuthBloc(service),
       seed: () => AuthState.authenticated(_user),
@@ -350,7 +362,90 @@ void main() {
       wait: const Duration(milliseconds: 20),
       expect: () => [AuthState.authenticated(_user)],
     );
+
+    test('реальный AuthService при logoutRequested переводит в unauthenticated '
+        'один раз через sessionChanges', () async {
+      final repository = _MockAuthRepository();
+      when(repository.logout).thenAnswer((_) async => const Right(unit));
+      final realService = AuthService(repository);
+      final bloc = AuthBloc(realService)..emit(AuthState.authenticated(_user));
+      final emitted = <AuthState>[];
+      final sub = bloc.stream.listen(emitted.add);
+      addTearDown(() async {
+        await sub.cancel();
+        await bloc.close();
+        await realService.dispose();
+      });
+
+      bloc.add(const AuthEvent.logoutRequested());
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(emitted, [
+        AuthState.authenticated(_user, isLoggingOut: true),
+        const AuthState.unauthenticated(),
+      ]);
+      verify(repository.logout).called(1);
+    });
+
+    test('ошибка logoutRequested не перезаписывает новую сессию другого '
+        'пользователя устаревшим user', () async {
+      registerFallbackValue(EmailAddress('other@example.com'));
+      registerFallbackValue(Password('Secret123!'));
+      final repository = _MockAuthRepository();
+      final loginGate = Completer<Either<AuthFailure, User>>();
+      when(
+        () => repository.login(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) => loginGate.future);
+      when(repository.logout)
+          .thenAnswer((_) async => const Left(AuthFailure.storageFailure()));
+
+      final realService = AuthService(repository);
+      final bloc = AuthBloc(realService)..emit(AuthState.authenticated(_user));
+      addTearDown(() async {
+        await bloc.close();
+        await realService.dispose();
+      });
+
+      final loginFuture = realService.login(
+        email: 'other@example.com',
+        password: 'Secret123!',
+      );
+      bloc.add(const AuthEvent.logoutRequested());
+      await Future<void>.delayed(Duration.zero);
+
+      loginGate.complete(Right(_otherUser));
+      await loginFuture;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(bloc.state, AuthState.authenticated(_otherUser));
+    });
+
+    blocTest<AuthBloc, AuthState>(
+      'ошибка logoutRequested не воскрешает сессию после unauthenticated',
+      setUp: () {
+        when(() => service.logout()).thenAnswer((_) => logoutGate.future);
+      },
+      build: () => AuthBloc(service),
+      seed: () => AuthState.authenticated(_user),
+      act: (bloc) async {
+        bloc.add(const AuthEvent.logoutRequested());
+        await Future<void>.delayed(Duration.zero);
+        sessionChanges.add(const SessionChange.unauthenticated());
+        await Future<void>.delayed(Duration.zero);
+        logoutGate.complete(const Left(AuthFailure.storageFailure()));
+      },
+      wait: const Duration(milliseconds: 10),
+      expect: () => [
+        AuthState.authenticated(_user, isLoggingOut: true),
+        const AuthState.unauthenticated(),
+      ],
+    );
   });
 }
 
 final class _MockAuthService extends Mock implements AuthService;
+
+final class _MockAuthRepository extends Mock implements IAuthRepository;

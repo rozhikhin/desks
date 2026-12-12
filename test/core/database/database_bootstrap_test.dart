@@ -97,27 +97,41 @@ void main() {
       _expectDatabase(path: dbPath, userVersion: 1, names: const ['alpha']);
     });
 
-    test('Scenario: существующая база с user_version 0 — '
-        'Right без резервной копии', () async {
-      _createDatabase(path: dbPath, userVersion: 0, names: const ['alpha']);
-      final before = File(dbPath).readAsBytesSync();
-      final hooks = _HookCounters();
+    test(
+      'Scenario: существующая база с user_version <= 0 — '
+      'corruptedDatabase, без резервной копии и без изменения app.db',
+      () async {
+        for (final version in <int>[0, -1]) {
+          final caseDir = Directory('${tempDir.path}/ver_$version')
+            ..createSync();
+          final caseDb = '${caseDir.path}/app.db';
+          _createDatabase(
+            path: caseDb,
+            userVersion: version,
+            names: const ['a'],
+          );
+          final before = File(caseDb).readAsBytesSync();
+          final hooks = _HookCounters();
 
-      final success = _success(
-        await DatabaseBootstrap(
-          targetSchemaVersion: 2,
-          backupAction: hooks.failBackup,
-          migrationRunner: hooks.migration,
-        ).prepare(dbPath),
-      );
+          _expectFailure(
+            await DatabaseBootstrap(
+              targetSchemaVersion: 2,
+              backupAction: hooks.failBackup,
+              migrationRunner: hooks.migration,
+            ).prepare(caseDb),
+            (failure) {
+              expect(failure, isA<DatabaseCorrupted>());
+              expect((failure as DatabaseCorrupted).dbPath, caseDb);
+            },
+          );
 
-      expect(success.previousVersion, 0);
-      expect(success.backupPath, isNull);
-      expect(hooks.backups, 0);
-      expect(hooks.migrations, 0);
-      expect(File(dbPath).readAsBytesSync(), before);
-      expect(_namesIn(tempDir), ['app.db']);
-    });
+          expect(hooks.backups, 0);
+          expect(hooks.migrations, 0);
+          expect(File(caseDb).readAsBytesSync(), before);
+          expect(_namesIn(caseDir), ['app.db']);
+        }
+      },
+    );
 
     test('Scenario: повреждённый файл (мусорные байты) — '
         'corruptedDatabase, байты app.db не меняются', () async {
@@ -150,85 +164,168 @@ void main() {
       expect(_namesIn(tempDir), ['app.db']);
     });
 
-    test('Scenario: апгрейд user_version 1 → targetSchemaVersion 2 — '
-        'копия pre-migration-v1 хранит исходные данные, .tmp нет', () async {
-      const original = ['alpha', 'beta'];
-      _createDatabase(path: dbPath, userVersion: 1, names: original);
-      final backupPath = '$dbPath.pre-migration-v1';
-      final seen = _HookCounters();
+    test(
+      'Scenario: апгрейд user_version 1 → targetSchemaVersion 2 — '
+      'архивирует pre-migration-v1 с timestamp, удаляет маркер и .tmp',
+      () async {
+        const original = ['alpha', 'beta'];
+        _createDatabase(path: dbPath, userVersion: 1, names: original);
+        final backupPath = DatabaseBootstrap.preMigrationBackupPath(dbPath, 1);
+        final archivedPath = '$backupPath-20261212T150000Z';
+        final markerPath = DatabaseBootstrap.migrationMarkerPath(dbPath, 1);
+        final seen = _HookCounters();
 
-      final success = _success(
-        await DatabaseBootstrap(
-          targetSchemaVersion: 2,
-          migrationRunner:
-              ({
-                required dbPath,
-                required fromVersion,
-                required toVersion,
-              }) async {
-                seen
-                  ..migrations += 1
-                  ..migrationFrom = fromVersion
-                  ..migrationTo = toVersion
-                  ..migrationPath = dbPath;
-                final database = sqlite3.open(dbPath);
-                try {
-                  database
-                    ..userVersion = toVersion
-                    ..execute("INSERT INTO items (name) VALUES ('migrated')");
-                } finally {
-                  database.close();
-                }
-              },
-        ).prepare(dbPath),
-      );
+        final success = _success(
+          await DatabaseBootstrap(
+            targetSchemaVersion: 2,
+            clock: () => DateTime.utc(2026, 12, 12, 15),
+            migrationRunner:
+                ({
+                  required dbPath,
+                  required fromVersion,
+                  required toVersion,
+                }) async {
+                  expect(File(backupPath).existsSync(), isTrue);
+                  expect(File(markerPath).existsSync(), isTrue);
+                  seen
+                    ..migrations += 1
+                    ..migrationFrom = fromVersion
+                    ..migrationTo = toVersion
+                    ..migrationPath = dbPath;
+                  final database = sqlite3.open(dbPath);
+                  try {
+                    database
+                      ..userVersion = toVersion
+                      ..execute("INSERT INTO items (name) VALUES ('migrated')");
+                  } finally {
+                    database.close();
+                  }
+                },
+          ).prepare(dbPath),
+        );
 
-      expect(success.previousVersion, 1);
-      expect(success.backupPath, backupPath);
-      expect(seen.migrations, 1);
-      expect(seen.migrationFrom, 1);
-      expect(seen.migrationTo, 2);
-      expect(seen.migrationPath, dbPath);
-      expect(File('$backupPath.tmp').existsSync(), isFalse);
-      expect(_namesIn(tempDir), ['app.db', 'app.db.pre-migration-v1']);
-      _expectDatabase(path: backupPath, userVersion: 1, names: original);
-      _expectDatabase(
-        path: dbPath,
-        userVersion: 2,
-        names: const ['alpha', 'beta', 'migrated'],
-      );
-    });
+        expect(success.previousVersion, 1);
+        expect(success.backupPath, archivedPath);
+        expect(seen.migrations, 1);
+        expect(seen.migrationFrom, 1);
+        expect(seen.migrationTo, 2);
+        expect(seen.migrationPath, dbPath);
+        expect(File(backupPath).existsSync(), isFalse);
+        expect(File(markerPath).existsSync(), isFalse);
+        expect(File('$backupPath.tmp').existsSync(), isFalse);
+        expect(_namesIn(tempDir), [
+          'app.db',
+          'app.db.pre-migration-v1-20261212T150000Z',
+        ]);
+        _expectDatabase(path: archivedPath, userVersion: 1, names: original);
+        _expectDatabase(
+          path: dbPath,
+          userVersion: 2,
+          names: const ['alpha', 'beta', 'migrated'],
+        );
+      },
+    );
 
-    test('Scenario: повторный апгрейд не перезаписывает непустой '
+    test('Scenario: повторный апгрейд при активном маркере сохраняет валидный '
         'pre-migration-v1 и удаляет старый .tmp', () async {
       _createDatabase(path: dbPath, userVersion: 1, names: const ['alpha']);
-      final before = File(dbPath).readAsBytesSync();
-      final backupPath = '$dbPath.pre-migration-v1';
+      final backupPath = DatabaseBootstrap.preMigrationBackupPath(dbPath, 1);
+      final markerPath = DatabaseBootstrap.migrationMarkerPath(dbPath, 1);
       final tmpPath = '$backupPath.tmp';
-      const sentinel = [9, 8, 7, 6, 5, 4, 3];
-      File(backupPath).writeAsBytesSync(sentinel);
+      _createDatabase(path: backupPath, userVersion: 1, names: const ['kept']);
+      final keptBytes = File(backupPath).readAsBytesSync();
+      File(markerPath).writeAsStringSync('from=1\nto=2\n');
       File(tmpPath).writeAsBytesSync(const [1, 2, 3]);
       final hooks = _HookCounters();
 
       final success = _success(
         await DatabaseBootstrap(
           targetSchemaVersion: 2,
+          clock: () => DateTime.utc(2026, 12, 12, 15, 30),
           backupAction: hooks.failBackup,
           migrationRunner: hooks.migration,
         ).prepare(dbPath),
       );
 
+      final archivedPath = '$backupPath-20261212T153000Z';
       expect(success.previousVersion, 1);
-      expect(success.backupPath, backupPath);
+      expect(success.backupPath, archivedPath);
       expect(hooks.backups, 0);
       expect(hooks.migrations, 1);
-      expect(hooks.migrationFrom, 1);
-      expect(hooks.migrationTo, 2);
-      expect(hooks.migrationPath, dbPath);
-      expect(File(backupPath).readAsBytesSync(), sentinel);
+      expect(File(archivedPath).readAsBytesSync(), keptBytes);
+      expect(File(markerPath).existsSync(), isFalse);
       expect(File(tmpPath).existsSync(), isFalse);
-      expect(File(dbPath).readAsBytesSync(), before);
-      expect(_namesIn(tempDir), ['app.db', 'app.db.pre-migration-v1']);
+      expect(_namesIn(tempDir), [
+        'app.db',
+        'app.db.pre-migration-v1-20261212T153000Z',
+      ]);
+    });
+
+    test('M1: без маркера или при невалидной копии создаётся свежий бэкап, '
+        'а повторное обновление после отката сохраняет новые данные', () async {
+      // 1. Stale invalid file without marker is replaced with fresh backup.
+      _createDatabase(path: dbPath, userVersion: 1, names: const ['v1_fresh']);
+      final backupPath = DatabaseBootstrap.preMigrationBackupPath(dbPath, 1);
+      File(backupPath).writeAsBytesSync(const [9, 8, 7, 6, 5, 4, 3]);
+
+      final first = _success(
+        await DatabaseBootstrap(
+          targetSchemaVersion: 2,
+          clock: () => DateTime.utc(2026, 12, 12, 15),
+          migrationRunner:
+              ({
+                required dbPath,
+                required fromVersion,
+                required toVersion,
+              }) async {
+                final db = sqlite3.open(dbPath);
+                try {
+                  db.userVersion = toVersion;
+                } finally {
+                  db.close();
+                }
+              },
+        ).prepare(dbPath),
+      );
+      final firstArchive = '$backupPath-20261212T150000Z';
+      expect(first.backupPath, firstArchive);
+      _expectDatabase(path: firstArchive, userVersion: 1, names: ['v1_fresh']);
+
+      // 2. Simulate rollback to v1 + months of new work, then second upgrade.
+      File(firstArchive).copySync(dbPath);
+      final rolledBack = sqlite3.open(dbPath);
+      try {
+        rolledBack.execute("INSERT INTO items (name) VALUES ('new_work')");
+      } finally {
+        rolledBack.close();
+      }
+
+      final second = _success(
+        await DatabaseBootstrap(
+          targetSchemaVersion: 2,
+          clock: () => DateTime.utc(2026, 12, 12, 16),
+          migrationRunner:
+              ({
+                required dbPath,
+                required fromVersion,
+                required toVersion,
+              }) async {
+                final db = sqlite3.open(dbPath);
+                try {
+                  db.userVersion = toVersion;
+                } finally {
+                  db.close();
+                }
+              },
+        ).prepare(dbPath),
+      );
+      final secondArchive = '$backupPath-20261212T160000Z';
+      expect(second.backupPath, secondArchive);
+      _expectDatabase(
+        path: secondArchive,
+        userVersion: 1,
+        names: const ['v1_fresh', 'new_work'],
+      );
     });
 
     test('Scenario: сбой backupAction — backupFailed, .tmp удалён, '
@@ -259,46 +356,53 @@ void main() {
       expect(_namesIn(tempDir), ['app.db']);
     });
 
-    test('Scenario: сбой migrationRunner — migrationFailed, '
-        'pre-migration-v1 остаётся на месте', () async {
-      const original = ['alpha', 'beta'];
-      _createDatabase(path: dbPath, userVersion: 1, names: original);
-      final before = File(dbPath).readAsBytesSync();
-      final backupPath = '$dbPath.pre-migration-v1';
-      final expectedPath = dbPath;
-      var migrations = 0;
+    test(
+      'Scenario: сбой migrationRunner (Exception и Error) — migrationFailed, '
+      'pre-migration-v1 и маркер остаются на месте',
+      () async {
+        const original = ['alpha', 'beta'];
+        _createDatabase(path: dbPath, userVersion: 1, names: original);
+        final before = File(dbPath).readAsBytesSync();
+        final backupPath = DatabaseBootstrap.preMigrationBackupPath(dbPath, 1);
+        final expectedPath = dbPath;
+        var migrations = 0;
 
-      _expectFailure(
-        await DatabaseBootstrap(
-          targetSchemaVersion: 2,
-          migrationRunner:
-              ({
-                required dbPath,
-                required fromVersion,
-                required toVersion,
-              }) async {
-                migrations += 1;
-                expect(dbPath, expectedPath);
-                expect(fromVersion, 1);
-                expect(toVersion, 2);
-                throw Exception('migration failed');
-              },
-        ).prepare(dbPath),
-        (failure) {
-          expect(failure, isA<DatabaseMigrationFailed>());
-          final migration = failure as DatabaseMigrationFailed;
-          expect(migration.dbPath, dbPath);
-          expect(migration.fromVersion, 1);
-          expect(migration.toVersion, 2);
-        },
-      );
+        _expectFailure(
+          await DatabaseBootstrap(
+            targetSchemaVersion: 2,
+            migrationRunner:
+                ({
+                  required dbPath,
+                  required fromVersion,
+                  required toVersion,
+                }) async {
+                  migrations += 1;
+                  expect(dbPath, expectedPath);
+                  expect(fromVersion, 1);
+                  expect(toVersion, 2);
+                  throw StateError('migration failed');
+                },
+          ).prepare(dbPath),
+          (failure) {
+            expect(failure, isA<DatabaseMigrationFailed>());
+            final migration = failure as DatabaseMigrationFailed;
+            expect(migration.dbPath, dbPath);
+            expect(migration.fromVersion, 1);
+            expect(migration.toVersion, 2);
+          },
+        );
 
-      expect(migrations, 1);
-      expect(File(dbPath).readAsBytesSync(), before);
-      expect(File('$backupPath.tmp').existsSync(), isFalse);
-      _expectDatabase(path: backupPath, userVersion: 1, names: original);
-      expect(_namesIn(tempDir), ['app.db', 'app.db.pre-migration-v1']);
-    });
+        expect(migrations, 1);
+        expect(File(dbPath).readAsBytesSync(), before);
+        expect(File('$backupPath.tmp').existsSync(), isFalse);
+        _expectDatabase(path: backupPath, userVersion: 1, names: original);
+        expect(_namesIn(tempDir), [
+          'app.db',
+          'app.db.migration-in-progress-v1',
+          'app.db.pre-migration-v1',
+        ]);
+      },
+    );
 
     test('Scenario: user_version больше targetSchemaVersion — '
         'unsupportedSchemaVersion, app.db не меняется', () async {
@@ -445,6 +549,23 @@ void main() {
       () async {
         _writeHotJournalFixture(dbPath);
 
+        // Prove the fixture reproduces the pre-fix read-only rollback failure.
+        final probe = sqlite3.open(dbPath, mode: OpenMode.readOnly);
+        try {
+          expect(
+            () => probe.select('PRAGMA quick_check;'),
+            throwsA(
+              isA<SqliteException>().having(
+                (error) => error.extendedResultCode,
+                'extendedResultCode',
+                SqlExtendedError.SQLITE_READONLY_ROLLBACK,
+              ),
+            ),
+          );
+        } finally {
+          probe.close();
+        }
+
         final prepared = await DatabaseBootstrap().prepare(dbPath);
         final result = _success(prepared);
 
@@ -455,11 +576,49 @@ void main() {
       },
     );
 
+    test(
+      'recovers WAL journal left after crash without failing startup',
+      () async {
+        _writeHotWalFixture(dbPath);
+        expect(File('$dbPath-wal').lengthSync(), greaterThan(0));
+        expect(File('$dbPath-shm').existsSync(), isFalse);
+
+        final prepared = await DatabaseBootstrap().prepare(dbPath);
+        final result = _success(prepared);
+
+        expect(result.previousVersion, 1);
+        expect(result.backupPath, isNull);
+        _expectDatabase(
+          path: dbPath,
+          userVersion: 1,
+          names: ['initial', 'in_wal_committed'],
+        );
+      },
+    );
+
+    test('read-only directory with unrecovered WAL reports openFailed, not '
+        'corruptedDatabase', () async {
+      if (_isRootUser()) {
+        markTestSkipped('chmod permission tests require a non-root user');
+        return;
+      }
+      final roDir = Directory('${tempDir.path}/readonly_wal_dir')..createSync();
+      final roDbPath = '${roDir.path}/app.db';
+      _writeHotWalFixture(roDbPath);
+      Process.runSync('chmod', ['555', roDir.path]);
+      addTearDown(() => Process.runSync('chmod', ['755', roDir.path]));
+
+      final prepared = await DatabaseBootstrap().prepare(roDbPath);
+      _expectFailure(
+        prepared,
+        (failure) => expect(failure, isA<DatabaseOpenFailed>()),
+      );
+    });
+
     test('read-only app.db without hot journal still passes via read-only '
         'fallback', () async {
-      final isRoot =
-          Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
-      if (isRoot) {
+      if (_isRootUser()) {
+        markTestSkipped('chmod permission tests require a non-root user');
         return;
       }
       _createDatabase(path: dbPath, userVersion: 1, names: ['alice']);
@@ -474,9 +633,8 @@ void main() {
 
     test('read-only directory with hot journal reports openFailed, not '
         'corruptedDatabase', () async {
-      final isRoot =
-          Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
-      if (isRoot) {
+      if (_isRootUser()) {
+        markTestSkipped('chmod permission tests require a non-root user');
         return;
       }
       final roDir = Directory('${tempDir.path}/readonly_dir')..createSync();
@@ -661,6 +819,24 @@ void main() {
           ).prepare(dbPath),
           (failure) => expect(failure, isA<DatabaseCorrupted>()),
         );
+
+        // sourceDb.close() throwing Error is not retried in finally.
+        var closeCalls = 0;
+        await expectLater(
+          DatabaseBootstrap(
+            openAction: (_) => _StubDatabase(
+              onSelect: (sql) => sql == 'PRAGMA quick_check;'
+                  ? _singleValueResultSet('ok')
+                  : _singleValueResultSet(1),
+              onClose: () {
+                closeCalls++;
+                throw StateError('native close error');
+              },
+            ),
+          ).prepare(dbPath),
+          throwsStateError,
+        );
+        expect(closeCalls, 1);
       },
     );
 
@@ -678,28 +854,6 @@ void main() {
       );
       Directory('$dbPath.pre-migration-v1').deleteSync();
 
-      // Non-empty existing backup with undeletable .tmp-journal fails cleanup.
-      final isRoot =
-          Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
-      if (!isRoot) {
-        final lockedDir = Directory('${tempDir.path}/locked_cleanup')
-          ..createSync();
-        final lockedDbPath = '${lockedDir.path}/app.db';
-        _createDatabase(path: lockedDbPath, userVersion: 1, names: ['alice']);
-        File('$lockedDbPath.pre-migration-v1').writeAsStringSync('valid');
-        File('$lockedDbPath.pre-migration-v1.tmp-journal')
-            .writeAsStringSync('stale');
-        Process.runSync('chmod', ['555', lockedDir.path]);
-        addTearDown(() => Process.runSync('chmod', ['755', lockedDir.path]));
-
-        final cleanupFail = await DatabaseBootstrap(targetSchemaVersion: 2)
-            .prepare(lockedDbPath);
-        _expectFailure(
-          cleanupFail,
-          (failure) => expect(failure, isA<DatabaseBackupFailed>()),
-        );
-      }
-
       // backupAction fails and destination.close() runs in cleanup.
       final counters = _HookCounters();
       final backupAndCloseFail = await DatabaseBootstrap(
@@ -712,7 +866,80 @@ void main() {
       );
       expect(counters.backups, 1);
     });
+
+    test('backup fails cleanly when stale .tmp-journal cannot be deleted in '
+        'read-only dir', () async {
+      if (_isRootUser()) {
+        markTestSkipped('chmod permission tests require a non-root user');
+        return;
+      }
+      final lockedDir = Directory('${tempDir.path}/locked_cleanup')
+        ..createSync();
+      final lockedDbPath = '${lockedDir.path}/app.db';
+      _createDatabase(path: lockedDbPath, userVersion: 1, names: ['alice']);
+      _createDatabase(
+        path: DatabaseBootstrap.preMigrationBackupPath(lockedDbPath, 1),
+        userVersion: 1,
+        names: ['alice'],
+      );
+      File(DatabaseBootstrap.migrationMarkerPath(lockedDbPath, 1))
+          .writeAsStringSync('from=1\nto=2\n');
+      File('$lockedDbPath.pre-migration-v1.tmp-journal')
+          .writeAsStringSync('stale');
+      Process.runSync('chmod', ['555', lockedDir.path]);
+      addTearDown(() => Process.runSync('chmod', ['755', lockedDir.path]));
+
+      final cleanupFail = await DatabaseBootstrap(targetSchemaVersion: 2)
+          .prepare(lockedDbPath);
+      _expectFailure(
+        cleanupFail,
+        (failure) => expect(failure, isA<DatabaseBackupFailed>()),
+      );
+    });
   });
+}
+
+bool _isRootUser() {
+  return Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
+}
+
+void _writeHotWalFixture(String targetDbPath) {
+  final stagingDir = Directory.systemTemp.createTempSync('hot_wal_stage_');
+  try {
+    final stagedDbPath = '${stagingDir.path}/app.db';
+    final stagedWalPath = '$stagedDbPath-wal';
+    final writer = sqlite3.open(stagedDbPath);
+    try {
+      writer
+        ..execute('PRAGMA journal_mode = WAL;')
+        ..execute('PRAGMA wal_autocheckpoint = 0;')
+        ..execute('PRAGMA synchronous = FULL;')
+        ..execute('PRAGMA user_version = 1;')
+        ..execute(
+          'CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL);',
+        )
+        ..execute("INSERT INTO items (name) VALUES ('initial');")
+        ..execute('PRAGMA wal_checkpoint(FULL);')
+        ..execute("INSERT INTO items (name) VALUES ('in_wal_committed');")
+        ..execute('PRAGMA cache_size = 1;')
+        ..execute('BEGIN IMMEDIATE;');
+      for (var i = 0; i < 40; i++) {
+        writer.execute(
+          "INSERT INTO items (name) VALUES ('uncommitted_${'x' * 200}_$i');",
+        );
+      }
+      // Copy main DB and -wal without -shm to simulate an abrupt process exit.
+      File(targetDbPath).writeAsBytesSync(File(stagedDbPath).readAsBytesSync());
+      File('$targetDbPath-wal')
+          .writeAsBytesSync(File(stagedWalPath).readAsBytesSync());
+    } finally {
+      writer
+        ..execute('ROLLBACK;')
+        ..close();
+    }
+  } finally {
+    stagingDir.deleteSync(recursive: true);
+  }
 }
 
 void _writeHotJournalFixture(String targetDbPath) {

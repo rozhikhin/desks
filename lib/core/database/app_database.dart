@@ -17,26 +17,17 @@ class AppDatabase extends _$AppDatabase {
   /// [e] is the already chosen SQLite connection.
   new(super.e);
 
+  /// Single source of truth for the current database schema version.
+  static const int latestSchemaVersion = 1;
+
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => latestSchemaVersion;
 
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
       onCreate: (migrator) async {
         await migrator.createAll();
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS idx_boards_owner_created '
-          'ON boards(owner_id, created_at DESC);',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS idx_lists_board_pos '
-          'ON board_lists(board_id, position);',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS idx_cards_list_pos '
-          'ON cards(list_id, position);',
-        );
       },
       onUpgrade: (migrator, from, to) {
         // No destructive fallback: refuse to stamp a version we cannot migrate.
@@ -47,8 +38,9 @@ class AppDatabase extends _$AppDatabase {
           ),
         );
       },
-      beforeOpen: (_) {
-        return customStatement('PRAGMA foreign_keys = ON;');
+      beforeOpen: (_) async {
+        await customStatement('PRAGMA foreign_keys = ON;');
+        await customStatement('PRAGMA busy_timeout = 5000;');
       },
     );
   }

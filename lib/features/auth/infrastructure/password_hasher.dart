@@ -12,6 +12,7 @@ typedef IsolateRunner = Future<R> Function<R>(
 
 const _algorithm = 'pbkdf2_sha256';
 const _iterations = 100000;
+const _maxVerifyIterations = 1000000;
 const _saltLength = 16;
 const _hashLength = 32;
 const _hashBits = 256;
@@ -28,6 +29,10 @@ final class PasswordHasher {
   /// Stateless hasher. Safe to share.
   const new({this.isolateRunner = Isolate.run});
 
+  /// Maximum iteration count accepted by [verify] to prevent CPU/queue DoS
+  /// from a corrupted or tampered hash string in local storage.
+  static const int maxVerifyIterations = _maxVerifyIterations;
+
   /// Runner used to offload PBKDF2 work outside the calling isolate.
   final IsolateRunner isolateRunner;
 
@@ -39,8 +44,8 @@ final class PasswordHasher {
   /// True when [password] matches [storedHash].
   ///
   /// A broken string (not four `$` fields, algorithm other than
-  /// `pbkdf2_sha256`, iterations `< 1`, or non-canonical base64) yields
-  /// false and does not throw.
+  /// `pbkdf2_sha256`, iterations `< 1` or `>` [maxVerifyIterations], or
+  /// non-canonical base64) yields false without spawning an isolate.
   Future<bool> verify({required String password, required String storedHash}) {
     final parsed = _tryParseStoredHash(storedHash);
     if (parsed == null) {
@@ -125,7 +130,9 @@ _StoredPasswordHash? _tryParseStoredHash(String storedHash) {
     return null;
   }
   final iterations = int.tryParse(parts[1]);
-  if (iterations == null || iterations <= 0) {
+  if (iterations == null ||
+      iterations <= 0 ||
+      iterations > _maxVerifyIterations) {
     return null;
   }
   final salt = _decodeStandardBase64(parts[2]);

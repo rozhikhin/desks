@@ -1,5 +1,6 @@
 import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +50,10 @@ void main() {
       }
       expect(colorFromBoardHex('#0079BF'), const Color(0xFF0079BF));
       expect(colorFromBoardHex('#519839'), const Color(0xFF519839));
+      expect(colorFromBoardHex(''), const Color(0xFF0079BF));
+      expect(colorFromBoardHex('blue'), const Color(0xFF0079BF));
+      expect(colorFromBoardHex('#GGGGGG'), const Color(0xFF0079BF));
+      expect(colorFromBoardHex('#123'), const Color(0xFF0079BF));
     });
   });
 }

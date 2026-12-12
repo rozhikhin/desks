@@ -221,6 +221,34 @@ void main() {
       expect(await _userCount(database), 0);
     });
 
+    test('неизвестный email запускает dummy PBKDF2-проверку '
+        'для выравнивания времени ответа', () async {
+      var isolateRuns = 0;
+      final spyHasher = PasswordHasher(
+        isolateRunner: <R>(computation) async {
+          isolateRuns++;
+          return await computation();
+        },
+      );
+      final spyRepo = SqliteAuthRepository(
+        usersDao: database.usersDao,
+        passwordHasher: spyHasher,
+        sessionStorage: session,
+        clock: () => _registeredAt,
+      );
+
+      final result = await spyRepo.login(
+        email: EmailAddress('missing@example.com'),
+        password: Password(_password),
+      );
+
+      expect(
+        result,
+        const Left<AuthFailure, User>(AuthFailure.invalidCredentials()),
+      );
+      expect(isolateRuns, 1);
+    });
+
     test('Scenario: Неверные учётные данные — неверный пароль', () async {
       final registered = _requireUser(
         await repository.register(

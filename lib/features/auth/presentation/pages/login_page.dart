@@ -65,7 +65,6 @@ class _LoginForm extends StatelessWidget {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       onChanged: cubit.emailChanged,
-                      onSubmitted: (_) => _submit(context),
                     ),
                     const SizedBox(height: 12),
                     TextField(

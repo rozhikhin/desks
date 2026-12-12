@@ -156,6 +156,26 @@ void main() {
       );
     });
 
+    testWidgets('Enter (next) в поле Email не отправляет форму досрочно', (
+      tester,
+    ) async {
+      final flow = AuthFlow();
+      addTearDown(flow.dispose);
+      await flow.pump(tester);
+
+      await tester.enterText(fieldLabeled('Email'), 'user@example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+
+      expect(find.text('Введите пароль'), findsNothing);
+      verifyNever(
+        () => flow.service.login(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      );
+    });
+
     for (final entry in <AuthFailure, String>{
       const AuthFailure.invalidEmail(): 'Введите корректный email',
       const AuthFailure.invalidPassword():
@@ -319,8 +339,10 @@ void main() {
       expect(find.text(_sessionSaved), findsNothing);
     });
 
-    testWidgets('unmounting LoginPage before login Completer finishes still '
-        'authenticates AuthBloc', (tester) async {
+    testWidgets('Scenario: Завершение входа после закрытия формы — '
+        'размонтирование LoginPage не теряет авторизацию в AuthBloc', (
+      tester,
+    ) async {
       registerFallbackValue(EmailAddress('user@example.com'));
       registerFallbackValue(Password('Secret123!'));
       final repository = _MockAuthRepository();

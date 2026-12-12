@@ -12,27 +12,47 @@
 * [openspec/specs/kanban/boards.md](openspec/specs/kanban/boards.md) — доски, палитра, диалоги, удаление.
 * [openspec/specs/kanban/lists.md](openspec/specs/kanban/lists.md) — колонки, перестановка, правила владения.
 * [openspec/specs/kanban/cards.md](openspec/specs/kanban/cards.md) — карточки, превью описаний, перетаскивание.
-* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–4 на 18 атомарных задач с точными командами проверки и шпаргалкой по сложным узлам.
+* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–4 и последующих задач (`T-01…T-21`) с командами проверки и шпаргалкой по сложным узлам.
+* [openspec/changes/](openspec/changes/) — зафиксированные изменения контрактов (change proposals).
+* [openspec/roadmap.md](openspec/roadmap.md) — запланированные Post-MVP инициативы (не действующий контракт).
 * [desks_flutter.md](desks_flutter.md) — архитектура (DDD), контракты слоёв, схема БД, Style Guide, стратегия TDD и поэтапный план реализации (Этапы 0–4).
+* [CHANGELOG.md](CHANGELOG.md) — журнал изменений по версиям (включая заметки о `schemaVersion` БД).
 * [linux/packaging/deb.md](linux/packaging/deb.md) — сборка, установка и удаление `.deb`-пакета для Ubuntu Desktop (x64). В `linux/packaging/icons/` хранятся иконки приложения (`ru.itwk.desks.svg` и `ru.itwk.desks.png`), включаемые в `.deb`-пакет.
 
 ## Системные зависимости Ubuntu
 
-Помимо стандартного Flutter Linux desktop toolchain, для `flutter_secure_storage` требуются:
+Помимо стандартного Flutter Linux desktop toolchain, для `flutter_secure_storage`, D-Bus single-instance и сборки `.deb` требуются:
 
 ```bash
-sudo apt-get install -y libsecret-1-dev libjsoncpp-dev
+sudo apt-get install -y binutils dpkg libsecret-1-dev dbus-x11
 ```
 
-## Старт Этапа 0
+## Разработка и проверка
 
-Инициализация каркаса Flutter выполняется из корня репозитория (рядом с `openspec/`):
+`Debug`- и `Profile`-сборки используют изолированные `APPLICATION_ID = ru.itwk.desks.dev`, каталог `~/.local/share/ru.itwk.desks.dev` и ключ GNOME Keyring `current_user_id.dev`, не затрагивая данные установленного `Release`-пакета (`ru.itwk.desks`).
 
 ```bash
-flutter create --org ru.itwk --platforms=linux --project-name desks .
+flutter pub get
+flutter run -d linux
 ```
 
-Подробный порядок этапов и список зависимостей — в [desks_flutter.md](desks_flutter.md).
+Полная проверка перед слиянием в `main`:
+
+```bash
+dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test
+dart analyze
+flutter test --coverage
+dbus-run-session -- flutter test -d linux integration_test/
+./tool/build_deb.sh
+```
+
+Те же проверки автоматически выполняются в `.github/workflows/ci.yml`.
+
+После изменений в `@freezed` или Drift-таблицах перегенерируйте код:
+
+```bash
+dart run build_runner build
+```
 
 ## Версионирование и релизы
 

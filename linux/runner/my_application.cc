@@ -7,19 +7,32 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  gboolean first_frame_received;
+  gboolean present_after_first_frame;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
-  gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  self->first_frame_received = TRUE;
+  GtkWidget* toplevel = gtk_widget_get_toplevel(GTK_WIDGET(view));
+  gtk_widget_show(toplevel);
+  if (self->present_after_first_frame && GTK_IS_WINDOW(toplevel)) {
+    self->present_after_first_frame = FALSE;
+    gtk_window_present(GTK_WINDOW(toplevel));
+  }
 }
 
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
+  MyApplication* self = MY_APPLICATION(application);
   GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
   if (windows != nullptr) {
+    if (!self->first_frame_received) {
+      self->present_after_first_frame = TRUE;
+      return;
+    }
     GtkWindow* existing_window = GTK_WINDOW(windows->data);
     if (!gtk_widget_get_visible(GTK_WIDGET(existing_window))) {
       gtk_widget_show(GTK_WIDGET(existing_window));
@@ -28,7 +41,8 @@ static void my_application_activate(GApplication* application) {
     return;
   }
 
-  MyApplication* self = MY_APPLICATION(application);
+  self->first_frame_received = FALSE;
+  self->present_after_first_frame = FALSE;
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
@@ -76,8 +90,11 @@ static gboolean my_application_local_command_line(GApplication* application,
                                                   int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
-  // Strip out the first argument as it is the binary name.
-  self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
+  // Strip out the first argument as it is the binary name (guard argc == 0).
+  gchar** dart_args = (*arguments != nullptr && (*arguments)[0] != nullptr)
+                          ? *arguments + 1
+                          : *arguments;
+  self->dart_entrypoint_arguments = g_strdupv(dart_args);
 
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
@@ -126,7 +143,10 @@ static void my_application_class_init(MyApplicationClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
 }
 
-static void my_application_init(MyApplication* self) {}
+static void my_application_init(MyApplication* self) {
+  self->first_frame_received = FALSE;
+  self->present_after_first_frame = FALSE;
+}
 
 MyApplication* my_application_new() {
   // Set the program name to the application ID, which helps various systems

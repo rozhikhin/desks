@@ -12,6 +12,7 @@ import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/presentation/bloc/board_detail_bloc.dart';
 import 'package:desks/features/kanban/presentation/bloc/board_detail_event.dart';
 import 'package:desks/features/kanban/presentation/bloc/board_detail_state.dart';
+import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/board_columns.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_card_dialog.dart';
@@ -29,31 +30,54 @@ class BoardDetailPage extends StatelessWidget {
   /// [boardId] is the path segment of `/boards/:boardId`.
   const new({required this.boardId, super.key});
 
-  /// Identifier from the route. Passed through [UniqueId.fromTrustedString].
+  /// Identifier from the route. Validated with [UniqueId.fromUniqueString].
   final String boardId;
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthBloc>().state;
     return switch (auth) {
-      AuthAuthenticated(:final user) => BlocProvider(
-        key: ValueKey<String>(boardId),
-        create: (context) {
-          return BoardDetailBloc(
-            context.read<BoardDetailService>(),
-            context.read<BoardsService>(),
-          )..add(
-            BoardDetailEvent.started(
-              ownerId: user.id,
-              boardId: UniqueId.fromTrustedString(boardId),
-            ),
-          );
-        },
-        child: const _BoardDetailView(),
-      ),
+      AuthAuthenticated(:final user) =>
+        UniqueId.fromUniqueString(boardId).match(
+          (_) => const _InvalidBoardRedirect(),
+          (validBoardId) => BlocProvider(
+            key: ValueKey<String>('${user.id.getOrCrash()}:$boardId'),
+            create: (context) {
+              return BoardDetailBloc(context.read<BoardDetailService>())..add(
+                BoardDetailEvent.started(
+                  ownerId: user.id,
+                  boardId: validBoardId,
+                ),
+              );
+            },
+            child: _BoardDetailView(ownerId: user.id, boardId: validBoardId),
+          ),
+        ),
       AuthUnknown() || AuthUnauthenticated() => const Scaffold(),
     };
   }
+}
+
+class _InvalidBoardRedirect extends StatefulWidget {
+  const new();
+
+  @override
+  State<_InvalidBoardRedirect> createState() => _InvalidBoardRedirectState();
+}
+
+class _InvalidBoardRedirectState extends State<_InvalidBoardRedirect> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.go('/boards');
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold();
 }
 
 bool _shouldLeaveBoard(BoardDetailState state) {
@@ -61,7 +85,10 @@ bool _shouldLeaveBoard(BoardDetailState state) {
 }
 
 class _BoardDetailView extends StatelessWidget {
-  const new();
+  const new({required this.ownerId, required this.boardId});
+
+  final UniqueId ownerId;
+  final UniqueId boardId;
 
   @override
   Widget build(BuildContext context) {
@@ -75,13 +102,16 @@ class _BoardDetailView extends StatelessWidget {
         ).popUntil((route) => route is! PopupRoute<dynamic>);
         context.go('/boards');
       },
-      child: const _BoardDetailScaffold(),
+      child: _BoardDetailScaffold(ownerId: ownerId, boardId: boardId),
     );
   }
 }
 
 class _BoardDetailScaffold extends StatelessWidget {
-  const new();
+  const new({required this.ownerId, required this.boardId});
+
+  final UniqueId ownerId;
+  final UniqueId boardId;
 
   @override
   Widget build(BuildContext context) {
@@ -108,19 +138,30 @@ class _BoardDetailScaffold extends StatelessWidget {
               if (detail != null) ...[
                 IconButton(
                   tooltip: 'Переименовать доску',
-                  onPressed: () =>
-                      _openRenameBoardDialog(context, detail.board),
+                  onPressed: () => _openRenameBoardDialog(
+                    context,
+                    ownerId: ownerId,
+                    board: detail.board,
+                  ),
                   icon: const Icon(Icons.edit),
                 ),
                 IconButton(
                   tooltip: 'Удалить доску',
-                  onPressed: () => _openDeleteBoardDialog(context),
+                  onPressed: () => _openDeleteBoardDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                  ),
                   icon: const Icon(Icons.delete_outline),
                 ),
               ],
             ],
           ),
-          body: _BoardDetailBody(state: state),
+          body: _BoardDetailBody(
+            ownerId: ownerId,
+            boardId: boardId,
+            state: state,
+          ),
         );
       },
     );
@@ -128,8 +169,14 @@ class _BoardDetailScaffold extends StatelessWidget {
 }
 
 class _BoardDetailBody extends StatelessWidget {
-  const new({required this.state});
+  const new({
+    required this.ownerId,
+    required this.boardId,
+    required this.state,
+  });
 
+  final UniqueId ownerId;
+  final UniqueId boardId;
   final BoardDetailState state;
 
   @override
@@ -153,14 +200,44 @@ class _BoardDetailBody extends StatelessWidget {
           _BoardMessage(failure: state.moveFailure!),
         Expanded(
           child: detail.lists.isEmpty
-              ? _EmptyBoard(onAdd: () => _openCreateListDialog(context))
+              ? _EmptyBoard(
+                  onAdd: () => _openCreateListDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                  ),
+                )
               : BoardColumns(
                   lists: detail.lists,
-                  onAddList: () => _openCreateListDialog(context),
-                  onAddCard: (listId) => _openCreateCardDialog(context, listId),
-                  onRenameList: (list) => _openRenameListDialog(context, list),
-                  onDeleteList: (list) => _openDeleteListDialog(context, list),
-                  onOpenCard: (card) => _openEditCardDialog(context, card),
+                  onAddList: () => _openCreateListDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                  ),
+                  onAddCard: (listId) => _openCreateCardDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    listId: listId,
+                  ),
+                  onRenameList: (list) => _openRenameListDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    list: list,
+                  ),
+                  onDeleteList: (list) => _openDeleteListDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    list: list,
+                  ),
+                  onOpenCard: (card) => _openEditCardDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    card: card,
+                  ),
                   onReorderList: (listId, targetIndex) {
                     context.read<BoardDetailBloc>().add(
                       BoardDetailEvent.orderActionRequested(
@@ -229,189 +306,183 @@ class _EmptyBoard extends StatelessWidget {
   }
 }
 
-void _openRenameBoardDialog(BuildContext context, Board board) {
-  final bloc = context.read<BoardDetailBloc>()
-    ..add(const BoardDetailEvent.boardRenameFailureCleared());
+void _clearMoveFailureOnSuccess(BoardDetailBloc bloc, bool? succeeded) {
+  if ((succeeded ?? false) && !bloc.isClosed) {
+    bloc.add(const BoardDetailEvent.moveFailureCleared());
+  }
+}
+
+void _openRenameBoardDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required Board board,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final boardsService = context.read<BoardsService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: BlocConsumer<BoardDetailBloc, BoardDetailState>(
-            listenWhen: (previous, current) =>
-                previous.boardRenamedNonce != current.boardRenamedNonce,
-            listener: (context, state) => Navigator.of(context).pop(),
-            builder: (context, state) {
-              return RenameBoardDialog(
-                initialTitle: board.title.getOrCrash(),
-                isSubmitting: state.isRenamingBoard,
-                failure: state.boardRenameFailure,
-                onSubmit: (title) {
-                  bloc.add(BoardDetailEvent.renameBoardRequested(title: title));
-                },
-              );
-            },
-          ),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.boardRenameFailureCleared());
+      builder: (_) => RenameBoardDialog(
+        initialTitle: board.title.getOrCrash(),
+        onSubmit: (title) => boardsService.renameBoard(
+          ownerId: ownerId,
+          boardId: board.id,
+          title: title,
+        ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
+  );
+}
+
+void _openDeleteBoardDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final boardsService = context.read<BoardsService>();
+  unawaited(
+    showDialog<bool>(
+      context: context,
+      builder: (_) => DeleteConfirmDialog(
+        title: 'Удалить доску?',
+        message:
+            'Доска и все её колонки и карточки будут удалены без '
+            'возможности восстановления.',
+        onConfirm: () =>
+            boardsService.deleteBoard(ownerId: ownerId, boardId: boardId),
+      ),
+    ).then((confirmed) {
+      if ((confirmed ?? false) && !bloc.isClosed) {
+        bloc.add(const BoardDetailEvent.boardDeletedMarked());
       }
     }),
   );
 }
 
-void _openDeleteBoardDialog(BuildContext context) {
-  final bloc = context.read<BoardDetailBloc>()
-    ..add(const BoardDetailEvent.boardDeleteFailureCleared());
+void _openCreateListDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: BlocBuilder<BoardDetailBloc, BoardDetailState>(
-            builder: (context, state) {
-              return DeleteConfirmDialog(
-                title: 'Удалить доску?',
-                message:
-                    'Доска и все её колонки и карточки будут удалены без '
-                    'возможности восстановления.',
-                isDeleting: state.isDeletingBoard,
-                failure: state.boardDeleteFailure,
-                onConfirm: () {
-                  bloc.add(const BoardDetailEvent.deleteBoardRequested());
-                },
-              );
-            },
-          ),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.boardDeleteFailureCleared());
-      }
-    }),
+      builder: (_) => CreateListDialog(
+        onSubmit: (title) => detailService.createList(
+          ownerId: ownerId,
+          boardId: boardId,
+          title: title,
+        ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );
 }
 
-void _openCreateListDialog(BuildContext context) {
-  final bloc = context.read<BoardDetailBloc>()
-    ..add(const BoardDetailEvent.listFailureCleared());
+void _openRenameListDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required BoardList list,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: const CreateListDialog(),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.listFailureCleared());
-      }
-    }),
+      builder: (_) => RenameListDialog(
+        list: list,
+        onSubmit: (title) => detailService.renameList(
+          ownerId: ownerId,
+          boardId: boardId,
+          listId: list.id,
+          title: title,
+        ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );
 }
 
-void _openRenameListDialog(BuildContext context, BoardList list) {
-  final bloc = context.read<BoardDetailBloc>()
-    ..add(const BoardDetailEvent.listRenameFailureCleared());
+void _openDeleteListDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required BoardList list,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: RenameListDialog(list: list),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.listRenameFailureCleared());
-      }
-    }),
+      builder: (_) => DeleteConfirmDialog(
+        title: 'Удалить колонку?',
+        message:
+            'Колонка и все карточки внутри неё будут удалены без '
+            'возможности восстановления.',
+        onConfirm: () => detailService.deleteList(
+          ownerId: ownerId,
+          boardId: boardId,
+          listId: list.id,
+        ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );
 }
 
-void _openDeleteListDialog(BuildContext context, BoardList list) {
-  final bloc = context.read<BoardDetailBloc>()
-    ..add(const BoardDetailEvent.listDeleteFailureCleared());
+void _openCreateCardDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required UniqueId listId,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: BlocConsumer<BoardDetailBloc, BoardDetailState>(
-            listenWhen: (previous, current) =>
-                previous.listDeletedNonce != current.listDeletedNonce,
-            listener: (context, state) => Navigator.of(context).pop(),
-            builder: (context, state) {
-              return DeleteConfirmDialog(
-                title: 'Удалить колонку?',
-                message:
-                    'Колонка и все карточки внутри неё будут удалены без '
-                    'возможности восстановления.',
-                isDeleting: state.isDeletingList,
-                failure: state.listDeleteFailure,
-                onConfirm: () {
-                  bloc.add(
-                    BoardDetailEvent.deleteListRequested(listId: list.id),
-                  );
-                },
-              );
-            },
-          ),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.listDeleteFailureCleared());
-      }
-    }),
+      builder: (_) => CreateCardDialog(
+        onSubmit: ({required title, required description}) =>
+            detailService.createCard(
+              ownerId: ownerId,
+              boardId: boardId,
+              listId: listId,
+              title: title,
+              description: description,
+            ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );
 }
 
-void _openCreateCardDialog(BuildContext context, UniqueId listId) {
-  final bloc = context.read<BoardDetailBloc>()
-    ..add(const BoardDetailEvent.cardFailureCleared());
+void _openEditCardDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required KanbanCard card,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
   unawaited(
-    showDialog<void>(
+    showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: CreateCardDialog(listId: listId),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.cardFailureCleared());
-      }
-    }),
-  );
-}
-
-void _openEditCardDialog(BuildContext context, KanbanCard card) {
-  final bloc = context.read<BoardDetailBloc>()
-    ..add(const BoardDetailEvent.cardUpdateFailureCleared());
-  unawaited(
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return BlocProvider<BoardDetailBloc>.value(
-          value: bloc,
-          child: EditCardDialog(card: card),
-        );
-      },
-    ).whenComplete(() {
-      if (!bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.cardUpdateFailureCleared());
-      }
-    }),
+      builder: (_) => EditCardDialog(
+        card: card,
+        onUpdate: ({required title, required description}) =>
+            detailService.updateCard(
+              ownerId: ownerId,
+              boardId: boardId,
+              cardId: card.id,
+              title: title,
+              description: description,
+            ),
+        onDelete: () => detailService.deleteCard(
+          ownerId: ownerId,
+          boardId: boardId,
+          cardId: card.id,
+        ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:desks/core/database/app_database.dart' as db;
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_detail.dart';
@@ -33,12 +34,15 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required this._kanbanDao,
     PositionCalculator? positionCalculator,
     DateTime Function()? clock,
+    AppLogger? logger,
   }) : _positions = positionCalculator ?? const PositionCalculator(),
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _logger = logger ?? const AppLogger.noop();
 
   final KanbanDao _kanbanDao;
   final PositionCalculator _positions;
   final DateTime Function() _clock;
+  final AppLogger _logger;
 
   @override
   Stream<Either<KanbanFailure, List<Board>>> watchBoards(UniqueId ownerId) {
@@ -577,7 +581,8 @@ final class SqliteKanbanRepository implements IKanbanRepository {
   ) async {
     try {
       return await action();
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _logger.error('Kanban repository operation failed', error, stackTrace);
       return Left<KanbanFailure, T>(const KanbanFailure.databaseFailure());
     }
   }
@@ -590,7 +595,8 @@ final class SqliteKanbanRepository implements IKanbanRepository {
         Either<KanbanFailure, T>,
         Either<KanbanFailure, T>
       >.fromHandlers(
-        handleError: (_, _, sink) {
+        handleError: (error, stackTrace, sink) {
+          _logger.error('Kanban repository stream failed', error, stackTrace);
           sink.add(
             Left<KanbanFailure, T>(const KanbanFailure.databaseFailure()),
           );

@@ -1698,6 +1698,44 @@ void main() {
         expect(find.text('Карточка не найдена'), findsNothing);
       },
     );
+
+    testWidgets('Escape и «Отмена» блокируются, пока карточка сохраняется', (
+      tester,
+    ) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      final gate = Completer<Either<KanbanFailure, Unit>>();
+      when(
+        () => harness.detailService.updateCard(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          cardId: any(named: 'cardId'),
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer((_) => gate.future);
+      await harness.pump(tester);
+      await harness.show(tester, _withCard(description: ''));
+
+      await tester.tap(find.text('Позвонить'));
+      await _frames(tester);
+      await tester.tap(_editDialogSubmit());
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Отмена'))
+            .onPressed,
+        isNull,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+      expect(find.text('Редактировать карточку'), findsOneWidget);
+
+      gate.complete(const Right(unit));
+      await _frames(tester);
+      expect(find.text('Редактировать карточку'), findsNothing);
+    });
   });
 
   group('openspec/specs/kanban/lists.md — Requirement: Перестановка', () {

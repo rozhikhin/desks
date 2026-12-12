@@ -64,7 +64,6 @@ class _RegisterForm extends StatelessWidget {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       onChanged: cubit.emailChanged,
-                      onSubmitted: (_) => _submit(context),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -75,7 +74,6 @@ class _RegisterForm extends StatelessWidget {
                       obscureText: true,
                       textInputAction: TextInputAction.next,
                       onChanged: cubit.passwordChanged,
-                      onSubmitted: (_) => _submit(context),
                     ),
                     const SizedBox(height: 12),
                     TextField(

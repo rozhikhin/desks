@@ -1,4 +1,5 @@
 import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/core/router/app_router.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/i_auth_repository.dart';
@@ -29,8 +30,11 @@ final GetIt sl = GetIt.instance;
 void configureDependencies({
   required AppDatabase database,
   ISessionStorage? sessionStorage,
+  AppLogger? logger,
 }) {
+  final activeLogger = logger ?? const AppLogger.noop();
   sl
+    ..registerSingleton<AppLogger>(activeLogger)
     ..registerSingleton<AppDatabase>(database, dispose: (db) => db.close())
     ..registerSingleton<UsersDao>(database.usersDao)
     ..registerSingleton<PasswordHasher>(const PasswordHasher())
@@ -42,6 +46,7 @@ void configureDependencies({
         usersDao: sl<UsersDao>(),
         passwordHasher: sl<PasswordHasher>(),
         sessionStorage: sl<ISessionStorage>(),
+        logger: sl<AppLogger>(),
       ),
     )
     ..registerSingleton<AuthService>(
@@ -50,7 +55,10 @@ void configureDependencies({
     )
     ..registerSingleton<KanbanDao>(database.kanbanDao)
     ..registerSingleton<IKanbanRepository>(
-      SqliteKanbanRepository(kanbanDao: sl<KanbanDao>()),
+      SqliteKanbanRepository(
+        kanbanDao: sl<KanbanDao>(),
+        logger: sl<AppLogger>(),
+      ),
     )
     ..registerSingleton<BoardsService>(BoardsService(sl<IKanbanRepository>()))
     ..registerSingleton<BoardDetailService>(

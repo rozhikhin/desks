@@ -1,6 +1,6 @@
 # Фикс crash-recovery SQLite в `DatabaseBootstrap`
 
-После аварийного завершения процесса или при использовании WAL-журнала рядом с `app.db` могут оставаться hot `-journal` или `-shm`/`-wal` файлы. Ранее `DatabaseBootstrap` открывал существующую базу через `OpenMode.readOnly`, из-за чего `PRAGMA quick_check;` завершался ошибкой `SQLITE_READONLY_RECOVERY` / `SQLITE_READONLY_CANTLOCK`, и пользователь видел ложный экран «Не удалось открыть данные».
+После аварийного завершения процесса или при использовании WAL-журнала рядом с `app.db` могут оставаться hot `-journal` или `-shm`/`-wal` файлы. Ранее `DatabaseBootstrap` открывал существующую базу через `OpenMode.readOnly`, из-за чего `PRAGMA quick_check;` завершался ошибкой `SQLITE_READONLY_ROLLBACK` (для hot `-journal`) или `SQLITE_READONLY_RECOVERY` / `SQLITE_READONLY_CANTINIT` (для WAL/`-wal`/`-shm`), и пользователь видел ложный экран «Не удалось открыть данные».
 
 ## Контракт
 
