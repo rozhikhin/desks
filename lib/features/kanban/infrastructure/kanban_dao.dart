@@ -368,7 +368,8 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     return query.map((row) => row.readTable(cardChecklistItems)).get();
   }
 
-  /// Checklist items belonging to any card in [cardIds], `position ASC, id ASC`.
+  /// Checklist items belonging to any card in [cardIds],
+  /// ordered `position ASC, id ASC`.
   ///
   /// Queries in chunks of 500 to stay comfortably under SQLite's bind-parameter
   /// limit (`SQLITE_MAX_VARIABLE_NUMBER`).

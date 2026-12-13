@@ -6,6 +6,7 @@ import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/today_board.dart';
 import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_checklist_badge.dart';
 import 'package:flutter/material.dart';
 
 const _columnWidth = 280.0;
@@ -248,6 +249,13 @@ class _TodayCardItem extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+              ],
+              if (card.checklistProgress.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                CardChecklistBadge(
+                  cardId: cardId,
+                  progress: card.checklistProgress,
                 ),
               ],
             ],

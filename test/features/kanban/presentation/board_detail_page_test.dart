@@ -17,6 +17,8 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
@@ -24,6 +26,7 @@ import 'package:desks/features/kanban/domain/position.dart';
 import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_checklist_badge.dart';
 import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:flutter/material.dart';
@@ -3015,6 +3018,386 @@ void main() {
       },
     );
   });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Чек-лист подзадач и прогресс', () {
+    const item1Id = '123e4567-e89b-42d3-a456-426614174111';
+    const item2Id = '123e4567-e89b-42d3-a456-426614174112';
+    const item3Id = '123e4567-e89b-42d3-a456-426614174113';
+
+    ChecklistItem makeItem(
+      String id,
+      String title, {
+      bool isCompleted = false,
+      double position = 1024,
+    }) {
+      return ChecklistItem(
+        id: UniqueId.fromTrustedString(id),
+        cardId: const UniqueId.fromTrustedString(_cardId),
+        title: ChecklistItemTitle.fromTrustedString(title),
+        isCompleted: isCompleted,
+        position: Position.fromTrustedDouble(position),
+      );
+    }
+
+    BoardDetail detailWithCards(List<KanbanCard> cards) {
+      return _detail(
+        lists: [
+          BoardListWithCards(
+            list: _column(id: _listId, title: 'Сделать', position: 1024),
+            cards: cards,
+          ),
+        ],
+      );
+    }
+
+    testWidgets(
+      'Scenario: Отображение бейджа прогресса на плитке карточки — скрыт при '
+      '0, обычный 2/5 и зелёный 3/3',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+
+        await harness.show(
+          tester,
+          detailWithCards([
+            _card(title: 'Пустая'),
+            KanbanCard(
+              id: const UniqueId.fromTrustedString(_otherCardId),
+              listId: const UniqueId.fromTrustedString(_listId),
+              title: CardTitle.fromTrustedString('Частичная'),
+              description: CardDescription.fromTrustedString(''),
+              position: Position.fromTrustedDouble(2048),
+              createdAt: DateTime.utc(2026, 12, 5, 12, 2),
+              checklistItems: [
+                for (var i = 0; i < 5; i++)
+                  makeItem(
+                    '123e4567-e89b-42d3-a456-42661417420$i',
+                    'П$i',
+                    isCompleted: i < 2,
+                    position: 1024.0 * (i + 1),
+                  ),
+              ],
+            ),
+            KanbanCard(
+              id: const UniqueId.fromTrustedString(_thirdCardId),
+              listId: const UniqueId.fromTrustedString(_listId),
+              title: CardTitle.fromTrustedString('Завершённая'),
+              description: CardDescription.fromTrustedString(''),
+              position: Position.fromTrustedDouble(3072),
+              createdAt: DateTime.utc(2026, 12, 5, 12, 3),
+              checklistItems: [
+                for (var i = 0; i < 3; i++)
+                  makeItem(
+                    '123e4567-e89b-42d3-a456-42661417430$i',
+                    'Г$i',
+                    isCompleted: true,
+                    position: 1024.0 * (i + 1),
+                  ),
+              ],
+            ),
+          ]),
+        );
+
+        expect(find.byKey(cardChecklistBadgeKey(_cardId)), findsNothing);
+        expect(find.byKey(cardChecklistBadgeKey(_otherCardId)), findsOneWidget);
+        expect(find.text('2/5'), findsOneWidget);
+        expect(find.byKey(cardChecklistBadgeKey(_thirdCardId)), findsOneWidget);
+        expect(find.text('3/3'), findsOneWidget);
+
+        final doneBadge = tester.widget<DecoratedBox>(
+          find.byKey(cardChecklistBadgeKey(_thirdCardId)),
+        );
+        expect(
+          (doneBadge.decoration as BoxDecoration).color,
+          completedChecklistColor,
+        );
+      },
+    );
+
+    testWidgets(
+      'Scenario: Добавление, отметка, снятие, редактирование и удаление '
+      'пунктов с зачёркиванием и мгновенным пересчётом в диалоге и на плитке',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 900));
+
+        final items = <ChecklistItem>[
+          makeItem(item1Id, 'Сборка', isCompleted: true),
+          makeItem(item2Id, 'Тесты', position: 2048),
+        ];
+
+        void emitCurrent() {
+          harness.details.add(
+            Right(
+              detailWithCards([
+                _card(title: 'Позвонить', checklistItems: [...items]),
+              ]),
+            ),
+          );
+        }
+
+        when(
+          () => harness.detailService.addChecklistItem(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((invocation) async {
+          final title = invocation.namedArguments[#title] as String;
+          if (title.trim().isEmpty) {
+            return const Left(KanbanFailure.emptyChecklistItemTitle());
+          }
+          if (title.trim().length > 200) {
+            return const Left(KanbanFailure.checklistItemTitleTooLong());
+          }
+          final created = makeItem(item3Id, title.trim(), position: 3072);
+          items.add(created);
+          emitCurrent();
+          return Right(created);
+        });
+
+        when(
+          () => harness.detailService.toggleChecklistItem(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: any(named: 'itemId'),
+            isCompleted: any(named: 'isCompleted'),
+          ),
+        ).thenAnswer((invocation) async {
+          final id = invocation.namedArguments[#itemId] as UniqueId;
+          final completed = invocation.namedArguments[#isCompleted] as bool;
+          final idx = items.indexWhere((e) => e.id == id);
+          items[idx] = items[idx].copyWith(isCompleted: completed);
+          emitCurrent();
+          return const Right(unit);
+        });
+
+        when(
+          () => harness.detailService.updateChecklistItemTitle(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: any(named: 'itemId'),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((invocation) async {
+          final id = invocation.namedArguments[#itemId] as UniqueId;
+          final title = invocation.namedArguments[#title] as String;
+          final idx = items.indexWhere((e) => e.id == id);
+          items[idx] = items[idx].copyWith(
+            title: ChecklistItemTitle.fromTrustedString(title.trim()),
+          );
+          emitCurrent();
+          return const Right(unit);
+        });
+
+        when(
+          () => harness.detailService.deleteChecklistItem(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: any(named: 'itemId'),
+          ),
+        ).thenAnswer((invocation) async {
+          final id = invocation.namedArguments[#itemId] as UniqueId;
+          items.removeWhere((e) => e.id == id);
+          emitCurrent();
+          return const Right(unit);
+        });
+
+        await harness.pump(tester);
+        emitCurrent();
+        await tester.pump();
+
+        expect(find.text('1/2'), findsOneWidget);
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+
+        expect(find.text('Чек-лист'), findsOneWidget);
+        expect(find.text('1/2'), findsNWidgets(2));
+        expect(
+          find.byKey(const Key('dialog-checklist-progress-bar')),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.text('Сборка')).style?.decoration,
+          TextDecoration.lineThrough,
+        );
+        expect(
+          tester.widget<Text>(find.text('Тесты')).style?.decoration,
+          isNot(TextDecoration.lineThrough),
+        );
+        _expectNoMaxLength(tester);
+
+        // Validation error on empty input keeps dialog open and items intact.
+        await tester.enterText(
+          find.byKey(const Key('checklist-add-field')),
+          '   ',
+        );
+        await tester.tap(find.byKey(const Key('checklist-add-button')));
+        await _frames(tester);
+        expect(
+          find.text('Текст пункта чек-листа не может быть пустым'),
+          findsOneWidget,
+        );
+
+        // Add third item -> progress becomes 1/3 in dialog and on tile.
+        await tester.enterText(
+          find.byKey(const Key('checklist-add-field')),
+          'Документация',
+        );
+        await tester.tap(find.byKey(const Key('checklist-add-button')));
+        await _frames(tester);
+        expect(find.text('1/3'), findsNWidgets(2));
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('checklist-add-field')))
+              .controller
+              ?.text,
+          isEmpty,
+        );
+
+        // Toggle 'Тесты' -> checked with lineThrough, progress 2/3.
+        await tester.tap(find.text('Тесты'));
+        await _frames(tester);
+        expect(
+          tester.widget<Text>(find.text('Тесты')).style?.decoration,
+          TextDecoration.lineThrough,
+        );
+        expect(find.text('2/3'), findsNWidgets(2));
+
+        // Uncheck 'Сборка' -> lineThrough removed, progress 1/3.
+        await tester.tap(find.text('Сборка'));
+        await _frames(tester);
+        expect(
+          tester.widget<Text>(find.text('Сборка')).style?.decoration,
+          isNot(TextDecoration.lineThrough),
+        );
+        expect(find.text('1/3'), findsNWidgets(2));
+
+        // Inline edit item3: Escape cancels inline edit WITHOUT closing dialog.
+        final item3Row = find.byKey(
+          const ValueKey<String>('checklist-item-$item3Id'),
+        );
+        await tester.tap(
+          find.descendant(
+            of: item3Row,
+            matching: find.byTooltip('Редактировать пункт'),
+          ),
+        );
+        await _frames(tester);
+        expect(
+          find.byKey(const Key('checklist-item-edit-field')),
+          findsOneWidget,
+        );
+        _expectNoMaxLength(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+        expect(
+          find.byKey(const Key('checklist-item-edit-field')),
+          findsNothing,
+        );
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+
+        // Inline edit item3 and submit via Enter/check button.
+        await tester.tap(
+          find.descendant(
+            of: item3Row,
+            matching: find.byTooltip('Редактировать пункт'),
+          ),
+        );
+        await _frames(tester);
+        await tester.enterText(
+          find.byKey(const Key('checklist-item-edit-field')),
+          'Обновить PDF',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _frames(tester);
+        expect(find.text('Обновить PDF'), findsOneWidget);
+
+        // Delete item2 ('Тесты', which was completed) -> 0/2 in dialog & tile.
+        final item2Row = find.byKey(
+          const ValueKey<String>('checklist-item-$item2Id'),
+        );
+        await tester.tap(
+          find.descendant(
+            of: item2Row,
+            matching: find.byTooltip('Удалить пункт'),
+          ),
+        );
+        await _frames(tester);
+        expect(find.text('0/2'), findsNWidgets(2));
+        expect(find.text('Тесты'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'во время мутации чек-листа блокируются PopScope/Escape, Отмена, '
+      'Сохранить и Удалить',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 900));
+        final gate = Completer<Either<KanbanFailure, ChecklistItem>>();
+        when(
+          () => harness.detailService.addChecklistItem(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: 'Ждущий пункт',
+          ),
+        ).thenAnswer((_) => gate.future);
+
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.enterText(
+          find.byKey(const Key('checklist-add-field')),
+          'Ждущий пункт',
+        );
+        await tester.tap(find.byKey(const Key('checklist-add-button')));
+        await tester.pump();
+
+        expect(
+          tester.widget<FilledButton>(_editDialogSubmit()).onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, 'Отмена'))
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, 'Удалить'))
+              .onPressed,
+          isNull,
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+
+        gate.complete(Right(makeItem(item1Id, 'Ждущий пункт')));
+        await _frames(tester);
+        expect(find.text('0/1'), findsOneWidget);
+        expect(
+          tester.widget<FilledButton>(_editDialogSubmit()).onPressed,
+          isNotNull,
+        );
+      },
+    );
+  });
 }
 
 Future<void> _frames(WidgetTester tester) async {
@@ -3143,6 +3526,7 @@ KanbanCard _card({
   required String title,
   String description = '',
   String? colorHex,
+  List<ChecklistItem> checklistItems = const <ChecklistItem>[],
 }) {
   return KanbanCard(
     id: const UniqueId.fromTrustedString(_cardId),
@@ -3152,6 +3536,7 @@ KanbanCard _card({
     position: Position.fromTrustedDouble(1024),
     createdAt: DateTime.utc(2026, 12, 5, 12, 1),
     color: colorHex == null ? null : BoardColor.fromTrustedString(colorHex),
+    checklistItems: checklistItems,
   );
 }
 

@@ -7,6 +7,7 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_checklist_badge.dart';
 import 'package:desks/features/kanban/presentation/widgets/kanban_menu_items.dart';
 import 'package:flutter/material.dart';
 
@@ -992,6 +993,13 @@ class _CardItem extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: colorScheme.onSurfaceVariant),
+                  ),
+                ],
+                if (card.checklistProgress.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  CardChecklistBadge(
+                    cardId: cardId,
+                    progress: card.checklistProgress,
                   ),
                 ],
               ],

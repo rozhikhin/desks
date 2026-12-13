@@ -1005,6 +1005,255 @@ void main() {
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    testWidgets('kanban/cards.md Requirement: Чек-лист подзадач и прогресс; '
+        'kanban/boards.md Виртуальная доска «Сегодня» — полный E2E чек-листов', (
+      tester,
+    ) async {
+      await launch(tester);
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      await openRegister(tester);
+      await submitRegister(
+        tester,
+        email: 'checklists@example.com',
+        password: _password,
+      );
+      await pumpUntilFound(
+        tester,
+        textWidget('У вас пока нет досок'),
+        timeout: _authTimeout,
+      );
+
+      // 1. Enable Today board in /settings so /boards/today reacts too.
+      await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+      await pumpUntilFound(tester, textWidget('Настройки'));
+      await tapText(tester, 'Настройки');
+      await pumpUntilFound(tester, find.byType(SettingsPage));
+      final todaySwitch = find.byKey(const Key('today_board_switch'));
+      await pumpUntilFound(tester, todaySwitch);
+      await tapFinder(tester, todaySwitch);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapFinder(tester, find.byTooltip('Назад'));
+      await pumpUntilFound(tester, find.byType(BoardsPage));
+
+      // 2. Create boards 'Релиз' (list 'В работе') and 'Архив' (list 'Готово').
+      await createBoard(tester, title: 'Релиз', colorLabel: 'Синий');
+      await createAdditionalBoard(
+        tester,
+        title: 'Архив',
+        colorLabel: 'Зелёный',
+      );
+      await openBoard(tester, 'Архив');
+      await createList(tester, 'Готово');
+      await tapFinder(tester, find.byTooltip('К доскам'));
+      await pumpUntilFound(tester, textWidget('Релиз'));
+
+      await openBoard(tester, 'Релиз');
+      await createList(tester, 'В работе');
+      await createCard(
+        tester,
+        title: 'Проверить релиз',
+        description: 'Финальный прогон',
+      );
+
+      final tileBadgeFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.key.toString().contains('card-checklist-badge-'),
+      );
+      final dialogProgressFinder = find.byKey(
+        const Key('dialog-checklist-progress'),
+      );
+
+      // No checklist badge initially.
+      expect(tileBadgeFinder, findsNothing);
+
+      // 3. Open EditCardDialog and add 3 items -> 0/3 on dialog & tile.
+      await tapText(tester, 'Проверить релиз');
+      await pumpUntilFound(tester, textWidget('Редактировать карточку'));
+
+      final addFieldFinder = find.byKey(const Key('checklist-add-field'));
+      final addButtonFinder = find.byKey(const Key('checklist-add-button'));
+      for (final label in const ['Сборка', 'Тесты', 'Документация']) {
+        await tapFinder(tester, addFieldFinder);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.enterText(addFieldFinder, label);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tapFinder(tester, addButtonFinder);
+        await pumpUntilFound(tester, textWidget(label));
+      }
+
+      await pumpUntilExists(tester, tileBadgeFinder);
+      expect(tester.widget<Text>(dialogProgressFinder).data, '0/3');
+      expect(
+        find.descendant(of: tileBadgeFinder, matching: textWidget('0/3')),
+        findsOneWidget,
+      );
+
+      // 4. Check 'Сборка' and 'Тесты' -> strikethrough + 2/3 live.
+      await tapFinder(tester, find.byType(Checkbox).at(0));
+      await pumpUntilExists(
+        tester,
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/3')),
+      );
+      await tapFinder(tester, find.byType(Checkbox).at(1));
+      await pumpUntilExists(
+        tester,
+        find.descendant(of: tileBadgeFinder, matching: textWidget('2/3')),
+      );
+      expect(tester.widget<Text>(dialogProgressFinder).data, '2/3');
+      expect(
+        tester.widget<Text>(textWidget('Сборка')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      expect(
+        tester.widget<Text>(textWidget('Тесты')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+
+      // 5. Check then uncheck 'Документация' -> 3/3 then 2/3 & un-struck.
+      await tapFinder(tester, find.byType(Checkbox).at(2));
+      await pumpUntilExists(
+        tester,
+        find.descendant(of: tileBadgeFinder, matching: textWidget('3/3')),
+      );
+      expect(
+        tester.widget<Text>(textWidget('Документация')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      await tapFinder(tester, find.byType(Checkbox).at(2));
+      await pumpUntilExists(
+        tester,
+        find.descendant(of: tileBadgeFinder, matching: textWidget('2/3')),
+      );
+      expect(
+        tester.widget<Text>(textWidget('Документация')).style?.decoration,
+        isNot(TextDecoration.lineThrough),
+      );
+
+      // 6. Edit 'Документация' -> 'Обновить PDF' and delete 'Тесты' -> 1/2.
+      await tapFinder(tester, find.byTooltip('Редактировать пункт').at(2));
+      final editItemField = find.byKey(const Key('checklist-item-edit-field'));
+      await pumpUntilFound(tester, editItemField);
+      await tapFinder(tester, editItemField);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(editItemField, 'Обновить PDF');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tapFinder(tester, find.byTooltip('Сохранить пункт'));
+      await pumpUntilFound(tester, textWidget('Обновить PDF'));
+
+      await tapFinder(tester, find.byTooltip('Удалить пункт').at(1));
+      await pumpUntilExists(
+        tester,
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/2')),
+      );
+      expect(tester.widget<Text>(dialogProgressFinder).data, '1/2');
+      expect(textWidget('Тесты'), findsNothing);
+
+      // Close dialog with 'Отмена' — checklist edits were instant-saved.
+      await tapText(tester, 'Отмена');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(textWidget('Редактировать карточку'), findsNothing);
+      expect(
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/2')),
+        findsOneWidget,
+      );
+
+      // 7. Verify '/boards/today' badge & read-only CardPreviewDialog.
+      await tapFinder(tester, find.byTooltip('К доскам'));
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('today-board-tile')),
+      );
+      await tapFinder(
+        tester,
+        find.byKey(const ValueKey<String>('today-board-tile')),
+      );
+      await pumpUntilFound(tester, find.byType(TodayBoardPage));
+      await pumpUntilFound(tester, tileBadgeFinder);
+      expect(
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/2')),
+        findsOneWidget,
+      );
+
+      await tapText(tester, 'Проверить релиз');
+      await pumpUntilFound(
+        tester,
+        find.byKey(const Key('preview-checklist-progress')),
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('preview-checklist-progress')))
+            .data,
+        '1/2',
+      );
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(
+        tester.widget<Text>(textWidget('Сборка')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      expect(
+        tester.widget<Text>(textWidget('Обновить PDF')).style?.decoration,
+        isNot(TextDecoration.lineThrough),
+      );
+
+      await tapText(tester, 'Перейти к доске');
+      await pumpUntilFound(tester, find.byType(BoardDetailPage));
+
+      // 8. Copy card to same column (two 1/2 badges) and move one to Архив.
+      await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+      await pumpUntilFound(tester, textWidget('Копировать'));
+      await tapText(tester, 'Копировать');
+      await pumpUntilFound(tester, textWidget('Копировать карточку'));
+      await tapText(tester, 'Копировать');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tileBadgeFinder, findsNWidgets(2));
+      expect(
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/2')),
+        findsNWidgets(2),
+      );
+
+      await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+      await pumpUntilFound(tester, textWidget('Переместить'));
+      await tapText(tester, 'Переместить');
+      await pumpUntilFound(tester, textWidget('Переместить карточку'));
+      await tapFinder(tester, find.byKey(const Key('transfer_board_dropdown')));
+      await pumpUntilFound(tester, textWidget('Архив').last);
+      await tapFinder(tester, textWidget('Архив').last);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapText(tester, 'Переместить');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tileBadgeFinder, findsOneWidget);
+
+      // 9. Restart app and verify persisted checklists on both boards.
+      await restart(tester);
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      await pumpUntilFound(tester, textWidget('Релиз'));
+      await openBoard(tester, 'Релиз');
+      await pumpUntilFound(tester, tileBadgeFinder);
+      expect(
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/2')),
+        findsOneWidget,
+      );
+      await tapText(tester, 'Проверить релиз');
+      await pumpUntilFound(tester, textWidget('Обновить PDF'));
+      expect(
+        tester.widget<Text>(textWidget('Сборка')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      await tapText(tester, 'Отмена');
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tapFinder(tester, find.byTooltip('К доскам'));
+      await pumpUntilFound(tester, textWidget('Архив'));
+      await openBoard(tester, 'Архив');
+      await pumpUntilFound(tester, tileBadgeFinder);
+      expect(
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/2')),
+        findsOneWidget,
+      );
+    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
 
@@ -1160,17 +1409,17 @@ Future<void> openBoard(WidgetTester tester, String title) async {
 
 // CircularProgressIndicator keeps scheduling frames, so pumpAndSettle never
 // finishes. PBKDF2 runs in an isolate; poll real frames until the UI appears.
-Future<void> pumpUntilFound(
+Future<void> pumpUntilExists(
   WidgetTester tester,
   Finder finder, {
   Duration timeout = _uiTimeout,
+  DateTime? deadline,
 }) async {
   const step = Duration(milliseconds: 50);
-  final deadline = DateTime.now().add(timeout);
-  while (DateTime.now().isBefore(deadline)) {
+  final limit = deadline ?? DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(limit)) {
     await tester.pump(step);
     if (finder.evaluate().isNotEmpty) {
-      await pumpUntilHittable(tester, finder, deadline);
       return;
     }
   }
@@ -1179,6 +1428,16 @@ Future<void> pumpUntilFound(
     'Маршрут: ${currentRoute()}.\n'
     'Тексты: ${visibleLabels(tester)}',
   );
+}
+
+Future<void> pumpUntilFound(
+  WidgetTester tester,
+  Finder finder, {
+  Duration timeout = _uiTimeout,
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  await pumpUntilExists(tester, finder, timeout: timeout, deadline: deadline);
+  await pumpUntilHittable(tester, finder, deadline);
 }
 
 Future<void> pumpUntilHittable(
