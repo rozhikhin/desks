@@ -113,6 +113,31 @@ final class SqliteKanbanRepository implements IKanbanRepository {
   }
 
   @override
+  Future<Either<KanbanFailure, Unit>> updateBoardColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required BoardColor color,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        await _kanbanDao.updateBoardColor(
+          boardId: boardId.getOrCrash(),
+          colorHex: color.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
+  }
+
+  @override
   Future<Either<KanbanFailure, Unit>> deleteBoard({
     required UniqueId ownerId,
     required UniqueId boardId,
@@ -232,6 +257,40 @@ final class SqliteKanbanRepository implements IKanbanRepository {
         await _kanbanDao.updateListTitle(
           listId: listId.getOrCrash(),
           title: title.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> updateListColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required BoardColor? color,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final list = await _kanbanDao.findListOnBoard(
+          boardId: boardId.getOrCrash(),
+          listId: listId.getOrCrash(),
+        );
+        if (list == null) {
+          return const Left(KanbanFailure.listNotFound());
+        }
+
+        await _kanbanDao.updateListColor(
+          listId: listId.getOrCrash(),
+          colorHex: color?.getOrCrash(),
         );
         return const Right(unit);
       });
@@ -429,6 +488,40 @@ final class SqliteKanbanRepository implements IKanbanRepository {
           cardId: cardId.getOrCrash(),
           title: title.getOrCrash(),
           description: description.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> updateCardColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required BoardColor? color,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final owned = await _kanbanDao.findBoardForOwner(
+          ownerId: ownerId.getOrCrash(),
+          boardId: boardId.getOrCrash(),
+        );
+        if (owned == null) {
+          return const Left(KanbanFailure.boardNotFound());
+        }
+
+        final card = await _kanbanDao.findCardOnBoard(
+          boardId: boardId.getOrCrash(),
+          cardId: cardId.getOrCrash(),
+        );
+        if (card == null) {
+          return const Left(KanbanFailure.cardNotFound());
+        }
+
+        await _kanbanDao.updateCardColor(
+          cardId: cardId.getOrCrash(),
+          colorHex: color?.getOrCrash(),
         );
         return const Right(unit);
       });

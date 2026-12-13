@@ -134,17 +134,17 @@ void main() {
         'DB when onUpgrade throws StateError', () async {
       final dbPath = '${tempDir.path}/app.db';
       sqlite3.open(dbPath)
-        ..execute('PRAGMA user_version = 2;')
+        ..execute('PRAGMA user_version = 3;')
         ..close();
 
-      late _TrackingV3Database trackingDb;
+      late _TrackingV4Database trackingDb;
       var dependenciesWired = false;
 
       final widget = await app_main.buildRootApp(
         getSupportDirectory: () async => tempDir,
-        bootstrap: DatabaseBootstrap(targetSchemaVersion: 3),
+        bootstrap: DatabaseBootstrap(targetSchemaVersion: 4),
         openDatabase: (path) =>
-            trackingDb = _TrackingV3Database(NativeDatabase(File(path))),
+            trackingDb = _TrackingV4Database(NativeDatabase(File(path))),
         registerDependencies: (_) => dependenciesWired = true,
       );
 
@@ -152,25 +152,50 @@ void main() {
       expect(trackingDb.closeCalled, isTrue);
       expect(dependenciesWired, isFalse);
       expect(
-        File(DatabaseBootstrap.preMigrationBackupPath(dbPath, 2)).existsSync(),
+        File(DatabaseBootstrap.preMigrationBackupPath(dbPath, 3)).existsSync(),
         isTrue,
       );
       expect(
-        File(DatabaseBootstrap.migrationMarkerPath(dbPath, 2)).existsSync(),
+        File(DatabaseBootstrap.migrationMarkerPath(dbPath, 3)).existsSync(),
         isTrue,
       );
     });
 
-    test('archives backup and deletes marker after Drift onUpgrade v1 -> v2 '
+    test('archives backup and deletes marker after Drift onUpgrade v1 -> v3 '
         'succeeds', () async {
       final dbPath = '${tempDir.path}/app.db';
       sqlite3.open(dbPath)
+        ..execute('PRAGMA foreign_keys = ON;')
         ..execute('PRAGMA user_version = 1;')
         ..execute(
           'CREATE TABLE users ( '
           'id TEXT PRIMARY KEY, '
           'email TEXT NOT NULL UNIQUE COLLATE NOCASE, '
           'password_hash TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE boards ( '
+          'id TEXT PRIMARY KEY, '
+          'owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'color_hex TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE board_lists ( '
+          'id TEXT PRIMARY KEY, '
+          'board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'position REAL NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE cards ( '
+          'id TEXT PRIMARY KEY, '
+          'list_id TEXT NOT NULL REFERENCES board_lists(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          "description TEXT NOT NULL DEFAULT '', "
+          'position REAL NOT NULL, '
           'created_at INTEGER NOT NULL);',
         )
         ..execute(
@@ -209,6 +234,109 @@ void main() {
       expect(await openedDb.settingsDao.loadBackupSettings(), isNull);
       final users = await openedDb.customSelect('SELECT * FROM users').get();
       expect(users, hasLength(1));
+    });
+
+    test('archives backup and deletes marker after Drift onUpgrade v2 -> v3 '
+        'succeeds', () async {
+      final dbPath = '${tempDir.path}/app.db';
+      sqlite3.open(dbPath)
+        ..execute('PRAGMA foreign_keys = ON;')
+        ..execute('PRAGMA user_version = 2;')
+        ..execute(
+          'CREATE TABLE users ( '
+          'id TEXT PRIMARY KEY, '
+          'email TEXT NOT NULL UNIQUE COLLATE NOCASE, '
+          'password_hash TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE boards ( '
+          'id TEXT PRIMARY KEY, '
+          'owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'color_hex TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE board_lists ( '
+          'id TEXT PRIMARY KEY, '
+          'board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'position REAL NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE cards ( '
+          'id TEXT PRIMARY KEY, '
+          'list_id TEXT NOT NULL REFERENCES board_lists(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          "description TEXT NOT NULL DEFAULT '', "
+          'position REAL NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE backup_settings ( '
+          'id INTEGER PRIMARY KEY CHECK (id = 1), '
+          'is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)), '
+          "directory_path TEXT NOT NULL DEFAULT '', "
+          'backup_on_startup INTEGER NOT NULL DEFAULT 0 '
+          'CHECK (backup_on_startup IN (0, 1)), '
+          'retention_days INTEGER NOT NULL DEFAULT 30 '
+          'CHECK (retention_days >= 1 AND retention_days <= 3650));',
+        )
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 1);",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b1', 'u1', 'Работа', '#0079BF', 2);",
+        )
+        ..execute(
+          'INSERT INTO board_lists (id, board_id, title, position) '
+          "VALUES ('l1', 'b1', 'Сделать', 1024.0);",
+        )
+        ..execute(
+          'INSERT INTO cards '
+          '(id, list_id, title, description, position, created_at) '
+          "VALUES ('c1', 'l1', 'Задача', '', 1024.0, 3);",
+        )
+        ..close();
+
+      late _TrackingLatestDatabase openedDb;
+      final widget = await app_main.buildRootApp(
+        getSupportDirectory: () async => tempDir,
+        bootstrap: DatabaseBootstrap(
+          clock: () => DateTime.utc(2026, 12, 13, 12),
+        ),
+        openDatabase: (path) =>
+            openedDb = _TrackingLatestDatabase(NativeDatabase(File(path))),
+        registerDependencies: (_) {},
+        onDependenciesReady: () {},
+        buildApp: () => const DesksApp(),
+      );
+      addTearDown(openedDb.close);
+
+      expect(widget, isA<DesksApp>());
+      expect(
+        File(DatabaseBootstrap.preMigrationBackupPath(dbPath, 2)).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(DatabaseBootstrap.migrationMarkerPath(dbPath, 2)).existsSync(),
+        isFalse,
+      );
+      expect(
+        File('$dbPath.pre-migration-v2-20261213T120000Z').existsSync(),
+        isTrue,
+      );
+      final lists = await openedDb
+          .customSelect('SELECT color_hex FROM board_lists')
+          .get();
+      final cards = await openedDb
+          .customSelect('SELECT color_hex FROM cards')
+          .get();
+      expect(lists.single.readNullable<String>('color_hex'), isNull);
+      expect(cards.single.readNullable<String>('color_hex'), isNull);
     });
 
     test(
@@ -340,9 +468,9 @@ final class _TrackingLatestDatabase extends AppDatabase {
   }
 }
 
-final class _TrackingV3Database extends _TrackingLatestDatabase {
+final class _TrackingV4Database extends _TrackingLatestDatabase {
   new(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 }

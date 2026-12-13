@@ -468,6 +468,7 @@ void main() {
       await _frames(tester);
 
       expect(find.text('Переименовать'), findsOneWidget);
+      expect(find.text('Изменить цвет'), findsOneWidget);
       expect(find.text('Удалить'), findsOneWidget);
       expect(find.text('opened:$_oldBoardId'), findsNothing);
       expect(find.byType(BoardsPage), findsOneWidget);
@@ -659,6 +660,221 @@ void main() {
         await _openBoardMenuAction(tester, _oldBoardId, 'Переименовать');
         expect(find.text('Переименовать доску'), findsOneWidget);
         expect(find.text('Название не может быть пустым'), findsNothing);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Изменение цвета', () {
+    testWidgets(
+      'Scenario: Успешная смена цвета — предвыбор текущего, без «Без цвета», '
+      'сохраняет и перекрашивает плитку',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        final original = _board(
+          id: _oldBoardId,
+          title: 'Работа',
+          colorHex: '#0079BF',
+          createdAt: DateTime.utc(2026, 12, 5, 8),
+        );
+        final recolored = _board(
+          id: _oldBoardId,
+          title: 'Работа',
+          colorHex: '#89609E',
+          createdAt: DateTime.utc(2026, 12, 5, 8),
+        );
+        when(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            colorHex: '#89609E',
+          ),
+        ).thenAnswer((_) async {
+          harness.boards.add(Right([recolored]));
+          return const Right(unit);
+        });
+        await harness.pump(tester);
+        await harness.showBoards(tester, [original]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Изменить цвет');
+
+        expect(find.text('Цвет доски'), findsOneWidget);
+        expect(find.text('Без цвета'), findsNothing);
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Синий'))
+              .selected,
+          isTrue,
+        );
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Фиолетовый'));
+        await tester.pump();
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Цвет доски'), findsNothing);
+        expect(
+          tester
+              .widget<Material>(find.byKey(const ValueKey<String>(_oldBoardId)))
+              .color,
+          const Color(0xFF89609E),
+        );
+        verify(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            colorHex: '#89609E',
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'Scenario: Отмена смены цвета — Отмена и Escape не вызывают сервис',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Изменить цвет');
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Красный'));
+        await tester.pump();
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+        expect(find.text('Цвет доски'), findsNothing);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Изменить цвет');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+        expect(find.text('Цвет доски'), findsNothing);
+
+        verifyNever(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            colorHex: any(named: 'colorHex'),
+          ),
+        );
+      },
+    );
+
+    testWidgets('«Сохранить» и Escape блокируются во время смены цвета, ошибки '
+        'показываются и очищаются', (tester) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      final gate = Completer<Either<KanbanFailure, Unit>>();
+      when(
+        () => harness.boardsService.updateBoardColor(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          colorHex: any(named: 'colorHex'),
+        ),
+      ).thenAnswer((_) => gate.future);
+      await harness.pump(tester);
+      await harness.showBoards(tester, [_sampleBoard()]);
+
+      await _openBoardMenuAction(tester, _oldBoardId, 'Изменить цвет');
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Красный'));
+      await tester.pump();
+      await tester.tap(_dialogSubmit());
+      await _frames(tester);
+
+      expect(_dialogButton(tester).onPressed, isNull);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Отмена'))
+            .onPressed,
+        isNull,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+      expect(find.text('Цвет доски'), findsOneWidget);
+
+      gate.complete(const Left(KanbanFailure.databaseFailure()));
+      await tester.pump();
+      expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+
+      await tester.tap(find.text('Отмена'));
+      await _frames(tester);
+      await _openBoardMenuAction(tester, _oldBoardId, 'Изменить цвет');
+      expect(find.text('Не удалось сохранить изменения'), findsNothing);
+    });
+
+    testWidgets(
+      'кнопка «Сохранить» неактивна, пока цвет совпадает с исходным, и '
+      'активируется после выбора другого цвета',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Изменить цвет');
+        expect(_dialogButton(tester).onPressed, isNull);
+
+        await tester.tap(_dialogSubmit(), warnIfMissed: false);
+        await tester.pump();
+        verifyNever(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            colorHex: any(named: 'colorHex'),
+          ),
+        );
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Зелёный'));
+        await tester.pump();
+        expect(_dialogButton(tester).onPressed, isNotNull);
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Синий'));
+        await tester.pump();
+        expect(_dialogButton(tester).onPressed, isNull);
+      },
+    );
+
+    testWidgets(
+      'цвет доски вне палитры сбрасывается на Синий и позволяет сохранить',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            colorHex: '#0079BF',
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+        await harness.pump(tester);
+        await harness.showBoards(tester, [
+          _board(
+            id: _oldBoardId,
+            title: 'Работа',
+            colorHex: '#123456',
+            createdAt: DateTime.utc(2026, 12, 5, 8),
+          ),
+        ]);
+
+        await _openBoardMenuAction(tester, _oldBoardId, 'Изменить цвет');
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Синий'))
+              .selected,
+          isTrue,
+        );
+        expect(_dialogButton(tester).onPressed, isNotNull);
+
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Цвет доски'), findsNothing);
+        verify(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            colorHex: '#0079BF',
+          ),
+        ).called(1);
       },
     );
   });

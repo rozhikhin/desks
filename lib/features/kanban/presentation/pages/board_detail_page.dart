@@ -4,8 +4,6 @@ import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/kanban/application/board_detail_service.dart';
-import 'package:desks/features/kanban/application/boards_service.dart';
-import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
@@ -15,11 +13,13 @@ import 'package:desks/features/kanban/presentation/bloc/board_detail_state.dart'
 import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/board_columns.dart';
+import 'package:desks/features/kanban/presentation/widgets/color_picker_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_card_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_list_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/edit_card_dialog.dart';
-import 'package:desks/features/kanban/presentation/widgets/rename_board_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/kanban_dialogs.dart';
+import 'package:desks/features/kanban/presentation/widgets/kanban_menu_items.dart';
 import 'package:desks/features/kanban/presentation/widgets/rename_list_dialog.dart';
 import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
@@ -136,26 +136,55 @@ class _BoardDetailScaffold extends StatelessWidget {
             ),
             title: Text(detail?.board.title.getOrCrash() ?? ''),
             actions: [
-              if (detail != null) ...[
-                IconButton(
-                  tooltip: 'Переименовать доску',
-                  onPressed: () => _openRenameBoardDialog(
-                    context,
-                    ownerId: ownerId,
-                    board: detail.board,
-                  ),
-                  icon: const Icon(Icons.edit),
+              if (detail != null)
+                PopupMenuButton<BoardMenuAction>(
+                  key: const Key('board_menu_button'),
+                  tooltip: 'Действия с доской',
+                  icon: const Icon(Icons.more_horiz),
+                  iconColor: foreground,
+                  onSelected: (action) {
+                    final bloc = context.read<BoardDetailBloc>();
+                    switch (action) {
+                      case BoardMenuAction.rename:
+                        unawaited(
+                          showRenameBoardDialog(
+                            context,
+                            ownerId: ownerId,
+                            board: detail.board,
+                          ).then(
+                            (succeeded) =>
+                                _clearMoveFailureOnSuccess(bloc, succeeded),
+                          ),
+                        );
+                      case BoardMenuAction.changeColor:
+                        unawaited(
+                          showChangeBoardColorDialog(
+                            context,
+                            ownerId: ownerId,
+                            board: detail.board,
+                          ).then(
+                            (succeeded) =>
+                                _clearMoveFailureOnSuccess(bloc, succeeded),
+                          ),
+                        );
+                      case BoardMenuAction.delete:
+                        unawaited(
+                          showDeleteBoardDialog(
+                            context,
+                            ownerId: ownerId,
+                            boardId: boardId,
+                          ).then((confirmed) {
+                            if ((confirmed ?? false) && !bloc.isClosed) {
+                              bloc.add(
+                                const BoardDetailEvent.boardDeletedMarked(),
+                              );
+                            }
+                          }),
+                        );
+                    }
+                  },
+                  itemBuilder: (_) => buildBoardMenuItems(),
                 ),
-                IconButton(
-                  tooltip: 'Удалить доску',
-                  onPressed: () => _openDeleteBoardDialog(
-                    context,
-                    ownerId: ownerId,
-                    boardId: boardId,
-                  ),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
               AppMenuButton(iconColor: foreground),
             ],
           ),
@@ -228,6 +257,12 @@ class _BoardDetailBody extends StatelessWidget {
                     boardId: boardId,
                     list: list,
                   ),
+                  onChangeListColor: (list) => _openChangeListColorDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    list: list,
+                  ),
                   onDeleteList: (list) => _openDeleteListDialog(
                     context,
                     ownerId: ownerId,
@@ -235,6 +270,18 @@ class _BoardDetailBody extends StatelessWidget {
                     list: list,
                   ),
                   onOpenCard: (card) => _openEditCardDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    card: card,
+                  ),
+                  onChangeCardColor: (card) => _openChangeCardColorDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    card: card,
+                  ),
+                  onDeleteCard: (card) => _openDeleteCardDialog(
                     context,
                     ownerId: ownerId,
                     boardId: boardId,
@@ -314,54 +361,6 @@ void _clearMoveFailureOnSuccess(BoardDetailBloc bloc, bool? succeeded) {
   }
 }
 
-void _openRenameBoardDialog(
-  BuildContext context, {
-  required UniqueId ownerId,
-  required Board board,
-}) {
-  final bloc = context.read<BoardDetailBloc>();
-  final boardsService = context.read<BoardsService>();
-  unawaited(
-    showDialog<bool>(
-      context: context,
-      builder: (_) => RenameBoardDialog(
-        initialTitle: board.title.getOrCrash(),
-        onSubmit: (title) => boardsService.renameBoard(
-          ownerId: ownerId,
-          boardId: board.id,
-          title: title,
-        ),
-      ),
-    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
-  );
-}
-
-void _openDeleteBoardDialog(
-  BuildContext context, {
-  required UniqueId ownerId,
-  required UniqueId boardId,
-}) {
-  final bloc = context.read<BoardDetailBloc>();
-  final boardsService = context.read<BoardsService>();
-  unawaited(
-    showDialog<bool>(
-      context: context,
-      builder: (_) => DeleteConfirmDialog(
-        title: 'Удалить доску?',
-        message:
-            'Доска и все её колонки и карточки будут удалены без '
-            'возможности восстановления.',
-        onConfirm: () =>
-            boardsService.deleteBoard(ownerId: ownerId, boardId: boardId),
-      ),
-    ).then((confirmed) {
-      if ((confirmed ?? false) && !bloc.isClosed) {
-        bloc.add(const BoardDetailEvent.boardDeletedMarked());
-      }
-    }),
-  );
-}
-
 void _openCreateListDialog(
   BuildContext context, {
   required UniqueId ownerId,
@@ -401,6 +400,32 @@ void _openRenameListDialog(
           boardId: boardId,
           listId: list.id,
           title: title,
+        ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
+  );
+}
+
+void _openChangeListColorDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required BoardList list,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
+  unawaited(
+    showDialog<bool>(
+      context: context,
+      builder: (_) => ColorPickerDialog(
+        title: 'Цвет колонки',
+        initialColorHex: list.color?.getOrCrash(),
+        allowReset: true,
+        onSubmit: (colorHex) => detailService.updateListColor(
+          ownerId: ownerId,
+          boardId: boardId,
+          listId: list.id,
+          colorHex: colorHex,
         ),
       ),
     ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
@@ -484,6 +509,52 @@ void _openEditCardDialog(
           boardId: boardId,
           cardId: card.id,
         ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
+  );
+}
+
+void _openChangeCardColorDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required KanbanCard card,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
+  unawaited(
+    showDialog<bool>(
+      context: context,
+      builder: (_) => ColorPickerDialog(
+        title: 'Цвет карточки',
+        initialColorHex: card.color?.getOrCrash(),
+        allowReset: true,
+        onSubmit: (colorHex) => detailService.updateCardColor(
+          ownerId: ownerId,
+          boardId: boardId,
+          cardId: card.id,
+          colorHex: colorHex,
+        ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
+  );
+}
+
+void _openDeleteCardDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required KanbanCard card,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
+  unawaited(
+    showDeleteCardDialog(
+      context,
+      onConfirm: () => detailService.deleteCard(
+        ownerId: ownerId,
+        boardId: boardId,
+        cardId: card.id,
       ),
     ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );

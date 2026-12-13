@@ -69,13 +69,16 @@ src/
 | Создание доски (`createBoard`) | `POST /boards` | `303 -> /boards` (или `201` / Turbo Stream) | `422` (`emptyTitle`, `titleTooLong`, `invalidColor`) |
 | Просмотр доски (`getBoardDetail`) | `GET /boards/{boardId}` | `200 OK` | `404` / redirect `/boards` (`boardNotFound`), `302 -> /login` |
 | Переименование доски (`renameBoard`) | `PATCH /boards/{boardId}` | `200` / `303` | `422` (`emptyTitle`, `titleTooLong`), `404` (`boardNotFound`) |
+| Изменение цвета доски (`updateBoardColor`) | `PATCH /boards/{boardId}/color` | `200` / `303` | `422` (`invalidColor`), `404` (`boardNotFound`) |
 | Удаление доски (`deleteBoard`) | `DELETE /boards/{boardId}` | `303 -> /boards` / `204` | `404` (`boardNotFound`) |
 | Создание колонки (`createList`) | `POST /boards/{boardId}/lists` | `201` / `303` / Turbo Stream | `422` (`emptyTitle`, `titleTooLong`), `404` (`boardNotFound`) |
 | Переименование колонки (`renameList`) | `PATCH /boards/{boardId}/lists/{listId}` | `200` / `303` | `422`, `404` (`boardNotFound`, `listNotFound`) |
+| Изменение цвета колонки (`updateListColor`) | `PATCH /boards/{boardId}/lists/{listId}/color` | `200` / `303` | `422` (`invalidColor`), `404` (`boardNotFound`, `listNotFound`) |
 | Перестановка колонок (`reorderLists`) | `PUT /boards/{boardId}/lists/{listId}/position` | `200` / `204` | `422` (`targetIndex` вне диапазона), `404` (`boardNotFound`, `listNotFound`) |
 | Удаление колонки (`deleteList`) | `DELETE /boards/{boardId}/lists/{listId}` | `204` / `303` | `404` (`boardNotFound`, `listNotFound`) |
 | Создание карточки (`createCard`) | `POST /boards/{boardId}/lists/{listId}/cards` | `201` / `303` / Turbo Stream | `422` (`emptyTitle`, `titleTooLong`, `descriptionTooLong`), `404` (`boardNotFound`, `listNotFound`) |
 | Редактирование карточки (`updateCard`) | `PATCH /boards/{boardId}/cards/{cardId}` | `200` / `303` | `422`, `404` (`boardNotFound`, `cardNotFound`) |
+| Изменение цвета карточки (`updateCardColor`) | `PATCH /boards/{boardId}/cards/{cardId}/color` | `200` / `303` | `422` (`invalidColor`), `404` (`boardNotFound`, `cardNotFound`) |
 | Перемещение карточки (`moveCard`) | `PUT /boards/{boardId}/cards/{cardId}/position` | `200` / `204` | `422` (`targetIndex` вне диапазона), `404` (`boardNotFound`, `listNotFound`, `cardNotFound`) |
 | Удаление карточки (`deleteCard`) | `DELETE /boards/{boardId}/cards/{cardId}` | `204` / `303` | `404` (`boardNotFound`, `cardNotFound`) |
 

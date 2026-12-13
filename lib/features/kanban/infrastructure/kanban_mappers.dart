@@ -23,16 +23,19 @@ Board toDomainBoard(db.Board row) {
 
 /// Maps a stored column row to the domain entity.
 BoardList toDomainBoardList(db.BoardList row) {
+  final colorHex = row.colorHex;
   return BoardList(
     id: UniqueId.fromTrustedString(row.id),
     boardId: UniqueId.fromTrustedString(row.boardId),
     title: ListTitle.fromTrustedString(row.title),
     position: Position.fromTrustedDouble(row.position),
+    color: colorHex == null ? null : BoardColor.fromTrustedString(colorHex),
   );
 }
 
 /// Maps a stored card row to the domain entity.
 KanbanCard toDomainKanbanCard(db.Card row) {
+  final colorHex = row.colorHex;
   return KanbanCard(
     id: UniqueId.fromTrustedString(row.id),
     listId: UniqueId.fromTrustedString(row.listId),
@@ -40,5 +43,6 @@ KanbanCard toDomainKanbanCard(db.Card row) {
     description: CardDescription.fromTrustedString(row.description),
     position: Position.fromTrustedDouble(row.position),
     createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAt, isUtc: true),
+    color: colorHex == null ? null : BoardColor.fromTrustedString(colorHex),
   );
 }

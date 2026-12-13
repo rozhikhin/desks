@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:desks/core/database/app_database.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,12 +12,12 @@ void main() {
       final database = _memory();
 
       expect(database.schemaVersion, AppDatabase.latestSchemaVersion);
-      expect(database.schemaVersion, 2);
+      expect(database.schemaVersion, 3);
 
       final userVersion = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(userVersion.data.values.single, 2);
+      expect(userVersion.data.values.single, 3);
 
       final foreignKeys = await database
           .customSelect('PRAGMA foreign_keys')
@@ -106,9 +106,18 @@ void main() {
         );
 
         final description = await database
-            .customSelect("SELECT description FROM cards WHERE id = 'c1'")
+            .customSelect(
+              'SELECT description, color_hex FROM cards '
+              "WHERE id = 'c1'",
+            )
             .getSingle();
         expect(description.read<String>('description'), '');
+        expect(description.readNullable<String>('color_hex'), isNull);
+
+        final listColor = await database
+            .customSelect("SELECT color_hex FROM board_lists WHERE id = 'l1'")
+            .getSingle();
+        expect(listColor.readNullable<String>('color_hex'), isNull);
 
         await database.customStatement("DELETE FROM users WHERE id = 'u1'");
 

@@ -59,3 +59,30 @@ Color foregroundOnBoardColor(Color background) {
   final brightness = ThemeData.estimateBrightnessForColor(background);
   return brightness == Brightness.dark ? Colors.white : Colors.black;
 }
+
+/// Column container background for [colorHex] (`null` uses default surface).
+Color columnSurfaceColor(ColorScheme colorScheme, String? colorHex) {
+  if (colorHex == null) {
+    return colorScheme.surfaceContainerHighest;
+  }
+  return Color.alphaBlend(
+    colorFromBoardHex(colorHex).withValues(alpha: 0.14),
+    colorScheme.surface,
+  );
+}
+
+/// Card background tint for [colorHex] (`null` uses the theme default).
+Color? cardSurfaceColor(ColorScheme colorScheme, String? colorHex) {
+  if (colorHex == null) {
+    return null;
+  }
+  return Color.alphaBlend(
+    colorFromBoardHex(colorHex).withValues(alpha: 0.20),
+    colorScheme.surface,
+  );
+}
+
+/// Card border color for a colored card.
+Color cardBorderColor(String colorHex) {
+  return colorFromBoardHex(colorHex).withValues(alpha: 0.45);
+}

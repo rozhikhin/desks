@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$BoardList {
 
- UniqueId get id; UniqueId get boardId; ListTitle get title; Position get position;
+ UniqueId get id; UniqueId get boardId; ListTitle get title; Position get position; BoardColor? get color;
 /// Create a copy of BoardList
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $BoardListCopyWith<BoardList> get copyWith => _$BoardListCopyWithImpl<BoardList>
 @override
 bool operator ==(Object other) {
   final _this = this as BoardList;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardList&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.boardId, _this.boardId) || other.boardId == _this.boardId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.position, _this.position) || other.position == _this.position));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardList&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.boardId, _this.boardId) || other.boardId == _this.boardId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.position, _this.position) || other.position == _this.position)&&(identical(other.color, _this.color) || other.color == _this.color));
 }
 
 
 @override
 int get hashCode {
   final _this = this as BoardList;
-  return Object.hash(runtimeType,_this.id,_this.boardId,_this.title,_this.position);
+  return Object.hash(runtimeType,_this.id,_this.boardId,_this.title,_this.position,_this.color);
 }
 
 @override
 String toString() {
   final _this = this as BoardList;
-  return 'BoardList(id: ${_this.id}, boardId: ${_this.boardId}, title: ${_this.title}, position: ${_this.position})';
+  return 'BoardList(id: ${_this.id}, boardId: ${_this.boardId}, title: ${_this.title}, position: ${_this.position}, color: ${_this.color})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $BoardListCopyWith<$Res>  {
   factory $BoardListCopyWith(BoardList value, $Res Function(BoardList) _then) = _$BoardListCopyWithImpl;
 @useResult
 $Res call({
- UniqueId id, UniqueId boardId, ListTitle title, Position position
+ UniqueId id, UniqueId boardId, ListTitle title, Position position, BoardColor? color
 });
 
 
@@ -68,13 +68,14 @@ class _$BoardListCopyWithImpl<$Res>
 
 /// Create a copy of BoardList
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? boardId = null,Object? title = null,Object? position = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? boardId = null,Object? title = null,Object? position = null,Object? color = freezed,}) {
   return _then(BoardList(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as UniqueId,boardId: null == boardId ? _self.boardId : boardId // ignore: cast_nullable_to_non_nullable
 as UniqueId,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as ListTitle,position: null == position ? _self.position : position // ignore: cast_nullable_to_non_nullable
-as Position,
+as Position,color: freezed == color ? _self.color : color // ignore: cast_nullable_to_non_nullable
+as BoardColor?,
   ));
 }
 
@@ -156,10 +157,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId boardId,  ListTitle title,  Position position)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId boardId,  ListTitle title,  Position position,  BoardColor? color)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BoardList() when $default != null:
-return $default(_that.id,_that.boardId,_that.title,_that.position);case _:
+return $default(_that.id,_that.boardId,_that.title,_that.position,_that.color);case _:
   return orElse();
 
 }
@@ -177,10 +178,10 @@ return $default(_that.id,_that.boardId,_that.title,_that.position);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId boardId,  ListTitle title,  Position position)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId boardId,  ListTitle title,  Position position,  BoardColor? color)  $default,) {final _that = this;
 switch (_that) {
 case _BoardList():
-return $default(_that.id,_that.boardId,_that.title,_that.position);}
+return $default(_that.id,_that.boardId,_that.title,_that.position,_that.color);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -194,10 +195,10 @@ return $default(_that.id,_that.boardId,_that.title,_that.position);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( UniqueId id,  UniqueId boardId,  ListTitle title,  Position position)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( UniqueId id,  UniqueId boardId,  ListTitle title,  Position position,  BoardColor? color)?  $default,) {final _that = this;
 switch (_that) {
 case _BoardList() when $default != null:
-return $default(_that.id,_that.boardId,_that.title,_that.position);case _:
+return $default(_that.id,_that.boardId,_that.title,_that.position,_that.color);case _:
   return null;
 
 }
@@ -209,13 +210,14 @@ return $default(_that.id,_that.boardId,_that.title,_that.position);case _:
 
 
 class _BoardList implements BoardList {
-  const _BoardList({required this.id, required this.boardId, required this.title, required this.position});
+  const _BoardList({required this.id, required this.boardId, required this.title, required this.position, this.color});
   
 
 @override final  UniqueId id;
 @override final  UniqueId boardId;
 @override final  ListTitle title;
 @override final  Position position;
+@override final  BoardColor? color;
 
 /// Create a copy of BoardList
 /// with the given fields replaced by the non-null parameter values.
@@ -227,18 +229,18 @@ _$BoardListCopyWith<_BoardList> get copyWith => __$BoardListCopyWithImpl<_BoardL
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BoardList&&(identical(other.id, id) || other.id == id)&&(identical(other.boardId, boardId) || other.boardId == boardId)&&(identical(other.title, title) || other.title == title)&&(identical(other.position, position) || other.position == position));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BoardList&&(identical(other.id, id) || other.id == id)&&(identical(other.boardId, boardId) || other.boardId == boardId)&&(identical(other.title, title) || other.title == title)&&(identical(other.position, position) || other.position == position)&&(identical(other.color, color) || other.color == color));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,boardId,title,position);
+    return Object.hash(runtimeType,id,boardId,title,position,color);
 }
 
 @override
 String toString() {
-    return 'BoardList(id: $id, boardId: $boardId, title: $title, position: $position)';
+    return 'BoardList(id: $id, boardId: $boardId, title: $title, position: $position, color: $color)';
 }
 
 
@@ -249,7 +251,7 @@ abstract mixin class _$BoardListCopyWith<$Res> implements $BoardListCopyWith<$Re
   factory _$BoardListCopyWith(_BoardList value, $Res Function(_BoardList) _then) = __$BoardListCopyWithImpl;
 @override @useResult
 $Res call({
- UniqueId id, UniqueId boardId, ListTitle title, Position position
+ UniqueId id, UniqueId boardId, ListTitle title, Position position, BoardColor? color
 });
 
 
@@ -266,13 +268,14 @@ class __$BoardListCopyWithImpl<$Res>
 
 /// Create a copy of BoardList
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? boardId = null,Object? title = null,Object? position = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? boardId = null,Object? title = null,Object? position = null,Object? color = freezed,}) {
   return _then(_BoardList(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as UniqueId,boardId: null == boardId ? _self.boardId : boardId // ignore: cast_nullable_to_non_nullable
 as UniqueId,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as ListTitle,position: null == position ? _self.position : position // ignore: cast_nullable_to_non_nullable
-as Position,
+as Position,color: freezed == color ? _self.color : color // ignore: cast_nullable_to_non_nullable
+as BoardColor?,
   ));
 }
 

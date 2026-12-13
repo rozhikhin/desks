@@ -172,6 +172,15 @@
     "invalid_max_length": 2000
   },
   "board_color": {
+    "applies_to": [
+      "board",
+      "list",
+      "card"
+    ],
+    "nullable_for": [
+      "list",
+      "card"
+    ],
     "default": "#0079BF",
     "valid_palette": [
       "#0079BF",

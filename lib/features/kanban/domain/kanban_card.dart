@@ -1,4 +1,5 @@
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
 import 'package:desks/features/kanban/domain/position.dart';
@@ -9,7 +10,7 @@ part 'kanban_card.freezed.dart';
 /// A card in one column.
 ///
 /// [createdAt] is UTC. Saving text does not change [position], [listId],
-/// or [createdAt].
+/// [color], or [createdAt]. [color] is optional (`null` means default styling).
 @freezed
 sealed class KanbanCard with _$KanbanCard {
   const factory({
@@ -19,5 +20,6 @@ sealed class KanbanCard with _$KanbanCard {
     required CardDescription description,
     required Position position,
     required DateTime createdAt,
+    BoardColor? color,
   }) = _KanbanCard;
 }

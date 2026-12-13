@@ -40,6 +40,7 @@ void main() {
     registerFallbackValue(ListTitle.fromTrustedString('fallback'));
     registerFallbackValue(CardTitle.fromTrustedString('fallback'));
     registerFallbackValue(CardDescription.fromTrustedString(''));
+    registerFallbackValue(BoardColor.fromTrustedString('#0079BF'));
   });
 
   setUp(() {
@@ -1203,6 +1204,236 @@ void main() {
       );
     });
   });
+
+  group(
+    'openspec/specs/kanban/lists.md — Requirement: Меню и цвет колонки',
+    () {
+      test(
+        'Scenario: Назначение цвета колонке — валидный цвет делегируется',
+        () async {
+          when(
+            () => repository.updateListColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              listId: _listId,
+              color: any(named: 'color'),
+            ),
+          ).thenAnswer((_) async => const Right(unit));
+
+          final result = await service.updateListColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            listId: _listId,
+            colorHex: '#D29034',
+          );
+
+          expect(result, const Right<KanbanFailure, Unit>(unit));
+          final captured = verify(
+            () => repository.updateListColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              listId: _listId,
+              color: captureAny(named: 'color'),
+            ),
+          ).captured;
+          expect((captured.single as BoardColor).getOrCrash(), '#D29034');
+        },
+      );
+
+      test(
+        'Scenario: Сброс цвета колонки — null передаётся в репозиторий',
+        () async {
+          when(
+            () => repository.updateListColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              listId: _listId,
+              color: null,
+            ),
+          ).thenAnswer((_) async => const Right(unit));
+
+          final result = await service.updateListColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            listId: _listId,
+            colorHex: null,
+          );
+
+          expect(result, const Right<KanbanFailure, Unit>(unit));
+          verify(
+            () => repository.updateListColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              listId: _listId,
+              color: null,
+            ),
+          ).called(1);
+        },
+      );
+
+      for (final badColor in const <String>['#FFFFFF', '#d29034', '']) {
+        test(
+          'Scenario: Цвет колонки вне палитры ($badColor) — invalidColor без '
+          'вызова репозитория',
+          () async {
+            final result = await service.updateListColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              listId: _listId,
+              colorHex: badColor,
+            );
+
+            expect(
+              result,
+              const Left<KanbanFailure, Unit>(KanbanFailure.invalidColor()),
+            );
+            verifyZeroInteractions(repository);
+          },
+        );
+      }
+
+      for (final failure in const <KanbanFailure>[
+        KanbanFailure.boardNotFound(),
+        KanbanFailure.listNotFound(),
+        KanbanFailure.databaseFailure(),
+      ]) {
+        test('updateListColor пробрасывает $failure', () async {
+          when(
+            () => repository.updateListColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              listId: _listId,
+              color: any(named: 'color'),
+            ),
+          ).thenAnswer((_) async => Left(failure));
+
+          final result = await service.updateListColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            listId: _listId,
+            colorHex: '#D29034',
+          );
+
+          expect(result, Left<KanbanFailure, Unit>(failure));
+        });
+      }
+    },
+  );
+
+  group(
+    'openspec/specs/kanban/cards.md — Requirement: Меню и цвет карточки',
+    () {
+      test(
+        'Scenario: Назначение цвета карточке — валидный цвет делегируется',
+        () async {
+          when(
+            () => repository.updateCardColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              cardId: _cardId,
+              color: any(named: 'color'),
+            ),
+          ).thenAnswer((_) async => const Right(unit));
+
+          final result = await service.updateCardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            cardId: _cardId,
+            colorHex: '#B04632',
+          );
+
+          expect(result, const Right<KanbanFailure, Unit>(unit));
+          final captured = verify(
+            () => repository.updateCardColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              cardId: _cardId,
+              color: captureAny(named: 'color'),
+            ),
+          ).captured;
+          expect((captured.single as BoardColor).getOrCrash(), '#B04632');
+        },
+      );
+
+      test(
+        'Scenario: Сброс цвета карточки — null передаётся в репозиторий',
+        () async {
+          when(
+            () => repository.updateCardColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              cardId: _cardId,
+              color: null,
+            ),
+          ).thenAnswer((_) async => const Right(unit));
+
+          final result = await service.updateCardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            cardId: _cardId,
+            colorHex: null,
+          );
+
+          expect(result, const Right<KanbanFailure, Unit>(unit));
+          verify(
+            () => repository.updateCardColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              cardId: _cardId,
+              color: null,
+            ),
+          ).called(1);
+        },
+      );
+
+      for (final badColor in const <String>['#FFFFFF', '#b04632', '']) {
+        test(
+          'Scenario: Цвет карточки вне палитры ($badColor) — invalidColor без '
+          'вызова репозитория',
+          () async {
+            final result = await service.updateCardColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              cardId: _cardId,
+              colorHex: badColor,
+            );
+
+            expect(
+              result,
+              const Left<KanbanFailure, Unit>(KanbanFailure.invalidColor()),
+            );
+            verifyZeroInteractions(repository);
+          },
+        );
+      }
+
+      for (final failure in const <KanbanFailure>[
+        KanbanFailure.boardNotFound(),
+        KanbanFailure.cardNotFound(),
+        KanbanFailure.databaseFailure(),
+      ]) {
+        test('updateCardColor пробрасывает $failure', () async {
+          when(
+            () => repository.updateCardColor(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              cardId: _cardId,
+              color: any(named: 'color'),
+            ),
+          ).thenAnswer((_) async => Left(failure));
+
+          final result = await service.updateCardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            cardId: _cardId,
+            colorHex: '#B04632',
+          );
+
+          expect(result, Left<KanbanFailure, Unit>(failure));
+        });
+      }
+    },
+  );
 }
 
 Board _board() {

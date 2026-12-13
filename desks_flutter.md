@@ -18,7 +18,7 @@
 ```text
 openspec/
 ├── project.md                 # Продуктовый устав, границы MVP, правила переносимости
-├── tasks.md                   # Разбивка Этапов 0–6 (T-01…T-31) с командами проверки
+├── tasks.md                   # Разбивка Этапов 0–7 (T-01…T-36) с командами проверки
 ├── roadmap.md                 # Запланированные Post-MVP инициативы (не действующий контракт)
 ├── changes/                   # Предложения об изменении принятых контрактов
 ├── fixtures/                  # Кросс-стековые тест-векторы (validation_vectors.json, ordering_vectors.json)
@@ -83,7 +83,7 @@ openspec/
    * Репозитории и порты: `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `IBackupRestorer` (и `UnconfiguredBackupRestorer`), результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
    * Ошибки: `AuthFailure`, `KanbanFailure`, `BackupFailure`.
 2. **Application.** Связные сервисы (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) собирают value objects и вызывают порты/репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся; слой не импортирует `infrastructure/`.
-3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `AppReloadController` (независимый от feature-слоёв, получает колбэки DI из `createAppReloadController` в `injection.dart`), `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK, жёстких ссылок и staging в `Isolate.run`, фоновая миграция `v1 → v2` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго через `readOnly` или побайтово вместе с sidecars, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
+3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `AppReloadController` (независимый от feature-слоёв, получает колбэки DI из `createAppReloadController` в `injection.dart`), `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK, жёстких ссылок и staging в `Isolate.run`, фоновая миграция `v1`/`v2 → v3` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго через `readOnly` или побайтово вместе с sidecars, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
 4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики и побочных эффектов (`SnackBar` и навигация управляются через слушатели и посткадровые колбэки). Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. `FatalRestoreCard` изолирован в `features/settings/presentation/`, чтобы `DatabaseFatalErrorApp` оставался в `core/` без циклических импортов. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются.
 
 ### Контракты Application-слоя и `IKanbanRepository`
@@ -102,6 +102,7 @@ openspec/
 * `watchBoards(UniqueId ownerId)` -> `Stream<Either<KanbanFailure, List<Board>>>`
 * `createBoard({required UniqueId ownerId, required String title, required String colorHex})` -> `Future<Either<KanbanFailure, Board>>`
 * `renameBoard({required UniqueId ownerId, required UniqueId boardId, required String title})` -> `Future<Either<KanbanFailure, Unit>>`
+* `updateBoardColor({required UniqueId ownerId, required UniqueId boardId, required String colorHex})` -> `Future<Either<KanbanFailure, Unit>>`
 * `deleteBoard({required UniqueId ownerId, required UniqueId boardId})` -> `Future<Either<KanbanFailure, Unit>>`
 
 `BoardDetailService` и соответствующие транзакционные методы `IKanbanRepository`:
@@ -109,10 +110,12 @@ openspec/
 * `watchBoard({required UniqueId ownerId, required UniqueId boardId})` -> `Stream<Either<KanbanFailure, BoardDetail>>` (если доска отсутствует или чужая — эмитит `Left(KanbanFailure.boardNotFound)`; при сбое БД — `Left(KanbanFailure.databaseFailure)`)
 * `createList({required UniqueId ownerId, required UniqueId boardId, required String title})` -> `Future<Either<KanbanFailure, BoardList>>`
 * `renameList({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId, required String title})` -> `Future<Either<KanbanFailure, Unit>>`
+* `updateListColor({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId, required String? colorHex})` -> `Future<Either<KanbanFailure, Unit>>`
 * `deleteList({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId})` -> `Future<Either<KanbanFailure, Unit>>`
 * `reorderLists({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId, required int targetIndex})` -> `Future<Either<KanbanFailure, Unit>>`
 * `createCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId listId, required String title, required String description})` -> `Future<Either<KanbanFailure, KanbanCard>>`
 * `updateCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required String title, required String description})` -> `Future<Either<KanbanFailure, Unit>>`
+* `updateCardColor({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required String? colorHex})` -> `Future<Either<KanbanFailure, Unit>>`
 * `deleteCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId})` -> `Future<Either<KanbanFailure, Unit>>`
 * `moveCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required UniqueId targetListId, required int targetIndex})` -> `Future<Either<KanbanFailure, Unit>>`
 
@@ -142,7 +145,7 @@ lib/
 ├── core/
 │   ├── config/                # AppInfo (версия из pubspec.yaml, GitHub URL документации)
 │   ├── di/
-│   ├── database/              # DatabaseBootstrap, AppReloadController, AppDatabase (Drift v2), таблицы, фатальный экран
+│   ├── database/              # DatabaseBootstrap, AppReloadController, AppDatabase (Drift v3), таблицы, фатальный экран
 │   ├── domain/                # ValueObject, UniqueId, Failure
 │   ├── logging/               # AppLogger (ротация в XDG state и редактирование секретов)
 │   ├── platform/              # IExternalUrlLauncher, IDirectoryPicker, IBackupFilePicker, MethodChannelDesktopPlatform
@@ -158,13 +161,13 @@ lib/
 │   │   ├── domain/            # Board, BoardList, KanbanCard, BoardDetail, IKanbanRepository
 │   │   ├── application/       # BoardsService, BoardDetailService
 │   │   ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
-│   │   └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), DialogActionCubit, диалоги, доска
+│   │   └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), DialogActionCubit, ColorPickerDialog, диалоги, доска
 │   └── settings/
 │       ├── domain/            # BackupDirectoryPath, BackupFilePath, RetentionDays, BackupSettings, BackupResult, RestoreResult, BackupFilenamePolicy, BackupFailure, IBackupRestorer, UnconfiguredBackupRestorer
 │       ├── application/       # BackupService (manual/startup backup + restore, statusStream)
 │       ├── infrastructure/    # SettingsDao, SqliteBackupSettingsRepository, SqliteBackupExecutor, SqliteBackupRestorer
 │       └── presentation/      # BackupSettingsCubit, SettingsPage, RestoreConfirmDialog, FatalRestoreCard, AppMenuButton, AboutAppDialog, failure mapper
-drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json, drift_schema_v2.json) для SchemaVerifier
+drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json, v2.json, v3.json) для SchemaVerifier
 test/
 ├── core/
 └── features/
@@ -191,7 +194,7 @@ test/
 | `/login` | вход | неавторизованный; email, пароль, переход на `/register` |
 | `/register` | регистрация | неавторизованный; email, пароль, повтор пароля |
 | `/boards` | список досок | авторизованный; сетка досок, создание/переименование/удаление досок, «Выйти», меню |
-| `/boards/:boardId` | канбан-доска | авторизованный; переименование/удаление открытой доски в `AppBar`, горизонтальные колонки, CRUD и DnD колонок и карточек, меню |
+| `/boards/:boardId` | канбан-доска | авторизованный; меню открытой доски в `AppBar` (переименование, цвет, удаление), горизонтальные колонки с меню и цветом, карточки на всю ширину с меню и цветом, CRUD и DnD |
 | `/settings` | настройки | авторизованный; раздел «Резервное копирование» и раздел «Восстановление из резервной копии» |
 
 Редиректы (включая неизвестные маршруты) и все сценарии Auth заданы в `openspec/specs/auth/spec.md`. Чужая или отсутствующая доска на `/boards/:boardId` (или удаление открытой доски) возвращает пользователя на `/boards`.
@@ -224,6 +227,7 @@ CREATE TABLE board_lists (
     board_id TEXT NOT NULL,
     title TEXT NOT NULL,
     position REAL NOT NULL,
+    color_hex TEXT,
     FOREIGN KEY (board_id) REFERENCES boards(id) ON DELETE CASCADE
 );
 
@@ -233,6 +237,7 @@ CREATE TABLE cards (
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     position REAL NOT NULL,
+    color_hex TEXT,
     created_at INTEGER NOT NULL,
     FOREIGN KEY (list_id) REFERENCES board_lists(id) ON DELETE CASCADE
 );

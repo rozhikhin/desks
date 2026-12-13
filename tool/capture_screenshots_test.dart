@@ -56,7 +56,7 @@ final class _DemoBackupRestorer implements IBackupRestorer {
     return Right(
       RestoreResult(
         sourceFilePath: backupFilePath.getOrCrash(),
-        restoredSchemaVersion: 2,
+        restoredSchemaVersion: AppDatabase.latestSchemaVersion,
         migrated: false,
       ),
     );
@@ -252,7 +252,7 @@ void main() {
     // 4. Create board dialog with full 8-color palette
     await tester.tap(find.text('Создайте первую доску'));
     await _settleFrames(tester);
-    await tester.enterText(find.byType(TextField).first, 'Релиз v1.1');
+    await tester.enterText(find.byType(TextField).first, 'Релиз v1.3');
     await _settleFrames(tester);
     expect(find.text('Создать доску'), findsOneWidget);
     await _capture(tester, boundaryKey, '04-create-board-dialog.png');
@@ -295,7 +295,7 @@ void main() {
     await pause();
     final b1 = (await boardsService.createBoard(
       ownerId: user.id,
-      title: 'Релиз v1.1',
+      title: 'Релиз v1.3',
       colorHex: '#0079BF',
     )).getOrElse((l) => throw StateError('$l'));
     await pause();
@@ -306,7 +306,7 @@ void main() {
     // 5. Populated boards grid (/boards)
     await _setSurface(tester, width: 1120, height: 640);
     await _settleFrames(tester, 10);
-    expect(find.text('Релиз v1.1'), findsOneWidget);
+    expect(find.text('Релиз v1.3'), findsOneWidget);
     await _capture(tester, boundaryKey, '05-boards-grid.png');
 
     // 6. Empty board (/boards/:boardId)
@@ -334,7 +334,20 @@ void main() {
       title: 'Готово',
     )).getOrElse((l) => throw StateError('$l'));
 
-    await detailService.createCard(
+    await detailService.updateListColor(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listInProgress.id,
+      colorHex: '#D29034',
+    );
+    await detailService.updateListColor(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      listId: listDone.id,
+      colorHex: '#519839',
+    );
+
+    final c1 = (await detailService.createCard(
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listTodo.id,
@@ -342,8 +355,14 @@ void main() {
       description:
           'Вынести каталог резервных копий и параметры расписания '
           'в отдельный экран приложения.',
+    )).getOrElse((l) => throw StateError('$l'));
+    await detailService.updateCardColor(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      cardId: c1.id,
+      colorHex: '#0079BF',
     );
-    await detailService.createCard(
+    final c2 = (await detailService.createCard(
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listTodo.id,
@@ -351,6 +370,12 @@ void main() {
       description:
           'Убедиться, что резервная копия pre-migration создаётся и '
           'проверяется до запуска onUpgrade.',
+    )).getOrElse((l) => throw StateError('$l'));
+    await detailService.updateCardColor(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      cardId: c2.id,
+      colorHex: '#B04632',
     );
     await detailService.createCard(
       ownerId: user.id,
@@ -360,7 +385,7 @@ void main() {
       description: '',
     );
 
-    await detailService.createCard(
+    final c4 = (await detailService.createCard(
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listInProgress.id,
@@ -369,6 +394,12 @@ void main() {
           'Описать установку и обновление .deb-пакета, основные сценарии '
           'работы с досками, колонками и карточками.\n'
           'Добавить актуальные скриншоты всех экранов и диалогов.',
+    )).getOrElse((l) => throw StateError('$l'));
+    await detailService.updateCardColor(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      cardId: c4.id,
+      colorHex: '#89609E',
     );
     await detailService.createCard(
       ownerId: user.id,
@@ -380,14 +411,20 @@ void main() {
           'оглавлением, таблицами и скриншотами.',
     );
 
-    await detailService.createCard(
+    final c6 = (await detailService.createCard(
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listDone.id,
-      title: 'Собрать пакет desks_1.0.2_amd64.deb',
+      title: 'Собрать пакет desks_1.3.0_amd64.deb',
       description:
           'Проверить установку через apt, ярлык в меню приложений и '
           'контрольную сумму .sha256.',
+    )).getOrElse((l) => throw StateError('$l'));
+    await detailService.updateCardColor(
+      ownerId: user.id,
+      boardId: primaryBoard.id,
+      cardId: c6.id,
+      colorHex: '#4BBF6B',
     );
     await detailService.createCard(
       ownerId: user.id,
@@ -440,6 +477,31 @@ void main() {
     await _settleFrames(tester);
     expect(find.text('Удалить колонку?'), findsOneWidget);
     await _capture(tester, boundaryKey, '10-delete-confirm-dialog.png');
+
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    // 10b. Board actions menu in AppBar
+    await tester.tap(find.byKey(const Key('board_menu_button')));
+    await _settleFrames(tester, 8);
+    expect(find.text('Переименовать'), findsOneWidget);
+    expect(find.text('Изменить цвет'), findsOneWidget);
+    expect(find.text('Удалить'), findsOneWidget);
+    await _capture(tester, boundaryKey, '18-board-menu.png');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settleFrames(tester);
+
+    // 10c. Card color picker dialog
+    await tester.tap(find.byTooltip('Действия с карточкой').first);
+    await _settleFrames(tester, 8);
+    await tester.tap(find.text('Изменить цвет'));
+    await _settleFrames(tester, 8);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Оранжевый'));
+    await _settleFrames(tester);
+    expect(find.text('Цвет карточки'), findsOneWidget);
+    expect(find.text('Без цвета'), findsOneWidget);
+    await _capture(tester, boundaryKey, '19-card-color-dialog.png');
 
     await tester.tap(find.text('Отмена'));
     await _settleFrames(tester);

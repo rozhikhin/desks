@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:desks/app.dart';
 import 'package:desks/core/config/app_info.dart';
-import 'package:desks/core/database/app_database.dart';
+import 'package:desks/core/database/app_database.dart' hide Card;
 import 'package:desks/core/database/database_bootstrap.dart';
 import 'package:desks/core/di/injection.dart';
 import 'package:desks/features/auth/infrastructure/session_storage.dart';
@@ -514,6 +514,148 @@ void main() {
       );
       expect(currentRoute(), '/boards');
     }, timeout: const Timeout(Duration(minutes: 4)));
+
+    testWidgets(
+      'kanban/boards,lists,cards.md — полная ширина карточек, минимальный '
+      'отступ, меню и цвета доски, колонки и карточки '
+      '(включая рестарт и сброс)',
+      (tester) async {
+        await launch(tester);
+        await openRegister(tester);
+        await submitRegister(
+          tester,
+          email: 'colors@example.com',
+          password: _password,
+        );
+        await pumpUntilFound(
+          tester,
+          textWidget('У вас пока нет досок'),
+          timeout: _authTimeout,
+        );
+
+        await createBoard(tester, title: 'Цвета');
+        await openBoard(tester, 'Цвета');
+        await createList(tester, 'План');
+        await createCard(tester, title: 'А', description: '');
+        await createCard(
+          tester,
+          title: 'Очень длинная карточка для проверки ширины',
+          description: 'Описание второй карточки',
+        );
+
+        final shortCard = find.ancestor(
+          of: textWidget('А'),
+          matching: find.byType(Card),
+        );
+        final longCard = find.ancestor(
+          of: textWidget('Очень длинная карточка для проверки ширины'),
+          matching: find.byType(Card),
+        );
+        final shortRect = tester.getRect(shortCard);
+        final longRect = tester.getRect(longCard);
+        expect(shortRect.width, 264.0);
+        expect(longRect.width, 264.0);
+        expect(longRect.top - shortRect.bottom, lessThanOrEqualTo(8.0));
+
+        // 1. Change board color via board_menu_button -> Фиолетовый (#89609E).
+        await tapFinder(tester, find.byKey(const Key('board_menu_button')));
+        await pumpUntilFound(tester, textWidget('Изменить цвет'));
+        await tapText(tester, 'Изменить цвет');
+        await pumpUntilFound(tester, textWidget('Цвет доски'));
+        await tapFinder(tester, find.widgetWithText(ChoiceChip, 'Фиолетовый'));
+        await tester.pump();
+        await tapText(tester, 'Сохранить');
+        await pumpUntilFound(
+          tester,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is AppBar &&
+                widget.backgroundColor == const Color(0xFF89609E),
+          ),
+        );
+
+        // 2. Change column color via column menu -> Оранжевый (#D29034).
+        await tapFinder(tester, find.byTooltip('Действия с колонкой'));
+        await pumpUntilFound(tester, textWidget('Изменить цвет'));
+        await tapText(tester, 'Изменить цвет');
+        await pumpUntilFound(tester, textWidget('Цвет колонки'));
+        await tapFinder(tester, find.widgetWithText(ChoiceChip, 'Оранжевый'));
+        await tester.pump();
+        await tapText(tester, 'Сохранить');
+        await pumpUntilFound(
+          tester,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is SizedBox &&
+                widget.key.toString().contains('column-color-strip-'),
+          ),
+        );
+
+        // 3. Change first card color via card menu -> Красный (#B04632).
+        await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+        await pumpUntilFound(tester, textWidget('Изменить цвет'));
+        await tapText(tester, 'Изменить цвет');
+        await pumpUntilFound(tester, textWidget('Цвет карточки'));
+        await tapFinder(tester, find.widgetWithText(ChoiceChip, 'Красный'));
+        await tester.pump();
+        await tapText(tester, 'Сохранить');
+        await pumpUntilFound(
+          tester,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.key.toString().contains('card-color-strip-'),
+          ),
+        );
+
+        // 4. Restart and verify persisted colors.
+        await restart(tester);
+        await pumpUntilFound(tester, textWidget('Цвета'));
+        expectPainted(const Color(0xFF89609E));
+
+        await openBoard(tester, 'Цвета');
+        expect(
+          tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+          const Color(0xFF89609E),
+        );
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is SizedBox &&
+                widget.key.toString().contains('column-color-strip-'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.key.toString().contains('card-color-strip-'),
+          ),
+          findsOneWidget,
+        );
+
+        // 5. Reset card color via card menu -> Без цвета.
+        await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+        await pumpUntilFound(tester, textWidget('Изменить цвет'));
+        await tapText(tester, 'Изменить цвет');
+        await pumpUntilFound(tester, textWidget('Цвет карточки'));
+        await tapFinder(tester, find.widgetWithText(ChoiceChip, 'Без цвета'));
+        await tester.pump();
+        await tapText(tester, 'Сохранить');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Цвет карточки'), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.key.toString().contains('card-color-strip-'),
+          ),
+          findsNothing,
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
   });
 }
 

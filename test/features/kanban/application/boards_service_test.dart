@@ -347,6 +347,96 @@ void main() {
     });
   });
 
+  group('openspec/specs/kanban/boards.md — Requirement: Изменение цвета', () {
+    test(
+      'Scenario: Успешная смена цвета — валидный цвет делегируется',
+      () async {
+        when(
+          () => repository.updateBoardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            color: any(named: 'color'),
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        final result = await service.updateBoardColor(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          colorHex: '#89609E',
+        );
+
+        expect(result, const Right<KanbanFailure, Unit>(unit));
+        final captured = verify(
+          () => repository.updateBoardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            color: captureAny(named: 'color'),
+          ),
+        ).captured;
+        expect((captured.single as BoardColor).getOrCrash(), '#89609E');
+        verifyNoMoreInteractions(repository);
+      },
+    );
+
+    for (final badColor in const <String>['#FFFFFF', '#0079bf', '']) {
+      test(
+        'Scenario: Цвет вне палитры ($badColor) — репозиторий не вызывается',
+        () async {
+          final result = await service.updateBoardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            colorHex: badColor,
+          );
+
+          expect(
+            result,
+            const Left<KanbanFailure, Unit>(KanbanFailure.invalidColor()),
+          );
+          verifyZeroInteractions(repository);
+        },
+      );
+    }
+
+    test(
+      'boardNotFound и databaseFailure пробрасываются из репозитория',
+      () async {
+        when(
+          () => repository.updateBoardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            color: any(named: 'color'),
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.boardNotFound()));
+
+        expect(
+          await service.updateBoardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            colorHex: '#519839',
+          ),
+          const Left<KanbanFailure, Unit>(KanbanFailure.boardNotFound()),
+        );
+
+        when(
+          () => repository.updateBoardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            color: any(named: 'color'),
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+        expect(
+          await service.updateBoardColor(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            colorHex: '#519839',
+          ),
+          const Left<KanbanFailure, Unit>(KanbanFailure.databaseFailure()),
+        );
+      },
+    );
+  });
+
   group('openspec/specs/kanban/boards.md — Requirement: Удаление', () {
     test(
       'Scenario: Подтверждение — deleteBoard делегирует репозиторию',

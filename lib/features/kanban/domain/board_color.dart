@@ -2,10 +2,11 @@ import 'package:desks/core/domain/value_failure.dart';
 import 'package:desks/core/domain/value_object.dart';
 import 'package:fpdart/fpdart.dart';
 
-/// Board color from the fixed uppercase palette in `boards.md`.
+/// Color from the fixed uppercase palette in `openspec/specs/kanban/boards.md`.
 ///
-/// Anything outside [palette], including a different case or a missing
-/// `#`, is [ValueFailure.invalidValue]. [defaultHex] is the dialog default.
+/// Shared by boards, columns, and cards. Anything outside [palette], including
+/// a different case or a missing `#`, is [ValueFailure.invalidValue].
+/// [defaultHex] is the create-board dialog default.
 final class BoardColor extends ValueObject<String> {
   /// Accepts [input] only when it is one of [palette].
   factory(String input) {

@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (31 / 31)
+## Прогресс (36 / 36)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -46,6 +46,11 @@
 - [x] `T-29` — `AppReloadController`, `SqliteBackupRestorer` и расширение `BackupService`
 - [x] `T-30` — UI восстановления в `/settings`, `RestoreConfirmDialog`, `DesksApp` и `DatabaseFatalErrorApp`
 - [x] `T-31` — E2E `integration_test`, синхронизация документации, скриншотов, диаграмм и `.pdf` для `v1.2.0`
+- [x] `T-32` — Схема БД `v3` (`board_lists.color_hex`, `cards.color_hex`), миграция `v2 → v3`, `drift_schema_v3.json` и обновление `SqliteBackupRestorer`
+- [x] `T-33` — Kanban Domain, Application и Infrastructure для смены цвета досок, колонок и карточек
+- [x] `T-34` — Компоновка карточек (полная ширина, минимальный отступ, прижатие к верху), меню доски/колонки/карточки и `ColorPickerDialog`
+- [x] `T-35` — E2E `integration_test` для компоновки карточек, меню и цветов (`v1.3.0`)
+- [x] `T-36` — Синхронизация руководств, скриншотов, диаграмм, `CHANGELOG.md` и `.pdf` для `v1.3.0`
 
 ---
 
@@ -358,3 +363,29 @@
 * **Сделать:** добавить сквозной e2e-сценарий восстановления в `integration_test/app_test.dart`, обновить `CHANGELOG.md`, `README.md`, `desks_flutter.md`, `linux/packaging/deb.md`, `docs/README.md`, руководства пользователя и разработчика (`.md` + `.pdf`), диаграммы и 17 скриншотов UI.
 * **Проверка:**
   `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart analyze && flutter test --coverage && dbus-run-session -- flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots && ./tool/build_deb.sh`
+
+---
+
+## Этап 7. Компоновка карточек, меню и цвета сущностей (`v1.3.0`)
+
+### `T-32` — Схема БД `v3` (`board_lists.color_hex`, `cards.color_hex`), миграция `v2 → v3`, `drift_schema_v3.json` и обновление `SqliteBackupRestorer`
+* **Читать:** `openspec/changes/kanban-menus-colors-and-card-layout.md`, `openspec/specs/data_model.md`.
+* **Сделать:** поднять версию в `pubspec.yaml` (`1.3.0+6`) и `AppInfo` (`1.3.0`), добавить nullable-колонки `colorHex` в `BoardLists` и `Cards`, поднять `AppDatabase.latestSchemaVersion = 3`, реализовать миграцию `onUpgrade` (`v2 → v3` / `v1 → v3`), обновить `_validateDesksSchema` в `SqliteBackupRestorer`, снять `drift_schema_v3.json` и обновить тесты БД, миграций, `startup_test.dart`, `database_bootstrap_test.dart` и `sqlite_backup_restorer_test.dart`.
+
+### `T-33` — Kanban Domain, Application и Infrastructure для смены цвета досок, колонок и карточек
+* **Читать:** `openspec/specs/kanban/{boards,lists,cards}.md`, `openspec/specs/use_cases.md`.
+* **Сделать:** добавить `BoardColor? color` в `BoardList` и `KanbanCard`, методы `updateBoardColor`, `updateListColor`, `updateCardColor` в `IKanbanRepository`, `BoardsService`, `BoardDetailService`, `KanbanDao`, `kanban_mappers.dart`, `SqliteKanbanRepository` и unit/infrastructure-тесты.
+
+### `T-34` — Компоновка карточек (полная ширина, минимальный отступ, прижатие к верху), меню доски/колонки/карточки и `ColorPickerDialog`
+* **Читать:** `openspec/specs/kanban/{boards,lists,cards}.md`, `openspec/platforms/linux_flutter.md`.
+* **Сделать:** реализовать `ColorPickerDialog`, расширить меню доски на `/boards` и в шапке `/boards/:boardId` («Переименовать», «Изменить цвет», «Удалить»), добавить «Изменить цвет» в меню колонки, добавить меню карточки («Редактировать», «Изменить цвет», «Удалить»), растянуть карточки на всю внутреннюю ширину колонки с минимальным вертикальным отступом (`6 px`, сверху `4 px`), прижатием к верху и половинами `DragTarget` во время DnD, покрыть widget-тестами.
+
+### `T-35` — E2E `integration_test` для компоновки карточек, меню и цветов (`v1.3.0`)
+* **Читать:** `openspec/specs/kanban/{boards,lists,cards}.md`.
+* **Сделать:** добавить сквозной e2e-сценарий в `integration_test/app_test.dart` (полная ширина карточек, минимальный отступ, изменение цвета доски/колонки/карточки, перезапуск, сброс цвета).
+
+### `T-36` — Синхронизация руководств, скриншотов, диаграмм, `CHANGELOG.md` и `.pdf` для `v1.3.0`
+* **Читать:** `AGENTS.md`, `openspec/changes/kanban-menus-colors-and-card-layout.md`.
+* **Сделать:** обновить `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` (19 скриншотов) и выполнить `./tool/build_docs.sh --with-screenshots`.
+* **Проверка:**
+  `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart analyze && flutter test --coverage && dbus-run-session -- flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots`

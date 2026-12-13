@@ -55,6 +55,16 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     );
   }
 
+  /// Sets `color_hex` of board [boardId]. Other columns stay unchanged.
+  Future<void> updateBoardColor({
+    required String boardId,
+    required String colorHex,
+  }) async {
+    await (update(boards)..where((row) => row.id.equals(boardId))).write(
+      BoardsCompanion(colorHex: Value(colorHex)),
+    );
+  }
+
   /// Deletes board [boardId]. Columns and cards cascade.
   Future<void> deleteBoard(String boardId) async {
     await (delete(boards)..where((row) => row.id.equals(boardId))).go();
@@ -113,6 +123,16 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
   }) async {
     await (update(boardLists)..where((row) => row.id.equals(listId))).write(
       BoardListsCompanion(title: Value(title)),
+    );
+  }
+
+  /// Sets `color_hex` of column [listId] (`null` clears the color).
+  Future<void> updateListColor({
+    required String listId,
+    required String? colorHex,
+  }) async {
+    await (update(boardLists)..where((row) => row.id.equals(listId))).write(
+      BoardListsCompanion(colorHex: Value(colorHex)),
     );
   }
 
@@ -192,7 +212,7 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
 
   /// Sets `title` and `description` of card [cardId].
   ///
-  /// `list_id`, `position`, and `created_at` stay unchanged.
+  /// `list_id`, `position`, `color_hex`, and `created_at` stay unchanged.
   Future<void> updateCardTitleAndDescription({
     required String cardId,
     required String title,
@@ -200,6 +220,16 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
   }) async {
     await (update(cards)..where((row) => row.id.equals(cardId))).write(
       CardsCompanion(title: Value(title), description: Value(description)),
+    );
+  }
+
+  /// Sets `color_hex` of card [cardId] (`null` clears the color).
+  Future<void> updateCardColor({
+    required String cardId,
+    required String? colorHex,
+  }) async {
+    await (update(cards)..where((row) => row.id.equals(cardId))).write(
+      CardsCompanion(colorHex: Value(colorHex)),
     );
   }
 

@@ -727,8 +727,25 @@ class $BoardListsTable extends BoardLists
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _colorHexMeta = const VerificationMeta(
+    'colorHex',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, boardId, title, position];
+  late final GeneratedColumn<String> colorHex = GeneratedColumn<String>(
+    'color_hex',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    boardId,
+    title,
+    position,
+    colorHex,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -770,6 +787,12 @@ class $BoardListsTable extends BoardLists
     } else if (isInserting) {
       context.missing(_positionMeta);
     }
+    if (data.containsKey('color_hex')) {
+      context.handle(
+        _colorHexMeta,
+        colorHex.isAcceptableOrUnknown(data['color_hex']!, _colorHexMeta),
+      );
+    }
     return context;
   }
 
@@ -795,6 +818,10 @@ class $BoardListsTable extends BoardLists
         DriftSqlType.double,
         data['${effectivePrefix}position'],
       )!,
+      colorHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color_hex'],
+      ),
     );
   }
 
@@ -809,11 +836,13 @@ class BoardList extends DataClass implements Insertable<BoardList> {
   final String boardId;
   final String title;
   final double position;
+  final String? colorHex;
   const BoardList({
     required this.id,
     required this.boardId,
     required this.title,
     required this.position,
+    this.colorHex,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -822,6 +851,9 @@ class BoardList extends DataClass implements Insertable<BoardList> {
     map['board_id'] = Variable<String>(boardId);
     map['title'] = Variable<String>(title);
     map['position'] = Variable<double>(position);
+    if (!nullToAbsent || colorHex != null) {
+      map['color_hex'] = Variable<String>(colorHex);
+    }
     return map;
   }
 
@@ -831,6 +863,9 @@ class BoardList extends DataClass implements Insertable<BoardList> {
       boardId: Value(boardId),
       title: Value(title),
       position: Value(position),
+      colorHex: colorHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorHex),
     );
   }
 
@@ -844,6 +879,7 @@ class BoardList extends DataClass implements Insertable<BoardList> {
       boardId: serializer.fromJson<String>(json['boardId']),
       title: serializer.fromJson<String>(json['title']),
       position: serializer.fromJson<double>(json['position']),
+      colorHex: serializer.fromJson<String?>(json['colorHex']),
     );
   }
   @override
@@ -854,6 +890,7 @@ class BoardList extends DataClass implements Insertable<BoardList> {
       'boardId': serializer.toJson<String>(boardId),
       'title': serializer.toJson<String>(title),
       'position': serializer.toJson<double>(position),
+      'colorHex': serializer.toJson<String?>(colorHex),
     };
   }
 
@@ -862,11 +899,13 @@ class BoardList extends DataClass implements Insertable<BoardList> {
     String? boardId,
     String? title,
     double? position,
+    Value<String?> colorHex = const Value.absent(),
   }) => BoardList(
     id: id ?? this.id,
     boardId: boardId ?? this.boardId,
     title: title ?? this.title,
     position: position ?? this.position,
+    colorHex: colorHex.present ? colorHex.value : this.colorHex,
   );
   BoardList copyWithCompanion(BoardListsCompanion data) {
     return BoardList(
@@ -874,6 +913,7 @@ class BoardList extends DataClass implements Insertable<BoardList> {
       boardId: data.boardId.present ? data.boardId.value : this.boardId,
       title: data.title.present ? data.title.value : this.title,
       position: data.position.present ? data.position.value : this.position,
+      colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
     );
   }
 
@@ -883,13 +923,14 @@ class BoardList extends DataClass implements Insertable<BoardList> {
           ..write('id: $id, ')
           ..write('boardId: $boardId, ')
           ..write('title: $title, ')
-          ..write('position: $position')
+          ..write('position: $position, ')
+          ..write('colorHex: $colorHex')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, boardId, title, position);
+  int get hashCode => Object.hash(id, boardId, title, position, colorHex);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -897,7 +938,8 @@ class BoardList extends DataClass implements Insertable<BoardList> {
           other.id == this.id &&
           other.boardId == this.boardId &&
           other.title == this.title &&
-          other.position == this.position);
+          other.position == this.position &&
+          other.colorHex == this.colorHex);
 }
 
 class BoardListsCompanion extends UpdateCompanion<BoardList> {
@@ -905,12 +947,14 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
   final Value<String> boardId;
   final Value<String> title;
   final Value<double> position;
+  final Value<String?> colorHex;
   final Value<int> rowid;
   const BoardListsCompanion({
     this.id = const Value.absent(),
     this.boardId = const Value.absent(),
     this.title = const Value.absent(),
     this.position = const Value.absent(),
+    this.colorHex = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BoardListsCompanion.insert({
@@ -918,6 +962,7 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
     required String boardId,
     required String title,
     required double position,
+    this.colorHex = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        boardId = Value(boardId),
@@ -928,6 +973,7 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
     Expression<String>? boardId,
     Expression<String>? title,
     Expression<double>? position,
+    Expression<String>? colorHex,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -935,6 +981,7 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
       if (boardId != null) 'board_id': boardId,
       if (title != null) 'title': title,
       if (position != null) 'position': position,
+      if (colorHex != null) 'color_hex': colorHex,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -944,6 +991,7 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
     Value<String>? boardId,
     Value<String>? title,
     Value<double>? position,
+    Value<String?>? colorHex,
     Value<int>? rowid,
   }) {
     return BoardListsCompanion(
@@ -951,6 +999,7 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
       boardId: boardId ?? this.boardId,
       title: title ?? this.title,
       position: position ?? this.position,
+      colorHex: colorHex ?? this.colorHex,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -970,6 +1019,9 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
     if (position.present) {
       map['position'] = Variable<double>(position.value);
     }
+    if (colorHex.present) {
+      map['color_hex'] = Variable<String>(colorHex.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -983,6 +1035,7 @@ class BoardListsCompanion extends UpdateCompanion<BoardList> {
           ..write('boardId: $boardId, ')
           ..write('title: $title, ')
           ..write('position: $position, ')
+          ..write('colorHex: $colorHex, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1047,6 +1100,17 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, Card> {
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _colorHexMeta = const VerificationMeta(
+    'colorHex',
+  );
+  @override
+  late final GeneratedColumn<String> colorHex = GeneratedColumn<String>(
+    'color_hex',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1065,6 +1129,7 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, Card> {
     title,
     description,
     position,
+    colorHex,
     createdAt,
   ];
   @override
@@ -1117,6 +1182,12 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, Card> {
     } else if (isInserting) {
       context.missing(_positionMeta);
     }
+    if (data.containsKey('color_hex')) {
+      context.handle(
+        _colorHexMeta,
+        colorHex.isAcceptableOrUnknown(data['color_hex']!, _colorHexMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1154,6 +1225,10 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, Card> {
         DriftSqlType.double,
         data['${effectivePrefix}position'],
       )!,
+      colorHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color_hex'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at'],
@@ -1173,6 +1248,7 @@ class Card extends DataClass implements Insertable<Card> {
   final String title;
   final String description;
   final double position;
+  final String? colorHex;
   final int createdAt;
   const Card({
     required this.id,
@@ -1180,6 +1256,7 @@ class Card extends DataClass implements Insertable<Card> {
     required this.title,
     required this.description,
     required this.position,
+    this.colorHex,
     required this.createdAt,
   });
   @override
@@ -1190,6 +1267,9 @@ class Card extends DataClass implements Insertable<Card> {
     map['title'] = Variable<String>(title);
     map['description'] = Variable<String>(description);
     map['position'] = Variable<double>(position);
+    if (!nullToAbsent || colorHex != null) {
+      map['color_hex'] = Variable<String>(colorHex);
+    }
     map['created_at'] = Variable<int>(createdAt);
     return map;
   }
@@ -1201,6 +1281,9 @@ class Card extends DataClass implements Insertable<Card> {
       title: Value(title),
       description: Value(description),
       position: Value(position),
+      colorHex: colorHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorHex),
       createdAt: Value(createdAt),
     );
   }
@@ -1216,6 +1299,7 @@ class Card extends DataClass implements Insertable<Card> {
       title: serializer.fromJson<String>(json['title']),
       description: serializer.fromJson<String>(json['description']),
       position: serializer.fromJson<double>(json['position']),
+      colorHex: serializer.fromJson<String?>(json['colorHex']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
     );
   }
@@ -1228,6 +1312,7 @@ class Card extends DataClass implements Insertable<Card> {
       'title': serializer.toJson<String>(title),
       'description': serializer.toJson<String>(description),
       'position': serializer.toJson<double>(position),
+      'colorHex': serializer.toJson<String?>(colorHex),
       'createdAt': serializer.toJson<int>(createdAt),
     };
   }
@@ -1238,6 +1323,7 @@ class Card extends DataClass implements Insertable<Card> {
     String? title,
     String? description,
     double? position,
+    Value<String?> colorHex = const Value.absent(),
     int? createdAt,
   }) => Card(
     id: id ?? this.id,
@@ -1245,6 +1331,7 @@ class Card extends DataClass implements Insertable<Card> {
     title: title ?? this.title,
     description: description ?? this.description,
     position: position ?? this.position,
+    colorHex: colorHex.present ? colorHex.value : this.colorHex,
     createdAt: createdAt ?? this.createdAt,
   );
   Card copyWithCompanion(CardsCompanion data) {
@@ -1256,6 +1343,7 @@ class Card extends DataClass implements Insertable<Card> {
           ? data.description.value
           : this.description,
       position: data.position.present ? data.position.value : this.position,
+      colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -1268,14 +1356,22 @@ class Card extends DataClass implements Insertable<Card> {
           ..write('title: $title, ')
           ..write('description: $description, ')
           ..write('position: $position, ')
+          ..write('colorHex: $colorHex, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, listId, title, description, position, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    listId,
+    title,
+    description,
+    position,
+    colorHex,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1285,6 +1381,7 @@ class Card extends DataClass implements Insertable<Card> {
           other.title == this.title &&
           other.description == this.description &&
           other.position == this.position &&
+          other.colorHex == this.colorHex &&
           other.createdAt == this.createdAt);
 }
 
@@ -1294,6 +1391,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
   final Value<String> title;
   final Value<String> description;
   final Value<double> position;
+  final Value<String?> colorHex;
   final Value<int> createdAt;
   final Value<int> rowid;
   const CardsCompanion({
@@ -1302,6 +1400,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
     this.title = const Value.absent(),
     this.description = const Value.absent(),
     this.position = const Value.absent(),
+    this.colorHex = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -1311,6 +1410,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
     required String title,
     this.description = const Value.absent(),
     required double position,
+    this.colorHex = const Value.absent(),
     required int createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -1324,6 +1424,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
     Expression<String>? title,
     Expression<String>? description,
     Expression<double>? position,
+    Expression<String>? colorHex,
     Expression<int>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -1333,6 +1434,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
       if (title != null) 'title': title,
       if (description != null) 'description': description,
       if (position != null) 'position': position,
+      if (colorHex != null) 'color_hex': colorHex,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -1344,6 +1446,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
     Value<String>? title,
     Value<String>? description,
     Value<double>? position,
+    Value<String?>? colorHex,
     Value<int>? createdAt,
     Value<int>? rowid,
   }) {
@@ -1353,6 +1456,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
       title: title ?? this.title,
       description: description ?? this.description,
       position: position ?? this.position,
+      colorHex: colorHex ?? this.colorHex,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -1376,6 +1480,9 @@ class CardsCompanion extends UpdateCompanion<Card> {
     if (position.present) {
       map['position'] = Variable<double>(position.value);
     }
+    if (colorHex.present) {
+      map['color_hex'] = Variable<String>(colorHex.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
@@ -1393,6 +1500,7 @@ class CardsCompanion extends UpdateCompanion<Card> {
           ..write('title: $title, ')
           ..write('description: $description, ')
           ..write('position: $position, ')
+          ..write('colorHex: $colorHex, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -2512,6 +2620,7 @@ typedef $$BoardListsTableCreateCompanionBuilder = BoardListsCompanion Function({
   required String boardId,
   required String title,
   required double position,
+  Value<String?> colorHex,
   Value<int> rowid,
 });
 typedef $$BoardListsTableUpdateCompanionBuilder = BoardListsCompanion Function({
@@ -2519,6 +2628,7 @@ typedef $$BoardListsTableUpdateCompanionBuilder = BoardListsCompanion Function({
   Value<String> boardId,
   Value<String> title,
   Value<double> position,
+  Value<String?> colorHex,
   Value<int> rowid,
 });
 
@@ -2584,6 +2694,11 @@ class $$BoardListsTableFilterComposer
 
   ColumnFilters<double> get position => $composableBuilder(
     column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get colorHex => $composableBuilder(
+    column: $table.colorHex,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2660,6 +2775,11 @@ class $$BoardListsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get colorHex => $composableBuilder(
+    column: $table.colorHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$BoardsTableOrderingComposer get boardId {
     final $$BoardsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -2701,6 +2821,9 @@ class $$BoardListsTableAnnotationComposer
 
   GeneratedColumn<double> get position =>
       $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get colorHex =>
+      $composableBuilder(column: $table.colorHex, builder: (column) => column);
 
   $$BoardsTableAnnotationComposer get boardId {
     final $$BoardsTableAnnotationComposer composer = $composerBuilder(
@@ -2783,12 +2906,14 @@ class $$BoardListsTableTableManager
                 Value<String> boardId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<double> position = const Value.absent(),
+                Value<String?> colorHex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BoardListsCompanion(
                 id: id,
                 boardId: boardId,
                 title: title,
                 position: position,
+                colorHex: colorHex,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2797,12 +2922,14 @@ class $$BoardListsTableTableManager
                 required String boardId,
                 required String title,
                 required double position,
+                Value<String?> colorHex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BoardListsCompanion.insert(
                 id: id,
                 boardId: boardId,
                 title: title,
                 position: position,
+                colorHex: colorHex,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -2893,6 +3020,7 @@ typedef $$CardsTableCreateCompanionBuilder = CardsCompanion Function({
   required String title,
   Value<String> description,
   required double position,
+  Value<String?> colorHex,
   required int createdAt,
   Value<int> rowid,
 });
@@ -2902,6 +3030,7 @@ typedef $$CardsTableUpdateCompanionBuilder = CardsCompanion Function({
   Value<String> title,
   Value<String> description,
   Value<double> position,
+  Value<String?> colorHex,
   Value<int> createdAt,
   Value<int> rowid,
 });
@@ -2953,6 +3082,11 @@ class $$CardsTableFilterComposer extends Composer<_$AppDatabase, $CardsTable> {
 
   ColumnFilters<double> get position => $composableBuilder(
     column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get colorHex => $composableBuilder(
+    column: $table.colorHex,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3014,6 +3148,11 @@ class $$CardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get colorHex => $composableBuilder(
+    column: $table.colorHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -3065,6 +3204,9 @@ class $$CardsTableAnnotationComposer
 
   GeneratedColumn<double> get position =>
       $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get colorHex =>
+      $composableBuilder(column: $table.colorHex, builder: (column) => column);
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -3126,6 +3268,7 @@ class $$CardsTableTableManager
                 Value<String> title = const Value.absent(),
                 Value<String> description = const Value.absent(),
                 Value<double> position = const Value.absent(),
+                Value<String?> colorHex = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CardsCompanion(
@@ -3134,6 +3277,7 @@ class $$CardsTableTableManager
                 title: title,
                 description: description,
                 position: position,
+                colorHex: colorHex,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -3144,6 +3288,7 @@ class $$CardsTableTableManager
                 required String title,
                 Value<String> description = const Value.absent(),
                 required double position,
+                Value<String?> colorHex = const Value.absent(),
                 required int createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => CardsCompanion.insert(
@@ -3152,6 +3297,7 @@ class $$CardsTableTableManager
                 title: title,
                 description: description,
                 position: position,
+                colorHex: colorHex,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

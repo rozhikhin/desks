@@ -95,6 +95,7 @@ void main() {
       expect(list.boardId, boardId);
       expect(list.title.getOrCrash(), 'Сделать');
       expect(list.position.getOrCrash(), 1024);
+      expect(list.color, isNull);
       expect(
         list.copyWith(title: ListTitle.fromTrustedString('В работе')),
         isNot(equals(list)),
@@ -103,6 +104,12 @@ void main() {
         list.copyWith(position: Position.fromTrustedDouble(2048)),
         isNot(equals(list)),
       );
+      final colored = list.copyWith(
+        color: BoardColor.fromTrustedString('#D29034'),
+      );
+      expect(colored.color?.getOrCrash(), '#D29034');
+      expect(colored, isNot(equals(list)));
+      expect(colored.copyWith(color: null), list);
     });
   });
 
@@ -135,6 +142,7 @@ void main() {
       expect(card.description.getOrCrash(), '');
       expect(card.position.getOrCrash(), 1024);
       expect(card.createdAt, createdAt);
+      expect(card.color, isNull);
 
       final edited = card.copyWith(
         title: CardTitle.fromTrustedString('Позвонить клиенту'),
@@ -146,6 +154,13 @@ void main() {
       expect(edited.listId, card.listId);
       expect(edited.createdAt, card.createdAt);
       expect(edited, isNot(equals(card)));
+
+      final colored = card.copyWith(
+        color: BoardColor.fromTrustedString('#B04632'),
+      );
+      expect(colored.color?.getOrCrash(), '#B04632');
+      expect(colored, isNot(equals(card)));
+      expect(colored.copyWith(color: null), card);
     });
   });
 

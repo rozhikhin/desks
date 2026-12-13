@@ -4,7 +4,7 @@ import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/presentation/cubit/dialog_action_cubit.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
-import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/kanban_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fpdart/fpdart.dart' show Either, Unit;
@@ -72,13 +72,9 @@ class _EditCardDialogState extends State<EditCardDialog> {
     if (cubit.state.isSubmitting) {
       return;
     }
-    final deleted = await showDialog<bool>(
-      context: context,
-      builder: (_) => DeleteConfirmDialog(
-        title: 'Удалить карточку?',
-        message: 'Карточка будет удалена без возможности восстановления.',
-        onConfirm: widget.onDelete,
-      ),
+    final deleted = await showDeleteCardDialog(
+      context,
+      onConfirm: widget.onDelete,
     );
     if ((deleted ?? false) && context.mounted) {
       Navigator.of(context).pop(true);

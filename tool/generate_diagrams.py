@@ -120,7 +120,7 @@ def generate_architecture_diagram() -> Path:
             [
                 ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/:boardId,\n/settings"),
                 ("State Management", "AuthBloc, BoardsBloc,\nBoardDetailBloc (sequential),\nBackupSettingsCubit, Dialogs"),
-                ("UI и маппинг ошибок", "Меню, «О программе», доски,\nбэкап/восстановление,\nRestoreConfirmDialog, RU"),
+                ("UI и маппинг ошибок", "Меню (доска/колонка/карточка),\nColorPickerDialog, бэкап,\nRestoreConfirmDialog, RU"),
             ],
         ),
         (
@@ -132,7 +132,7 @@ def generate_architecture_diagram() -> Path:
             "2. Application Layer (Use-Case Services)",
             [
                 ("AuthService", "register, login, logout,\ngetCurrentUser,\nsessionChanges"),
-                ("Boards & BoardDetail", "watchBoards/watchBoard,\nCRUD досок/колонок/карточек,\nreorderLists, moveCard"),
+                ("Boards & BoardDetail", "watchBoards/watchBoard,\nCRUD, update*Color,\nreorderLists, moveCard"),
                 ("BackupService", "load/saveSettings,\nrunManual/StartupBackup,\nrestoreFromBackup"),
             ],
         ),
@@ -145,7 +145,7 @@ def generate_architecture_diagram() -> Path:
             "3. Domain Layer (Pure Dart — без Flutter и SQLite; fpdart + freezed)",
             [
                 ("Entities & Aggregates", "User, Board, List, Card,\nBoardDetail, BackupSettings,\nBackupResult, RestoreResult"),
-                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, Position, Paths,\nRetention, FilenamePolicy"),
+                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, BoardColor, Position,\nPaths, Retention, Policy"),
                 ("Ports & Failures", "IAuth/IKanban/IBackup*,\nIBackupRestorer, AuthFailure,\nKanbanFailure, BackupFailure"),
             ],
         ),
@@ -155,9 +155,9 @@ def generate_architecture_diagram() -> Path:
             "#F1F5F9",
             "#475569",
             "#1E293B",
-            "4. Infrastructure & Core Layer (Linux Desktop / Drift v2 / GTK3)",
+            "4. Infrastructure & Core Layer (Linux Desktop / Drift v3 / GTK3)",
             [
-                ("SQLite & Backup/Restore", "AppDatabase (v2), Bootstrap,\nBackupExecutor & Restorer,\nAppReloadController (Isolate)"),
+                ("SQLite & Backup/Restore", "AppDatabase (v3), Bootstrap,\nBackupExecutor & Restorer,\nAppReloadController (Isolate)"),
                 ("Безопасность и сессия", "PasswordHasher (PBKDF2 100k\nв Isolate.run), GNOME Keyring\n(current_user_id / .dev)"),
                 ("Платформа Linux / GTK3", "AppLogger (XDG), GetIt, GTK\nsingle-instance, platform:\nopenUrl, pickDir, pickBackup"),
             ],
@@ -241,7 +241,7 @@ def generate_architecture_diagram() -> Path:
 
 
 def generate_er_diagram() -> Path:
-    width, height = 1220, 480
+    width, height = 1220, 514
     canvas = Canvas.png(width, height, scale=2.0)
 
     canvas.rect(0, 0, width, height, fill="#F8FAFC")
@@ -249,7 +249,7 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         30,
         18,
-        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 2)",
+        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 3)",
         width=width - 60,
         font="Noto Sans Bold 17.5",
         color="#0F172A",
@@ -257,7 +257,7 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         30,
         46,
-        "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; физическое каскадное удаление ON DELETE CASCADE; синглтон backup_settings (id = 1)",
+        "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; физическое каскадное удаление ON DELETE CASCADE; color_hex (NULL/#RRGGBB)",
         width=width - 60,
         font="Noto Sans 10.6",
         color="#475569",
@@ -295,6 +295,7 @@ def generate_er_diagram() -> Path:
                 ("FK", "board_id", "→ boards(id) CASCADE"),
                 ("", "title", "TEXT (1..100)"),
                 ("", "position", "REAL (> 0, finite)"),
+                ("", "color_hex", "TEXT (NULL/#RRGGBB)"),
             ],
             "IDX: (board_id,\nposition ASC)",
         ),
@@ -307,6 +308,7 @@ def generate_er_diagram() -> Path:
                 ("", "title", "TEXT (1..100)"),
                 ("", "description", "TEXT (0..2000, '')"),
                 ("", "position", "REAL (> 0, finite)"),
+                ("", "color_hex", "TEXT (NULL/#RRGGBB)"),
                 ("", "created_at", "INTEGER (UTC ms)"),
             ],
             "IDX: (list_id,\nposition ASC)",
@@ -329,7 +331,7 @@ def generate_er_diagram() -> Path:
     gap = 26
     tw = (width - 2 * margin_x - 4 * gap) / 5.0
     ty = 84
-    th = 326
+    th = 360
 
     positions: list[tuple[float, float, float, float]] = []
     for i, (tname, header_col, cols, footer) in enumerate(tables):
@@ -425,7 +427,7 @@ def generate_er_diagram() -> Path:
 
     canvas.rect(
         24,
-        426,
+        460,
         width - 48,
         34,
         fill="#EFF6FF",
@@ -435,8 +437,8 @@ def generate_er_diagram() -> Path:
     )
     canvas.draw_text(
         36,
-        435,
-        "Канонические сортировки: boards → created_at DESC, id ASC  |  board_lists & cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  backup_settings — 1 строка (id = 1)",
+        469,
+        "Канонические сортировки: boards → created_at DESC, id ASC  |  board_lists & cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  миграции v1 → v2 → v3",
         width=width - 72,
         font="Noto Sans 9.4",
         color="#1E3A8A",

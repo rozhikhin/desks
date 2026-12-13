@@ -1,6 +1,7 @@
 import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/core/domain/value_failure.dart';
-import 'package:desks/core/domain/value_object.dart';
+import 'package:desks/features/kanban/application/kanban_validation.dart';
+import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
@@ -40,7 +41,7 @@ class BoardDetailService {
     required String title,
   }) {
     final listTitle = ListTitle(title);
-    final titleFailure = _failureForTitle(listTitle.value);
+    final titleFailure = failureForTitle(listTitle.value);
     if (titleFailure != null) {
       return Future<Either<KanbanFailure, BoardList>>.syncValue(
         Left(titleFailure),
@@ -67,7 +68,7 @@ class BoardDetailService {
     required String title,
   }) {
     final listTitle = ListTitle(title);
-    final titleFailure = _failureForTitle(listTitle.value);
+    final titleFailure = failureForTitle(listTitle.value);
     if (titleFailure != null) {
       return Future<Either<KanbanFailure, Unit>>.syncValue(Left(titleFailure));
     }
@@ -77,6 +78,39 @@ class BoardDetailService {
       boardId: boardId,
       listId: listId,
       title: listTitle,
+    );
+  }
+
+  /// Validates [colorHex] (when non-null), then
+  /// [IKanbanRepository.updateListColor].
+  ///
+  /// Passing `null` clears the column color. Any non-null value outside
+  /// [BoardColor.palette] fails with [KanbanFailure.invalidColor] without
+  /// calling the repository.
+  Future<Either<KanbanFailure, Unit>> updateListColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required String? colorHex,
+  }) {
+    final BoardColor? color;
+    if (colorHex == null) {
+      color = null;
+    } else {
+      color = BoardColor(colorHex);
+      final colorFailure = failureForColor(color.value);
+      if (colorFailure != null) {
+        return Future<Either<KanbanFailure, Unit>>.syncValue(
+          Left(colorFailure),
+        );
+      }
+    }
+
+    return _repository.updateListColor(
+      ownerId: ownerId,
+      boardId: boardId,
+      listId: listId,
+      color: color,
     );
   }
 
@@ -125,7 +159,7 @@ class BoardDetailService {
     required String description,
   }) {
     final cardTitle = CardTitle(title);
-    final titleFailure = _failureForTitle(cardTitle.value);
+    final titleFailure = failureForTitle(cardTitle.value);
     if (titleFailure != null) {
       return Future<Either<KanbanFailure, KanbanCard>>.syncValue(
         Left(titleFailure),
@@ -133,7 +167,7 @@ class BoardDetailService {
     }
 
     final cardDescription = CardDescription(description);
-    final descriptionFailure = _failureForDescription(cardDescription.value);
+    final descriptionFailure = failureForDescription(cardDescription.value);
     if (descriptionFailure != null) {
       return Future<Either<KanbanFailure, KanbanCard>>.syncValue(
         Left(descriptionFailure),
@@ -165,13 +199,13 @@ class BoardDetailService {
     required String description,
   }) {
     final cardTitle = CardTitle(title);
-    final titleFailure = _failureForTitle(cardTitle.value);
+    final titleFailure = failureForTitle(cardTitle.value);
     if (titleFailure != null) {
       return Future<Either<KanbanFailure, Unit>>.syncValue(Left(titleFailure));
     }
 
     final cardDescription = CardDescription(description);
-    final descriptionFailure = _failureForDescription(cardDescription.value);
+    final descriptionFailure = failureForDescription(cardDescription.value);
     if (descriptionFailure != null) {
       return Future<Either<KanbanFailure, Unit>>.syncValue(
         Left(descriptionFailure),
@@ -184,6 +218,39 @@ class BoardDetailService {
       cardId: cardId,
       title: cardTitle,
       description: cardDescription,
+    );
+  }
+
+  /// Validates [colorHex] (when non-null), then
+  /// [IKanbanRepository.updateCardColor].
+  ///
+  /// Passing `null` clears the card color. Any non-null value outside
+  /// [BoardColor.palette] fails with [KanbanFailure.invalidColor] without
+  /// calling the repository.
+  Future<Either<KanbanFailure, Unit>> updateCardColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required String? colorHex,
+  }) {
+    final BoardColor? color;
+    if (colorHex == null) {
+      color = null;
+    } else {
+      color = BoardColor(colorHex);
+      final colorFailure = failureForColor(color.value);
+      if (colorFailure != null) {
+        return Future<Either<KanbanFailure, Unit>>.syncValue(
+          Left(colorFailure),
+        );
+      }
+    }
+
+    return _repository.updateCardColor(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      color: color,
     );
   }
 
@@ -219,30 +286,4 @@ class BoardDetailService {
       targetIndex: targetIndex,
     );
   }
-}
-
-KanbanFailure? _failureForTitle(Either<ValueFailure, String> value) {
-  return value.match((failure) {
-    return switch (failure) {
-      EmptyValue() => const KanbanFailure.emptyTitle(),
-      ExceedingLength() => const KanbanFailure.titleTooLong(),
-      InvalidUniqueId() ||
-      TooShort() ||
-      InvalidFormat() ||
-      InvalidValue() => throw UnexpectedValueError<String>(failure),
-    };
-  }, (_) => null);
-}
-
-KanbanFailure? _failureForDescription(Either<ValueFailure, String> value) {
-  return value.match((failure) {
-    return switch (failure) {
-      ExceedingLength() => const KanbanFailure.descriptionTooLong(),
-      EmptyValue() ||
-      InvalidUniqueId() ||
-      TooShort() ||
-      InvalidFormat() ||
-      InvalidValue() => throw UnexpectedValueError<String>(failure),
-    };
-  }, (_) => null);
 }

@@ -661,8 +661,7 @@ void main() {
       await harness.pump(tester);
       await harness.show(tester, _detail());
 
-      await tester.tap(find.byTooltip('Переименовать доску'));
-      await _frames(tester);
+      await _openAppBarBoardMenuAction(tester, 'Переименовать');
 
       expect(find.text('Переименовать доску'), findsOneWidget);
       final field = tester.widget<TextField>(fieldLabeled('Название'));
@@ -693,8 +692,7 @@ void main() {
         await harness.pump(tester);
         await harness.show(tester, _detail());
 
-        await tester.tap(find.byTooltip('Переименовать доску'));
-        await _frames(tester);
+        await _openAppBarBoardMenuAction(tester, 'Переименовать');
         await tester.enterText(fieldLabeled('Название'), 'Другое');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await _frames(tester);
@@ -726,8 +724,7 @@ void main() {
         await harness.pump(tester);
         await harness.show(tester, _detail());
 
-        await tester.tap(find.byTooltip('Переименовать доску'));
-        await _frames(tester);
+        await _openAppBarBoardMenuAction(tester, 'Переименовать');
         await tester.enterText(fieldLabeled('Название'), 'Дом');
         await tester.tap(_dialogSubmit());
         await tester.pump();
@@ -761,11 +758,91 @@ void main() {
 
         await tester.tap(find.text('Отмена'));
         await _frames(tester);
-        await tester.tap(find.byTooltip('Переименовать доску'));
-        await _frames(tester);
+        await _openAppBarBoardMenuAction(tester, 'Переименовать');
         expect(find.text('Название не может быть пустым'), findsNothing);
       },
     );
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Изменение цвета', () {
+    testWidgets(
+      'Scenario: Успешная смена цвета — меню в AppBar, без «Без цвета», '
+      'перекрашивает AppBar',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: _user.id,
+            boardId: _board(),
+            colorHex: '#89609E',
+          ),
+        ).thenAnswer((_) async {
+          harness.details.add(Right(_detail(colorHex: '#89609E')));
+          return const Right(unit);
+        });
+        await harness.pump(tester);
+        await harness.show(tester, _detail());
+
+        await _openAppBarBoardMenuAction(tester, 'Изменить цвет');
+
+        expect(find.text('Цвет доски'), findsOneWidget);
+        expect(find.text('Без цвета'), findsNothing);
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Синий'))
+              .selected,
+          isTrue,
+        );
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Фиолетовый'));
+        await tester.pump();
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Цвет доски'), findsNothing);
+        expect(
+          tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+          const Color(0xFF89609E),
+        );
+        verify(
+          () => harness.boardsService.updateBoardColor(
+            ownerId: _user.id,
+            boardId: _board(),
+            colorHex: '#89609E',
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets('AppBar: Отмена и Escape закрывают «Цвет доски» без вызова', (
+      tester,
+    ) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+      await harness.show(tester, _detail());
+
+      await _openAppBarBoardMenuAction(tester, 'Изменить цвет');
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Зелёный'));
+      await tester.pump();
+      await tester.tap(find.text('Отмена'));
+      await _frames(tester);
+      expect(find.text('Цвет доски'), findsNothing);
+
+      await _openAppBarBoardMenuAction(tester, 'Изменить цвет');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+      expect(find.text('Цвет доски'), findsNothing);
+
+      verifyNever(
+        () => harness.boardsService.updateBoardColor(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          colorHex: any(named: 'colorHex'),
+        ),
+      );
+    });
   });
 
   group('openspec/specs/kanban/boards.md — Requirement: Удаление', () {
@@ -776,8 +853,7 @@ void main() {
       await harness.pump(tester);
       await harness.show(tester, _detail());
 
-      await tester.tap(find.byTooltip('Удалить доску'));
-      await _frames(tester);
+      await _openAppBarBoardMenuAction(tester, 'Удалить');
 
       expect(find.text('Удалить доску?'), findsOneWidget);
       expect(
@@ -793,8 +869,7 @@ void main() {
       expect(find.text('Удалить доску?'), findsNothing);
       expect(find.byType(BoardDetailPage), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Удалить доску'));
-      await _frames(tester);
+      await _openAppBarBoardMenuAction(tester, 'Удалить');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await _frames(tester);
       expect(find.text('Удалить доску?'), findsNothing);
@@ -823,8 +898,7 @@ void main() {
         await harness.pump(tester);
         await harness.show(tester, _detail());
 
-        await tester.tap(find.byTooltip('Удалить доску'));
-        await _frames(tester);
+        await _openAppBarBoardMenuAction(tester, 'Удалить');
         await tester.tap(_dialogSubmit());
         await _frames(tester);
 
@@ -848,8 +922,7 @@ void main() {
         await harness.pump(tester);
         await harness.show(tester, _detail());
 
-        await tester.tap(find.byTooltip('Переименовать доску'));
-        await _frames(tester);
+        await _openAppBarBoardMenuAction(tester, 'Переименовать');
         expect(find.text('Переименовать доску'), findsOneWidget);
 
         harness.details.add(
@@ -879,8 +952,7 @@ void main() {
         await harness.pump(tester);
         await harness.show(tester, _detail());
 
-        await tester.tap(find.byTooltip('Удалить доску'));
-        await _frames(tester);
+        await _openAppBarBoardMenuAction(tester, 'Удалить');
         await tester.tap(_dialogSubmit());
         await tester.pump();
 
@@ -1114,6 +1186,97 @@ void main() {
     );
   });
 
+  group(
+    'openspec/specs/kanban/lists.md — Requirement: Меню и цвет колонки',
+    () {
+      testWidgets(
+        'Scenario: Назначение цвета колонке и Scenario: Сброс цвета колонки',
+        (tester) async {
+          final harness = _DetailHarness();
+          addTearDown(harness.dispose);
+          when(
+            () => harness.detailService.updateListColor(
+              ownerId: _user.id,
+              boardId: _board(),
+              listId: const UniqueId.fromTrustedString(_listId),
+              colorHex: '#D29034',
+            ),
+          ).thenAnswer((_) async {
+            harness.details.add(
+              Right(
+                _detail(
+                  lists: [
+                    BoardListWithCards(
+                      list: _column(
+                        id: _listId,
+                        title: 'Сделать',
+                        position: 1024,
+                        colorHex: '#D29034',
+                      ),
+                      cards: const [],
+                    ),
+                  ],
+                ),
+              ),
+            );
+            return const Right(unit);
+          });
+          when(
+            () => harness.detailService.updateListColor(
+              ownerId: _user.id,
+              boardId: _board(),
+              listId: const UniqueId.fromTrustedString(_listId),
+              colorHex: null,
+            ),
+          ).thenAnswer((_) async {
+            harness.details.add(Right(_oneColumn()));
+            return const Right(unit);
+          });
+
+          await harness.pump(tester);
+          await harness.show(tester, _oneColumn());
+          expect(find.byKey(columnColorStripKey(_listId)), findsNothing);
+
+          await _openColumnMenuAction(tester, _listId, 'Изменить цвет');
+          expect(find.text('Цвет колонки'), findsOneWidget);
+          expect(
+            tester
+                .widget<ChoiceChip>(
+                  find.widgetWithText(ChoiceChip, 'Без цвета'),
+                )
+                .selected,
+            isTrue,
+          );
+
+          await tester.tap(find.widgetWithText(ChoiceChip, 'Оранжевый'));
+          await tester.pump();
+          await tester.tap(_dialogSubmit());
+          await _frames(tester);
+
+          expect(find.text('Цвет колонки'), findsNothing);
+          expect(find.byKey(columnColorStripKey(_listId)), findsOneWidget);
+
+          // Now reset color back to "Без цвета".
+          await _openColumnMenuAction(tester, _listId, 'Изменить цвет');
+          expect(
+            tester
+                .widget<ChoiceChip>(
+                  find.widgetWithText(ChoiceChip, 'Оранжевый'),
+                )
+                .selected,
+            isTrue,
+          );
+          await tester.tap(find.widgetWithText(ChoiceChip, 'Без цвета'));
+          await tester.pump();
+          await tester.tap(_dialogSubmit());
+          await _frames(tester);
+
+          expect(find.byKey(columnColorStripKey(_listId)), findsNothing);
+        },
+      );
+    },
+  );
+
   group('openspec/specs/kanban/lists.md — Requirement: Удаление', () {
     testWidgets(
       'Scenario: Отмена — точный текст, «Отмена» и Escape оставляют колонку',
@@ -1239,6 +1402,260 @@ void main() {
       },
     );
   });
+
+  group('openspec/specs/kanban/cards.md — Requirement: Компоновка карточек в колонке', () {
+    testWidgets(
+      'Scenario: Одинаковая ширина и плотный вертикальный шаг — карточки на '
+      'всю ширину колонки (264 px), минимальный шаг (6 px) и прижаты к верху',
+      (tester) async {
+        await _surface(tester, const Size(1280, 800));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.show(
+          tester,
+          _detail(
+            lists: [
+              BoardListWithCards(
+                list: _column(id: _listId, title: 'Сделать', position: 1024),
+                cards: [
+                  _task(
+                    id: _cardId,
+                    listId: _listId,
+                    title: 'А',
+                    position: 1024,
+                  ),
+                  KanbanCard(
+                    id: const UniqueId.fromTrustedString(_otherCardId),
+                    listId: const UniqueId.fromTrustedString(_listId),
+                    title: CardTitle.fromTrustedString(
+                      'Очень длинный заголовок карточки для проверки ширины',
+                    ),
+                    description: CardDescription.fromTrustedString(
+                      'Подробное описание задачи в две строки.',
+                    ),
+                    position: Position.fromTrustedDouble(2048),
+                    createdAt: DateTime.utc(2026, 12, 5, 12, 2),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+
+        final shortRect = tester.getRect(
+          find.byKey(const ValueKey<String>(_cardId)),
+        );
+        final longRect = tester.getRect(
+          find.byKey(const ValueKey<String>(_otherCardId)),
+        );
+        final headerRect = tester.getRect(find.byKey(columnHandleKey(_listId)));
+
+        expect(shortRect.width, 264.0);
+        expect(longRect.width, 264.0);
+        expect(shortRect.width, longRect.width);
+        expect(longRect.top - shortRect.bottom, 6.0);
+        expect(shortRect.top - headerRect.bottom, lessThanOrEqualTo(12.0));
+      },
+    );
+  });
+
+  group(
+    'openspec/specs/kanban/cards.md — Requirement: Меню и цвет карточки',
+    () {
+      testWidgets(
+        'Scenario: Открытие меню без открытия диалога редактирования и '
+        'пункт «Редактировать»',
+        (tester) async {
+          final harness = _DetailHarness();
+          addTearDown(harness.dispose);
+          await harness.pump(tester);
+          await harness.show(tester, _withCard(description: ''));
+
+          await tester.tap(_cardMenuButton(_cardId));
+          await _frames(tester);
+
+          expect(find.text('Редактировать карточку'), findsNothing);
+          expect(find.text('Редактировать'), findsOneWidget);
+          expect(find.text('Изменить цвет'), findsOneWidget);
+          expect(find.text('Удалить'), findsOneWidget);
+
+          await tester.tap(find.text('Редактировать'));
+          await _frames(tester);
+          expect(find.text('Редактировать карточку'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'Scenario: Назначение цвета карточке и Scenario: Сброс цвета карточки',
+        (tester) async {
+          final harness = _DetailHarness();
+          addTearDown(harness.dispose);
+          when(
+            () => harness.detailService.updateCardColor(
+              ownerId: _user.id,
+              boardId: _board(),
+              cardId: const UniqueId.fromTrustedString(_cardId),
+              colorHex: '#B04632',
+            ),
+          ).thenAnswer((_) async {
+            harness.details.add(
+              Right(_withCard(description: '', colorHex: '#B04632')),
+            );
+            return const Right(unit);
+          });
+          when(
+            () => harness.detailService.updateCardColor(
+              ownerId: _user.id,
+              boardId: _board(),
+              cardId: const UniqueId.fromTrustedString(_cardId),
+              colorHex: null,
+            ),
+          ).thenAnswer((_) async {
+            harness.details.add(Right(_withCard(description: '')));
+            return const Right(unit);
+          });
+
+          await harness.pump(tester);
+          await harness.show(tester, _withCard(description: ''));
+          expect(find.byKey(cardColorStripKey(_cardId)), findsNothing);
+
+          await _openCardMenuAction(tester, _cardId, 'Изменить цвет');
+          expect(find.text('Цвет карточки'), findsOneWidget);
+          expect(
+            tester
+                .widget<ChoiceChip>(
+                  find.widgetWithText(ChoiceChip, 'Без цвета'),
+                )
+                .selected,
+            isTrue,
+          );
+
+          await tester.tap(find.widgetWithText(ChoiceChip, 'Красный'));
+          await tester.pump();
+          await tester.tap(_dialogSubmit());
+          await _frames(tester);
+
+          expect(find.text('Цвет карточки'), findsNothing);
+          expect(find.byKey(cardColorStripKey(_cardId)), findsOneWidget);
+
+          await _openCardMenuAction(tester, _cardId, 'Изменить цвет');
+          await tester.tap(find.widgetWithText(ChoiceChip, 'Без цвета'));
+          await tester.pump();
+          await tester.tap(_dialogSubmit());
+          await _frames(tester);
+
+          expect(find.byKey(cardColorStripKey(_cardId)), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'Scenario: Удаление из меню карточки — открывает «Удалить карточку?» '
+        'и вызывает deleteCard',
+        (tester) async {
+          final harness = _DetailHarness();
+          addTearDown(harness.dispose);
+          when(
+            () => harness.detailService.deleteCard(
+              ownerId: _user.id,
+              boardId: _board(),
+              cardId: const UniqueId.fromTrustedString(_cardId),
+            ),
+          ).thenAnswer((_) async {
+            harness.details.add(Right(_oneColumn()));
+            return const Right(unit);
+          });
+
+          await harness.pump(tester);
+          await harness.show(tester, _withCard(description: ''));
+
+          await _openCardMenuAction(tester, _cardId, 'Удалить');
+          expect(find.text('Удалить карточку?'), findsOneWidget);
+          expect(find.text('Редактировать карточку'), findsNothing);
+
+          await tester.tap(_dialogSubmit());
+          await _frames(tester);
+
+          expect(find.text('Удалить карточку?'), findsNothing);
+          verify(
+            () => harness.detailService.deleteCard(
+              ownerId: _user.id,
+              boardId: _board(),
+              cardId: const UniqueId.fromTrustedString(_cardId),
+            ),
+          ).called(1);
+        },
+      );
+
+      testWidgets(
+        'лёгкий сдвиг мыши на кнопке меню карточки открывает меню без drag',
+        (tester) async {
+          final harness = _DetailHarness();
+          addTearDown(harness.dispose);
+          await harness.pump(tester);
+          await harness.show(tester, _abcColumn());
+
+          final buttonCenter = tester.getCenter(_cardMenuButton(_cardId));
+          final gesture = await tester.startGesture(
+            buttonCenter,
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          await gesture.moveTo(buttonCenter + const Offset(4, 3));
+          await tester.pump();
+          await gesture.up();
+          await _frames(tester);
+
+          expect(find.text('Редактировать'), findsOneWidget);
+          expect(find.text('Изменить цвет'), findsOneWidget);
+          expect(find.text('Удалить'), findsOneWidget);
+          _verifyMoveNever(harness);
+        },
+      );
+
+      testWidgets('цвет карточки вне палитры при allowReset: true '
+          'сбрасывается на «Без цвета»', (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.detailService.updateCardColor(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            colorHex: null,
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        await harness.pump(tester);
+        await harness.show(
+          tester,
+          _withCard(description: '', colorHex: '#123456'),
+        );
+
+        await _openCardMenuAction(tester, _cardId, 'Изменить цвет');
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Без цвета'))
+              .selected,
+          isTrue,
+        );
+        expect(_dialogButton(tester).onPressed, isNotNull);
+
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Цвет карточки'), findsNothing);
+        verify(
+          () => harness.detailService.updateCardColor(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            colorHex: null,
+          ),
+        ).called(1);
+      });
+    },
+  );
 
   group('openspec/specs/kanban/cards.md — Requirement: Редактирование', () {
     testWidgets(
@@ -1925,6 +2342,54 @@ void main() {
     });
 
     testWidgets(
+      'перенос на нижнюю половину соседней карточки вставляет после неё',
+      (tester) async {
+        await _surface(tester, const Size(1600, 1000));
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        _stubMove(harness, const Right(unit));
+        await harness.pump(tester);
+        await harness.show(tester, _abcColumn());
+
+        final from = tester.getCenter(
+          find.byKey(const ValueKey<String>(_cardId)),
+        );
+        final secondRect = tester.getRect(
+          find.byKey(const ValueKey<String>(_otherCardId)),
+        );
+        final thirdRect = tester.getRect(
+          find.byKey(const ValueKey<String>(_thirdCardId)),
+        );
+        final bottomHalf = Offset(secondRect.center.dx, secondRect.bottom - 4);
+        final gesture = await _hoverDrag(tester, from: from, to: bottomHalf);
+        expect(find.byKey(kanbanInsertionIndicatorKey), findsOneWidget);
+        final indicatorRect = tester.getRect(
+          find.byKey(kanbanInsertionIndicatorKey),
+        );
+        expect(indicatorRect.height, 4.0);
+        expect(indicatorRect.top, greaterThanOrEqualTo(secondRect.bottom));
+        expect(indicatorRect.bottom, lessThanOrEqualTo(thirdRect.top));
+        await gesture.up();
+        await _frames(tester);
+
+        verify(
+          () => harness.detailService.moveCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetListId: const UniqueId.fromTrustedString(_listId),
+            targetIndex: 1,
+          ),
+        ).called(1);
+        _expectTopToBottom(tester, const [
+          'Написать',
+          'Позвонить',
+          'Проверить',
+        ]);
+      },
+    );
+
+    testWidgets(
       'Scenario: В другую колонку — между карточками, targetIndex 1',
       (tester) async {
         await _surface(tester, const Size(1600, 1000));
@@ -2200,12 +2665,40 @@ Finder _columnMenuButton(String listId) {
   );
 }
 
+Future<void> _openAppBarBoardMenuAction(
+  WidgetTester tester,
+  String itemLabel,
+) async {
+  await tester.tap(find.byKey(const Key('board_menu_button')));
+  await _frames(tester);
+  await tester.tap(find.text(itemLabel));
+  await _frames(tester);
+}
+
 Future<void> _openColumnMenuAction(
   WidgetTester tester,
   String listId,
   String itemLabel,
 ) async {
   await tester.tap(_columnMenuButton(listId));
+  await _frames(tester);
+  await tester.tap(find.text(itemLabel));
+  await _frames(tester);
+}
+
+Finder _cardMenuButton(String cardId) {
+  return find.descendant(
+    of: find.byKey(ValueKey<String>(cardId)),
+    matching: find.byTooltip('Действия с карточкой'),
+  );
+}
+
+Future<void> _openCardMenuAction(
+  WidgetTester tester,
+  String cardId,
+  String itemLabel,
+) async {
+  await tester.tap(_cardMenuButton(cardId));
   await _frames(tester);
   await tester.tap(find.text(itemLabel));
   await _frames(tester);
@@ -2233,6 +2726,7 @@ UniqueId _board() => const UniqueId.fromTrustedString(_boardId);
 
 BoardDetail _detail({
   String title = 'Работа',
+  String colorHex = '#0079BF',
   List<BoardListWithCards> lists = const [],
 }) {
   return BoardDetail(
@@ -2240,7 +2734,7 @@ BoardDetail _detail({
       id: _board(),
       ownerId: _user.id,
       title: BoardTitle.fromTrustedString(title),
-      color: BoardColor.fromTrustedString('#0079BF'),
+      color: BoardColor.fromTrustedString(colorHex),
       createdAt: DateTime.utc(2026, 12, 5, 12),
     ),
     lists: lists,
@@ -2251,16 +2745,22 @@ BoardList _column({
   required String id,
   required String title,
   required double position,
+  String? colorHex,
 }) {
   return BoardList(
     id: UniqueId.fromTrustedString(id),
     boardId: _board(),
     title: ListTitle.fromTrustedString(title),
     position: Position.fromTrustedDouble(position),
+    color: colorHex == null ? null : BoardColor.fromTrustedString(colorHex),
   );
 }
 
-KanbanCard _card({required String title, String description = ''}) {
+KanbanCard _card({
+  required String title,
+  String description = '',
+  String? colorHex,
+}) {
   return KanbanCard(
     id: const UniqueId.fromTrustedString(_cardId),
     listId: const UniqueId.fromTrustedString(_listId),
@@ -2268,6 +2768,7 @@ KanbanCard _card({required String title, String description = ''}) {
     description: CardDescription.fromTrustedString(description),
     position: Position.fromTrustedDouble(1024),
     createdAt: DateTime.utc(2026, 12, 5, 12, 1),
+    color: colorHex == null ? null : BoardColor.fromTrustedString(colorHex),
   );
 }
 
@@ -2282,12 +2783,18 @@ BoardDetail _oneColumn() {
   );
 }
 
-BoardDetail _withCard({required String description}) {
+BoardDetail _withCard({required String description, String? colorHex}) {
   return _detail(
     lists: [
       BoardListWithCards(
         list: _column(id: _listId, title: 'Сделать', position: 1024),
-        cards: [_card(title: 'Позвонить', description: description)],
+        cards: [
+          _card(
+            title: 'Позвонить',
+            description: description,
+            colorHex: colorHex,
+          ),
+        ],
       ),
     ],
   );
