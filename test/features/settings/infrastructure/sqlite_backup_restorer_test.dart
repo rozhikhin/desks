@@ -22,7 +22,7 @@ void main() {
       backupDir = path.join(tempDir.path, 'backups');
       Directory(backupDir).createSync(recursive: true);
 
-      // Seed current active v2 database with 'current@example.com'
+      // Seed current active v3 database with 'current@example.com'
       final currentDb = AppDatabase(NativeDatabase(File(dbPath)));
       await currentDb.customStatement(
         'INSERT INTO users (id, email, password_hash, created_at) '
@@ -41,7 +41,7 @@ void main() {
       }
     });
 
-    Future<String> createValidV2Backup(String filename) async {
+    Future<String> createValidV3Backup(String filename) async {
       final backupPath = path.join(backupDir, filename);
       final backupDb = AppDatabase(NativeDatabase(File(backupPath)));
       await backupDb.customStatement(
@@ -53,6 +53,73 @@ void main() {
         "VALUES ('b-bak', 'u-bak', 'Восстановленная доска', '#519839', 200)",
       );
       await backupDb.close();
+      return backupPath;
+    }
+
+    String createValidV2Backup(String filename) {
+      final backupPath = path.join(backupDir, filename);
+      sqlite3.open(backupPath)
+        ..execute('PRAGMA foreign_keys = ON;')
+        ..execute('PRAGMA user_version = 2;')
+        ..execute(
+          'CREATE TABLE users ( '
+          'id TEXT PRIMARY KEY, '
+          'email TEXT NOT NULL UNIQUE COLLATE NOCASE, '
+          'password_hash TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE boards ( '
+          'id TEXT PRIMARY KEY, '
+          'owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'color_hex TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE board_lists ( '
+          'id TEXT PRIMARY KEY, '
+          'board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'position REAL NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE cards ( '
+          'id TEXT PRIMARY KEY, '
+          'list_id TEXT NOT NULL REFERENCES board_lists(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          "description TEXT NOT NULL DEFAULT '', "
+          'position REAL NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE backup_settings ( '
+          'id INTEGER PRIMARY KEY CHECK (id = 1), '
+          'is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)), '
+          "directory_path TEXT NOT NULL DEFAULT '', "
+          'backup_on_startup INTEGER NOT NULL DEFAULT 0 '
+          'CHECK (backup_on_startup IN (0, 1)), '
+          'retention_days INTEGER NOT NULL DEFAULT 30 '
+          'CHECK (retention_days >= 1 AND retention_days <= 3650));',
+        )
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u-v2', 'v2@example.com', 'hash', 50);",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b-v2', 'u-v2', 'Доска v2', '#D29034', 50);",
+        )
+        ..execute(
+          'INSERT INTO board_lists (id, board_id, title, position) '
+          "VALUES ('l-v2', 'b-v2', 'Колонка v2', 1024.0);",
+        )
+        ..execute(
+          'INSERT INTO cards '
+          '(id, list_id, title, description, position, created_at) '
+          "VALUES ('c-v2', 'l-v2', 'Карточка v2', 'Текст', 1024.0, 60);",
+        )
+        ..close();
       return backupPath;
     }
 
@@ -105,9 +172,9 @@ void main() {
     }
 
     test('Scenario: Успешное восстановление из резервной копии текущей версии '
-        '(v2) с сохранением защитной копии — replaces app.db, keeps backup '
+        '(v3) с сохранением защитной копии — replaces app.db, keeps backup '
         'untouched, writes 0600 safety copy, removes sidecars & tmp', () async {
-      final backupPath = await createValidV2Backup('valid_v2.db');
+      final backupPath = await createValidV3Backup('valid_v3.db');
       final backupBytesBefore = File(backupPath).readAsBytesSync();
 
       // Seed stale sidecars and migration marker to verify cleanup.
@@ -126,7 +193,7 @@ void main() {
       final result = outcome.getOrElse((l) => fail('Unexpected failure: $l'));
 
       expect(result.sourceFilePath, backupPath);
-      expect(result.restoredSchemaVersion, 2);
+      expect(result.restoredSchemaVersion, 3);
       expect(result.migrated, isFalse);
       expect(result.safetyBackupPath, '$dbPath.pre-restore-20261213T102030Z');
 
@@ -139,7 +206,7 @@ void main() {
       expect(File('$dbPath.migration-in-progress-v1').existsSync(), isFalse);
       expect(tempDir.listSync().where((e) => e.path.endsWith('.tmp')), isEmpty);
 
-      // Restored app.db contains v2 backup data.
+      // Restored app.db contains v3 backup data.
       final restoredDb = AppDatabase(NativeDatabase(File(dbPath)));
       addTearDown(restoredDb.close);
       final users = await restoredDb
@@ -163,7 +230,7 @@ void main() {
     });
 
     test('Scenario: Успешное восстановление из резервной копии схемы v1 с '
-        'автоматической миграцией v1 → v2', () async {
+        'автоматической миграцией v1 → v3', () async {
       final v1Path = createValidV1Backup('backup_v1.db');
       final restorer = SqliteBackupRestorer(
         dbPath: dbPath,
@@ -183,7 +250,7 @@ void main() {
       addTearDown(v1Check.close);
       expect(v1Check.select('PRAGMA user_version;').single.values.single, 1);
 
-      // Restored app.db is migrated to v2 with v1 user & board intact.
+      // Restored app.db is migrated to v3 with v1 user & board intact.
       final restoredDb = AppDatabase(NativeDatabase(File(dbPath)));
       addTearDown(restoredDb.close);
       final users = await restoredDb
@@ -192,6 +259,46 @@ void main() {
       expect(users.single.read<String>('email'), 'v1@example.com');
       final settings = await restoredDb.settingsDao.loadBackupSettings();
       expect(settings, isNull);
+    });
+
+    test('Scenario: Успешное восстановление из резервной копии схемы v2 с '
+        'автоматической миграцией v2 → v3', () async {
+      final v2Path = createValidV2Backup('backup_v2.db');
+      final restorer = SqliteBackupRestorer(
+        dbPath: dbPath,
+        clock: () => DateTime.utc(2026, 12, 13, 11, 30),
+      );
+
+      final outcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(v2Path),
+      );
+      final result = outcome.getOrElse((l) => fail('Unexpected failure: $l'));
+
+      expect(result.restoredSchemaVersion, AppDatabase.latestSchemaVersion);
+      expect(result.migrated, isTrue);
+
+      // Original v2 backup stays untouched at user_version 2.
+      final v2Check = sqlite3.open(v2Path, mode: OpenMode.readOnly);
+      addTearDown(v2Check.close);
+      expect(v2Check.select('PRAGMA user_version;').single.values.single, 2);
+
+      // Restored app.db is migrated to v3 with nullable color_hex columns.
+      final restoredDb = AppDatabase(NativeDatabase(File(dbPath)));
+      addTearDown(restoredDb.close);
+      final users = await restoredDb
+          .customSelect('SELECT email FROM users;')
+          .get();
+      expect(users.single.read<String>('email'), 'v2@example.com');
+      final lists = await restoredDb
+          .customSelect('SELECT title, color_hex FROM board_lists;')
+          .get();
+      expect(lists.single.read<String>('title'), 'Колонка v2');
+      expect(lists.single.readNullable<String>('color_hex'), isNull);
+      final cards = await restoredDb
+          .customSelect('SELECT title, color_hex FROM cards;')
+          .get();
+      expect(cards.single.read<String>('title'), 'Карточка v2');
+      expect(cards.single.readNullable<String>('color_hex'), isNull);
     });
 
     test(
@@ -344,7 +451,7 @@ void main() {
       );
 
       // SQLite DB with foreign key violation -> invalidBackupFile
-      final fkBrokenPath = await createValidV2Backup('fk_broken.db');
+      final fkBrokenPath = await createValidV3Backup('fk_broken.db');
       sqlite3.open(fkBrokenPath)
         ..execute('PRAGMA foreign_keys = OFF;')
         ..execute(
@@ -371,7 +478,7 @@ void main() {
     test(
       'Scenario: Отклонение резервной копии от более новой версии схемы',
       () async {
-        final newerPath = await createValidV2Backup('newer_v99.db');
+        final newerPath = await createValidV3Backup('newer_v99.db');
         sqlite3.open(newerPath)
           ..execute('PRAGMA user_version = 99;')
           ..close();
@@ -391,7 +498,7 @@ void main() {
       'Scenario: Восстановление поверх повреждённой или пустой (0 байт) app.db '
       'сохраняет побайтовую защитную копию и восстанавливает данные',
       () async {
-        final backupPath = await createValidV2Backup('recovery_v2.db');
+        final backupPath = await createValidV3Backup('recovery_v3.db');
         File(dbPath).writeAsBytesSync(<int>[1, 2, 3, 4, 5, 6]);
 
         final restorer = SqliteBackupRestorer(
@@ -423,7 +530,7 @@ void main() {
 
     test('rolls back app.db from safety backup when swapAndReload fails after '
         'swapOnDisk', () async {
-      final backupPath = await createValidV2Backup('rollback_target.db');
+      final backupPath = await createValidV3Backup('rollback_target.db');
       final logFile = File(path.join(tempDir.path, 'desks.log'));
       final restorer = SqliteBackupRestorer(
         dbPath: dbPath,
@@ -460,7 +567,7 @@ void main() {
     });
 
     test('rejects backup containing foreign SQLite trigger or view', () async {
-      final triggeredBackup = await createValidV2Backup('with_trigger.db');
+      final triggeredBackup = await createValidV3Backup('with_trigger.db');
       sqlite3.open(triggeredBackup)
         ..execute(
           'CREATE TRIGGER evil_trigger AFTER INSERT ON users '
@@ -477,7 +584,7 @@ void main() {
         const BackupFailure.invalidBackupFile(),
       );
 
-      final viewBackup = await createValidV2Backup('with_view.db');
+      final viewBackup = await createValidV3Backup('with_view.db');
       sqlite3.open(viewBackup)
         ..execute('CREATE VIEW extra_view AS SELECT id FROM users;')
         ..close();
@@ -492,7 +599,7 @@ void main() {
 
     test('preserves corrupted app.db AND sidecars byte-for-byte without '
         'readWrite mutation and restores sidecars on rollback', () async {
-      final backupPath = await createValidV2Backup('valid_for_sidecar.db');
+      final backupPath = await createValidV3Backup('valid_for_sidecar.db');
       final corruptedBytes = <int>[1, 2, 3, 4, 5];
       final journalBytes = <int>[9, 8, 7, 6];
       final walBytes = <int>[11, 22, 33];
@@ -558,7 +665,7 @@ void main() {
 
     test('valid app.db with non-empty hot journal uses read-only byte copy '
         'without mutating hot journal before swap', () async {
-      final backupPath = await createValidV2Backup('valid_hot_journal.db');
+      final backupPath = await createValidV3Backup('valid_hot_journal.db');
       final originalDbBytes = File(dbPath).readAsBytesSync();
       final hotJournalBytes = <int>[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63];
       File('$dbPath-journal').writeAsBytesSync(hotJournalBytes);
@@ -581,7 +688,7 @@ void main() {
     test('rollback when app.db did not exist before restore deletes swapped '
         'file instead of leaving unverified DB', () async {
       File(dbPath).deleteSync();
-      final backupPath = await createValidV2Backup('no_prior_db.db');
+      final backupPath = await createValidV3Backup('no_prior_db.db');
 
       final restorer = SqliteBackupRestorer(
         dbPath: dbPath,
@@ -611,7 +718,7 @@ void main() {
 
     test('rejects restore when another process holds an exclusive OS lock on '
         'app.db', () async {
-      final backupPath = await createValidV2Backup('locked_target.db');
+      final backupPath = await createValidV3Backup('locked_target.db');
       const lockScript =
           'import fcntl, sys; '
           'f = open(sys.argv[1], "a+b"); '

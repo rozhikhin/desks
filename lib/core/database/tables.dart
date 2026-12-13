@@ -60,6 +60,8 @@ class BoardLists extends Table {
 
   RealColumn get position => real()();
 
+  TextColumn get colorHex => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -82,6 +84,8 @@ class Cards extends Table {
   TextColumn get description => text().withDefault(const Constant(''))();
 
   RealColumn get position => real()();
+
+  TextColumn get colorHex => text().nullable()();
 
   IntColumn get createdAt => integer()();
 

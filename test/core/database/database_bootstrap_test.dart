@@ -77,7 +77,7 @@ void main() {
 
     test('Scenario: валидная база с user_version == targetSchemaVersion — '
         'Right, резервная копия не создаётся', () async {
-      _createDatabase(path: dbPath, userVersion: 2, names: const ['alpha']);
+      _createDatabase(path: dbPath, userVersion: 3, names: const ['alpha']);
       final before = File(dbPath).readAsBytesSync();
       final hooks = _HookCounters();
 
@@ -88,13 +88,13 @@ void main() {
         ).prepare(dbPath),
       );
 
-      expect(success.previousVersion, 2);
+      expect(success.previousVersion, 3);
       expect(success.backupPath, isNull);
       expect(hooks.backups, 0);
       expect(hooks.migrations, 0);
       expect(File(dbPath).readAsBytesSync(), before);
       expect(_namesIn(tempDir), ['app.db']);
-      _expectDatabase(path: dbPath, userVersion: 2, names: const ['alpha']);
+      _expectDatabase(path: dbPath, userVersion: 3, names: const ['alpha']);
     });
 
     test(
@@ -173,6 +173,7 @@ void main() {
 
         final success = _success(
           await DatabaseBootstrap(
+            targetSchemaVersion: 2,
             clock: () => DateTime.utc(2026, 12, 12, 15),
             migrationRunner:
                 ({
@@ -360,6 +361,7 @@ void main() {
 
         _expectFailure(
           await DatabaseBootstrap(
+            targetSchemaVersion: 2,
             migrationRunner:
                 ({
                   required dbPath,
@@ -396,7 +398,7 @@ void main() {
 
     test('Scenario: user_version больше targetSchemaVersion — '
         'unsupportedSchemaVersion, app.db не меняется', () async {
-      _createDatabase(path: dbPath, userVersion: 3, names: const ['alpha']);
+      _createDatabase(path: dbPath, userVersion: 4, names: const ['alpha']);
       final before = File(dbPath).readAsBytesSync();
       final hooks = _HookCounters();
 
@@ -409,8 +411,8 @@ void main() {
           expect(failure, isA<DatabaseUnsupportedSchemaVersion>());
           final unsupported = failure as DatabaseUnsupportedSchemaVersion;
           expect(unsupported.dbPath, dbPath);
-          expect(unsupported.userVersion, 3);
-          expect(unsupported.targetSchemaVersion, 2);
+          expect(unsupported.userVersion, 4);
+          expect(unsupported.targetSchemaVersion, 3);
         },
       );
 

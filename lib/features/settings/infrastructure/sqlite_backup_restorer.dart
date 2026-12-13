@@ -28,13 +28,13 @@ typedef RestoreSwapAndReloadCallback = Future<bool> Function({
   required void Function() rollbackOnDisk,
 });
 
-/// Optional hook for migrating a staged v1 snapshot to the latest schema.
+/// Optional hook for migrating a staged older snapshot to the latest schema.
 typedef StagedDatabaseMigrator = Future<void> Function(String stagedPath);
 
 /// Verifies a SQLite backup file in a background isolate, copies it via the
-/// SQLite Online Backup API into a staged file, migrates older schemas (`v1`),
-/// creates a safety copy of the existing `app.db`, and atomically swaps and
-/// reloads.
+/// SQLite Online Backup API into a staged file, migrates older schemas (`v1`,
+/// `v2`), creates a safety copy of the existing `app.db`, and atomically swaps
+/// and reloads.
 final class SqliteBackupRestorer implements IBackupRestorer {
   /// `dbPath` is the active `app.db` path.
   new({
@@ -836,13 +836,20 @@ String? _validateDesksSchema(Database db, int schemaVersion) {
   final requiredTables = <String, Set<String>>{
     'users': {'id', 'email', 'password_hash', 'created_at'},
     'boards': {'id', 'owner_id', 'title', 'color_hex', 'created_at'},
-    'board_lists': {'id', 'board_id', 'title', 'position'},
+    'board_lists': {
+      'id',
+      'board_id',
+      'title',
+      'position',
+      if (schemaVersion >= 3) 'color_hex',
+    },
     'cards': {
       'id',
       'list_id',
       'title',
       'description',
       'position',
+      if (schemaVersion >= 3) 'color_hex',
       'created_at',
     },
     if (schemaVersion >= 2)
