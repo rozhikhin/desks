@@ -10,6 +10,7 @@ erDiagram
     USERS ||--o| USER_SETTINGS : configures
     BOARDS ||--o{ BOARD_LISTS : contains
     BOARD_LISTS ||--o{ CARDS : contains
+    CARDS ||--o{ CARD_CHECKLIST_ITEMS : contains
 
     USERS {
         uuid id PK
@@ -48,6 +49,14 @@ erDiagram
         float64 position "position > 0"
         string color_hex "NULLABLE"
         int64 created_at "UTC ms"
+    }
+
+    CARD_CHECKLIST_ITEMS {
+        uuid id PK
+        uuid card_id FK "CASCADE"
+        string title
+        bool is_completed "DEFAULT 0"
+        float64 position "position > 0"
     }
 
     BACKUP_SETTINGS {
@@ -107,6 +116,16 @@ CREATE TABLE cards (
 
 CREATE INDEX idx_cards_list_pos ON cards (list_id, position);
 
+CREATE TABLE card_checklist_items (
+  id           VARCHAR(36) PRIMARY KEY,
+  card_id      VARCHAR(36) NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  title        VARCHAR(200) NOT NULL,
+  is_completed INTEGER NOT NULL DEFAULT 0 CHECK (is_completed IN (0, 1)),
+  position     DOUBLE PRECISION NOT NULL CHECK (position > 0)
+);
+
+CREATE INDEX idx_checklist_items_card_pos ON card_checklist_items (card_id, position, id);
+
 CREATE TABLE backup_settings (
   id                INTEGER PRIMARY KEY CHECK (id = 1),
   is_enabled        INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
@@ -138,7 +157,8 @@ CREATE TABLE user_settings (
 * **Доски пользователя:** `WHERE owner_id = :ownerId ORDER BY position ASC, id ASC`.
 * **Колонки доски:** `WHERE board_id = :boardId ORDER BY position ASC, id ASC`.
 * **Карточки колонки:** `WHERE list_id = :listId ORDER BY position ASC, id ASC`.
-* **Проекция виртуальной доски «Сегодня»:** формируется динамически поверх `boards`, `board_lists` и `cards` без отдельной таблицы; доски берутся в порядке `position ASC, id ASC` для текущего `owner_id`, колонки сопоставляются в коде приложения (`title.trim().toLowerCase() == 'в работе'`, чтобы гарантировать регистронезависимость кириллицы независимо от локали СУБД), при нескольких подходящих колонках на одной доске карточки объединяются в порядке `board_lists.position ASC, board_lists.id ASC`, затем `cards.position ASC, cards.id ASC`, а доски без карточек «В работе» пропускаются.
+* **Пункты чек-листа карточки:** `WHERE card_id = :cardId ORDER BY position ASC, id ASC`.
+* **Проекция виртуальной доски «Сегодня»:** формируется динамически поверх `boards`, `board_lists`, `cards` и `card_checklist_items` без отдельной таблицы; доски берутся в порядке `position ASC, id ASC` для текущего `owner_id`, колонки сопоставляются в коде приложения (`title.trim().toLowerCase() == 'в работе'`, чтобы гарантировать регистронезависимость кириллицы независимо от локали СУБД), при нескольких подходящих колонках на одной доске карточки объединяются в порядке `board_lists.position ASC, board_lists.id ASC`, затем `cards.position ASC, cards.id ASC`, а доски без карточек «В работе» пропускаются; для отобранных карточек загружаются пункты их чек-листов.
 * **Персональные настройки пользователя:** при отсутствии строки в `user_settings` для `user_id` возвращаются значения по умолчанию (`show_today_board = false`).
 * Ограничения `UNIQUE` на `position` намеренно нет — при совпадении чисел стабильный порядок гарантирует тай-брейк `id ASC`.
 * Инвариант `position > 0` и конечность числа (`isFinite`) соблюдаются всегда; перенумерация и вставка выполняются атомарно в одной ACID-транзакции.

@@ -149,6 +149,44 @@
       }
     ]
   },
+  "checklist_item_title": {
+    "min_trimmed_length": 1,
+    "max_trimmed_length": 200,
+    "valid": [
+      {
+        "name": "single_char",
+        "input": "А",
+        "normalized": "А"
+      },
+      {
+        "name": "trimmed_cyrillic",
+        "input": "  Проверить миграцию v6 \t",
+        "normalized": "Проверить миграцию v6"
+      },
+      {
+        "name": "exact_200_after_trim",
+        "input": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ",
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "invalid": [
+      {
+        "name": "empty",
+        "input": "",
+        "error": "emptyChecklistItemTitle"
+      },
+      {
+        "name": "whitespace_only",
+        "input": "   \t\n  ",
+        "error": "emptyChecklistItemTitle"
+      },
+      {
+        "name": "too_long_201_after_trim",
+        "input": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ",
+        "error": "checklistItemTitleTooLong"
+      }
+    ]
+  },
   "card_description": {
     "min_trimmed_length": 0,
     "max_trimmed_length": 2000,
