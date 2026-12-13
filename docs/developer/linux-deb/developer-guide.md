@@ -1,7 +1,7 @@
 # Desks — Руководство разработчика
 
 **Платформа:** Linux Desktop (`.deb` — Ubuntu 22.04 / 24.04 LTS, `x64`, Flutter Linux)  
-**Актуальная версия приложения:** `1.3.0+6` (схема БД: `schemaVersion = 3`)  
+**Актуальная версия приложения:** `1.3.1+7` (схема БД: `schemaVersion = 3`)  
 **SDK:** Flutter `>=3.50.0 <4.0.0`, Dart `^3.14.0`
 
 ---
@@ -92,6 +92,8 @@ flutter run -d linux
 │   ├── user/linux-deb/         # Руководство пользователя (.md и .pdf)
 │   └── developer/linux-deb/    # Руководство разработчика (.md и .pdf)
 ├── drift_schemas/              # Эталонные снимки схемы БД (drift_schema_v1.json, v2.json, v3.json)
+├── assets/
+│   └── fonts/                  # GolosText-{Regular,Medium,SemiBold,Bold}.ttf (static) + OFL-GolosText.txt
 ├── lib/
 │   ├── main.dart               # buildRootApp(): bootstrap -> БД -> DI -> Auth + startup backup (+ restore на fatal screen)
 │   ├── app.dart                # DesksApp (AppReloadHost, Providers, AuthBloc, MaterialApp.router)
@@ -103,7 +105,7 @@ flutter run -d linux
 │   │   ├── logging/            # AppLogger (ротация и редактирование секретов)
 │   │   ├── platform/           # IExternalUrlLauncher, IDirectoryPicker, IBackupFilePicker, GTK3 MethodChannel
 │   │   ├── router/             # createAppRouter() (GoRouter + редиректы AuthBloc)
-│   │   └── theme/              # AppTheme.light() (Material 3)
+│   │   └── theme/              # AppTheme.light() (Material 3, встроенный шрифт GolosText, десктопная типографика)
 │   └── features/
 │       ├── auth/               # domain / application / infrastructure / presentation
 │       ├── kanban/             # domain / application / infrastructure / presentation
@@ -145,7 +147,7 @@ flutter run -d linux
 | Безопасность и ID | `cryptography`, `flutter_secure_storage`, `uuid` |
 | Локализация и качество | `flutter_localizations` (SDK, `Locale('ru')`), `very_good_analysis`, `mocktail`, `bloc_test`, `integration_test` |
 
-> **Запрещённые пакеты:** `json_serializable`, `injectable`, устаревший EOL-пакет `sqlite3_flutter_libs`, а также несогласованные сторонние зависимости без предварительного обоснования.
+> **Запрещённые пакеты:** `json_serializable`, `injectable`, устаревший EOL-пакет `sqlite3_flutter_libs`, сетевые пакеты шрифтов вроде `google_fonts` (статические TTF-файлы **Golos Text** встраиваются локально в `assets/fonts/`), а также несогласованные сторонние зависимости без предварительного обоснования.
 
 ---
 
@@ -295,7 +297,7 @@ dbus-run-session -- flutter test -d linux integration_test/
 
 Что делает `tool/build_deb.sh`:
 
-1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.1.0`).
+1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.3.1`).
 2. Запускает `flutter build linux --release --dart-define="DESKS_APP_VERSION=${VERSION}"` (если не передан `--skip-build`) и проверяет наличие `desks` и `lib/libsqlite3.so`.
 3. Автоматически вычисляет минимально требуемую версию `libc6 (>= ...)` через `readelf -V` по ELF-бинарникам.
 4. Генерирует `DEBIAN/control`, `DEBIAN/postinst`, `DEBIAN/postrm`, ярлык `/usr/share/applications/ru.itwk.desks.desktop` и включает иконки `ru.itwk.desks.svg` и `ru.itwk.desks.png`.
@@ -306,19 +308,19 @@ dbus-run-session -- flutter test -d linux integration_test/
 ### Git-workflow и публикация релизов
 
 1. Каждая новая версия разрабатывается в отдельной ветке от `main` (`feat/<name>`, `fix/<name>`, `release/<version>`).
-2. Перед релизом обновите версию в `pubspec.yaml` (например, `1.3.0+6`), заполните секцию в `CHANGELOG.md` (дата, изменения, заметки о `schemaVersion`), обновите всю документацию (`.md`, скриншоты при изменении UI и `.pdf`) и пройдите полный прогон проверок.
+2. Перед релизом обновите версию в `pubspec.yaml` (например, `1.3.1+7`), заполните секцию в `CHANGELOG.md` (дата, изменения, заметки о `schemaVersion`), обновите всю документацию (`.md`, скриншоты при изменении UI и `.pdf`) и пройдите полный прогон проверок.
 3. После слияния в `main` создайте аннотированный git-тег и опубликуйте релиз (готовые `.deb` **никогда не коммитятся в git**):
 
 ```bash
 git checkout main
-git tag -a "v1.3.0" -m "Release 1.3.0"
-git push origin "v1.3.0"
+git tag -a "v1.3.1" -m "Release 1.3.1"
+git push origin "v1.3.1"
 
 ./tool/build_deb.sh
-gh release create "v1.3.0" \
-  build/deb/desks_1.3.0_amd64.deb \
-  build/deb/desks_1.3.0_amd64.deb.sha256 \
-  --title "Desks v1.3.0" \
+gh release create "v1.3.1" \
+  build/deb/desks_1.3.1_amd64.deb \
+  build/deb/desks_1.3.1_amd64.deb.sha256 \
+  --title "Desks v1.3.1" \
   --notes-file RELEASE_NOTES.md
 ```
 
@@ -355,7 +357,7 @@ docs/
 
 | Задача | Команда | Результат |
 | --- | --- | --- |
-| Перегенерировать все 19 реальных скриншотов UI (Linux `.deb`) | `flutter test tool/capture_screenshots_test.dart` | `docs/screenshots/linux-deb/*.png` |
+| Перегенерировать все 19 реальных скриншотов UI (Linux `.deb`, со встроенным шрифтом `GolosText` через `FontLoader`) | `flutter test tool/capture_screenshots_test.dart` | `docs/screenshots/linux-deb/*.png` |
 | Перегенерировать диаграммы архитектуры и БД | `python3 tool/generate_diagrams.py` | `docs/assets/diagrams/*.png` |
 | Пересобрать все `.pdf` из `.md` | `python3 tool/build_docs_pdf.py` | `docs/{user,developer}/<platform>/*.pdf` |
 | Пересобрать диаграммы и все `.pdf` одной командой | `./tool/build_docs.sh` | Диаграммы + все `.pdf` |

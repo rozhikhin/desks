@@ -5,6 +5,27 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 проект придерживается [семантического версионирования](https://semver.org/lang/ru/).
 
+## [1.3.1] - 2026-12-13
+
+Патч-релиз: перевод интерфейса Desks на встроенный офлайн-шрифт **Golos Text** и калибровка десктопной типографики.
+
+Схема БД: `schemaVersion = 3` (миграция схемы не требуется).
+
+### Добавлено
+
+- **Встроенный шрифт Golos Text (`assets/fonts/`):**
+  - Добавлены 4 статических (`variable=False`) TTF-файла с полной поддержкой кириллицы и латиницы (`en` + `ru`): `GolosText-Regular.ttf` (`400`), `GolosText-Medium.ttf` (`500`), `GolosText-SemiBold.ttf` (`600`) и `GolosText-Bold.ttf` (`700`) без добавления сторонних pub-пакетов вроде `google_fonts`.
+  - Добавлен файл лицензии `assets/fonts/OFL-GolosText.txt` (SIL Open Font License 1.1), включённый в ассеты `pubspec.yaml` и регистрируемый в `LicenseRegistry` через `AppTheme.registerLicenses()`.
+  - Добавлен набор тестов `test/core/theme/app_theme_test.dart` (и проверка контрастности `AppBar` в `test/features/kanban/presentation/board_detail_page_test.dart`).
+
+### Изменено
+
+- **Десктопная типографика (`AppTheme.light()`, `BoardDetailPage`):**
+  - В `AppTheme.light()` подключён `fontFamily: 'GolosText'`, убрана избыточная мобильная разрядка Material 3 (`+0.25 / +0.40`) и откалиброваны стили `appBarTheme.titleTextStyle` (`19`, `w600`, `-0.2`, `Color(0xFF181C20)`), `titleMedium` (`15`, `w600`, `-0.15`, `height: 1.3`, `#181C20`), `bodyLarge` (`15`, `w400`, `0.0`, `height: 1.4`), `bodyMedium` (`14`, `w500`, `-0.1`, `height: 1.35`, `#181C20`), `bodySmall` (`12.5`, `w400`, `0.0`, `height: 1.4`) и `labelLarge` (`13.5`, `w500`, `0.0`).
+  - На открытых цветных досках (`BoardDetailPage`) `AppBar` явно применяет контрастный `foregroundColor` к `titleTextStyle`, сохраняя белый или чёрный заголовок в зависимости от яркости цвета доски.
+  - Единая тема `AppTheme.light()` применяется в `DesksApp` и на экране диагностики `DatabaseFatalErrorApp`.
+  - Генератор скриншотов `tool/capture_screenshots_test.dart` загружает все 4 начертания **Golos Text** из `assets/fonts/GolosText-*.ttf` через `FontLoader('GolosText')` (все 19 скриншотов руководства перегенерированы настоящим встроенным шрифтом).
+
 ## [1.3.0] - 2026-12-13
 
 Функциональный релиз: карточки на всю ширину колонки с компактным вертикальным расположением, единые меню и выбор цвета для досок (после создания), колонок и карточек.
