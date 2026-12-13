@@ -4102,6 +4102,258 @@ void main() {
       },
     );
   });
+
+  group('openspec/specs/kanban/boards.md — Виртуальная доска «Сегодня»', () {
+    test('Scenario: Пустое состояние — пусто при отсутствии колонок и карточек '
+        '«В работе»', () async {
+      final board = await _createBoard(title: 'Работа');
+      await _createList(boardId: board.id, title: 'Сделать');
+      final emptyInProgress = await _createList(
+        boardId: board.id,
+        title: 'В работе',
+      );
+      final doneList = await _createList(boardId: board.id, title: 'Готово');
+      await _createCard(
+        boardId: board.id,
+        listId: doneList.id,
+        title: 'Сделано',
+      );
+      expect(emptyInProgress.title.getOrCrash(), 'В работе');
+
+      final today = _requireRight(
+        await repository.watchTodayBoard(_owner).first,
+      );
+      expect(today.isEmpty, isTrue);
+    });
+
+    test('Scenario: Проекция задач «В работе» — порядок досок и карточек, '
+        'кириллическое сравнение без учёта регистра, объединение колонок и '
+        'защита от IDOR', () async {
+      await _insertUser(_otherOwnerId);
+      await _insertBoard(
+        id: _boardForeign,
+        ownerId: _otherOwnerId,
+        title: 'Чужая',
+        colorHex: '#0079BF',
+        createdAt: 10,
+      );
+      await _insertList(
+        id: _listA,
+        boardId: _boardForeign,
+        title: 'В работе',
+        position: 1024,
+      );
+      await _insertCard(
+        id: _cardA,
+        listId: _listA,
+        title: 'Чужая задача',
+        description: '',
+        position: 1024,
+        createdAt: 11,
+      );
+
+      final boardThird = await _createBoard(title: 'Идеи', colorHex: '#89609E');
+      await _createList(boardId: boardThird.id, title: 'В работе');
+      final boardSecond = await _createBoard(
+        title: 'Личное',
+        colorHex: '#519839',
+      );
+      final personalInProgress = await _createList(
+        boardId: boardSecond.id,
+        title: '  в работе ',
+      );
+      await _createCard(
+        boardId: boardSecond.id,
+        listId: personalInProgress.id,
+        title: 'Купить молоко',
+      );
+
+      final boardFirst = await _createBoard(
+        title: 'Работа',
+        colorHex: '#0079BF',
+      );
+      final workInProgress1 = await _createList(
+        boardId: boardFirst.id,
+        title: 'В работе',
+      );
+      final workInProgress2 = await _createList(
+        boardId: boardFirst.id,
+        title: 'В РАБОТЕ',
+      );
+      await _createCard(
+        boardId: boardFirst.id,
+        listId: workInProgress1.id,
+        title: 'Отчёт 1',
+      );
+      await _createCard(
+        boardId: boardFirst.id,
+        listId: workInProgress1.id,
+        title: 'Отчёт 2',
+      );
+      await _createCard(
+        boardId: boardFirst.id,
+        listId: workInProgress2.id,
+        title: 'Срочно',
+      );
+
+      final today = _requireRight(
+        await repository.watchTodayBoard(_owner).first,
+      );
+      expect(today.columns.map((c) => c.board.title.getOrCrash()).toList(), [
+        'Работа',
+        'Личное',
+      ]);
+      expect(today.columns[0].cards.map((c) => c.title.getOrCrash()).toList(), [
+        'Отчёт 1',
+        'Отчёт 2',
+        'Срочно',
+      ]);
+      expect(today.columns[1].cards.map((c) => c.title.getOrCrash()).toList(), [
+        'Купить молоко',
+      ]);
+
+      final transferTargets = _requireRight(
+        await repository.listBoardsWithLists(_owner),
+      );
+      expect(transferTargets.map((b) => b.board.title.getOrCrash()).toList(), [
+        'Работа',
+        'Личное',
+        'Идеи',
+      ]);
+    });
+
+    test('Scenario: Автоматическая синхронизация — реактивно обновляется при '
+        'мутациях карточек, колонок и досок', () async {
+      final work = await _createBoard(title: 'Работа', colorHex: '#0079BF');
+      final todo = await _createList(boardId: work.id, title: 'Сделать');
+      final inProgress = await _createList(boardId: work.id, title: 'В работе');
+      final card = await _createCard(
+        boardId: work.id,
+        listId: todo.id,
+        title: 'Подготовить релиз',
+      );
+
+      final events = _Events(repository.watchTodayBoard(_owner));
+      addTearDown(events.close);
+
+      expect(_requireRight(await events.next()).isEmpty, isTrue);
+
+      await repository.moveCard(
+        ownerId: _owner,
+        boardId: work.id,
+        cardId: card.id,
+        targetListId: inProgress.id,
+        targetIndex: 0,
+      );
+      final afterMoveIn = _requireRight(await events.next());
+      expect(afterMoveIn.columns, hasLength(1));
+      expect(
+        afterMoveIn.columns.single.cards.single.title.getOrCrash(),
+        'Подготовить релиз',
+      );
+
+      await repository.updateCardColor(
+        ownerId: _owner,
+        boardId: work.id,
+        cardId: card.id,
+        color: BoardColor('#D29034'),
+      );
+      final afterColor = _requireRight(await events.next());
+      expect(
+        afterColor.columns.single.cards.single.color?.getOrCrash(),
+        '#D29034',
+      );
+
+      await repository.renameList(
+        ownerId: _owner,
+        boardId: work.id,
+        listId: inProgress.id,
+        title: ListTitle('Пауза'),
+      );
+      expect(_requireRight(await events.next()).isEmpty, isTrue);
+
+      // Переименование обратно в «В работе», создание второй доски с «В работе»,
+      // проверка moveCardToBoard, copyCard, reorderBoards, deleteCard, deleteBoard.
+      await repository.renameList(
+        ownerId: _owner,
+        boardId: work.id,
+        listId: inProgress.id,
+        title: ListTitle('В работе'),
+      );
+      expect(
+        _requireRight(await events.next()).columns.single.cards.single.title
+            .getOrCrash(),
+        'Подготовить релиз',
+      );
+
+      final second = await _createBoard(title: 'Дом', colorHex: '#519839');
+      expect(_requireRight(await events.next()).columns, hasLength(1));
+      final secondInProgress = await _createList(
+        boardId: second.id,
+        title: 'В работе',
+      );
+      expect(_requireRight(await events.next()).columns, hasLength(1));
+
+      await repository.copyCard(
+        ownerId: _owner,
+        sourceBoardId: work.id,
+        cardId: card.id,
+        targetBoardId: second.id,
+        targetListId: secondInProgress.id,
+      );
+      final afterCopy = _requireRight(await events.next());
+      expect(
+        afterCopy.columns.map((c) => c.board.title.getOrCrash()).toList(),
+        ['Дом', 'Работа'],
+      );
+      expect(afterCopy.columns[0].cards, hasLength(1));
+      expect(afterCopy.columns[1].cards, hasLength(1));
+
+      await repository.reorderBoards(
+        ownerId: _owner,
+        boardId: work.id,
+        targetIndex: 0,
+      );
+      final afterReorder = _requireRight(await events.next());
+      expect(
+        afterReorder.columns.map((c) => c.board.title.getOrCrash()).toList(),
+        ['Работа', 'Дом'],
+      );
+
+      final secondCard = afterReorder.columns[1].cards.single;
+      await repository.moveCardToBoard(
+        ownerId: _owner,
+        sourceBoardId: second.id,
+        cardId: secondCard.id,
+        targetBoardId: work.id,
+        targetListId: todo.id,
+      );
+      final afterMoveOut = _requireRight(await events.next());
+      expect(
+        afterMoveOut.columns.map((c) => c.board.title.getOrCrash()).toList(),
+        ['Работа'],
+      );
+
+      await repository.deleteCard(
+        ownerId: _owner,
+        boardId: work.id,
+        cardId: card.id,
+      );
+      expect(_requireRight(await events.next()).isEmpty, isTrue);
+
+      await repository.createCard(
+        ownerId: _owner,
+        boardId: second.id,
+        listId: secondInProgress.id,
+        title: CardTitle('Перед удалением'),
+        description: CardDescription(''),
+      );
+      expect(_requireRight(await events.next()).columns, hasLength(1));
+
+      await repository.deleteBoard(ownerId: _owner, boardId: second.id);
+      expect(_requireRight(await events.next()).isEmpty, isTrue);
+    });
+  });
 }
 
 const _missingCard = 'cccccccc-cccc-4ccc-8ccc-cccccccc0fff';

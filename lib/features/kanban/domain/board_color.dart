@@ -25,12 +25,15 @@ final class BoardColor extends ValueObject<String> {
   /// Color selected when the create-board dialog opens.
   static const defaultHex = '#0079BF';
 
+  /// Red palette color used for the system «Сегодня» board.
+  static const redHex = '#B04632';
+
   /// Palette order used by the create-board dialog.
   static const palette = <String>[
     defaultHex,
     '#D29034',
     '#519839',
-    '#B04632',
+    redHex,
     '#89609E',
     '#CD5A91',
     '#4BBF6B',

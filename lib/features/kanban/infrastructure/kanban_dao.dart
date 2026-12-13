@@ -22,6 +22,29 @@ final class KanbanBoardSnapshot {
   final List<Card> cards;
 }
 
+/// Consistent read of all boards, columns, and cards owned by a user for the
+/// virtual «Сегодня» board projection.
+final class KanbanTodaySnapshot {
+  /// [boards] and [lists] and [cards] are in canonical `position ASC, id ASC`.
+  const new({required this.boards, required this.lists, required this.cards});
+
+  /// Empty snapshot when the owner has no boards or columns.
+  static const empty = KanbanTodaySnapshot(
+    boards: <Board>[],
+    lists: <BoardList>[],
+    cards: <Card>[],
+  );
+
+  /// All boards of the owner, `position ASC, id ASC`.
+  final List<Board> boards;
+
+  /// All columns of the owner's boards, `position ASC, id ASC`.
+  final List<BoardList> lists;
+
+  /// All cards on the owner's boards, `position ASC, id ASC`.
+  final List<Card> cards;
+}
+
 /// Reads and writes `boards`, `board_lists`, and `cards`.
 @DriftAccessor(tables: [Boards, BoardLists, Cards])
 class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
@@ -185,6 +208,22 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     return query.get();
   }
 
+  /// Cards on boards owned by [ownerId], joined through `board_lists` and
+  /// `boards`, ordered `cards.position ASC, cards.id ASC`.
+  Future<List<Card>> findCardsByOwner(String ownerId) {
+    final query =
+        select(cards).join([
+            innerJoin(boardLists, boardLists.id.equalsExp(cards.listId)),
+            innerJoin(boards, boards.id.equalsExp(boardLists.boardId)),
+          ])
+          ..where(boards.ownerId.equals(ownerId))
+          ..orderBy([
+            OrderingTerm(expression: cards.position),
+            OrderingTerm(expression: cards.id),
+          ]);
+    return query.map((row) => row.readTable(cards)).get();
+  }
+
   /// Cards on [boardId], joined through `board_lists`.
   ///
   /// Order is `cards.position ASC, cards.id ASC`.
@@ -304,6 +343,33 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
       board: board,
       lists: await findListsByBoard(boardId),
       cards: await findCardsByBoard(boardId),
+    );
+  }
+
+  /// Reactive snapshot of all boards, columns, and cards owned by [ownerId].
+  Stream<KanbanTodaySnapshot> watchTodaySnapshot(String ownerId) {
+    return customSelect(
+      'SELECT 1',
+      readsFrom: {boards, boardLists, cards},
+    ).watch().asyncMap((_) {
+      return transaction(() => _readTodaySnapshot(ownerId));
+    });
+  }
+
+  Future<KanbanTodaySnapshot> _readTodaySnapshot(String ownerId) async {
+    final ownerBoards = await findBoardsByOwner(ownerId);
+    if (ownerBoards.isEmpty) {
+      return KanbanTodaySnapshot.empty;
+    }
+    final ownerLists = await findListsByOwner(ownerId);
+    if (ownerLists.isEmpty) {
+      return KanbanTodaySnapshot.empty;
+    }
+    final ownerCards = await findCardsByOwner(ownerId);
+    return KanbanTodaySnapshot(
+      boards: ownerBoards,
+      lists: ownerLists,
+      cards: ownerCards,
     );
   }
 }

@@ -16,6 +16,7 @@ import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
 import 'package:desks/features/kanban/domain/position.dart';
 import 'package:desks/features/kanban/domain/position_calculator.dart';
+import 'package:desks/features/kanban/domain/today_board.dart';
 import 'package:desks/features/kanban/infrastructure/kanban_dao.dart';
 import 'package:desks/features/kanban/infrastructure/kanban_mappers.dart';
 import 'package:drift/drift.dart';
@@ -82,6 +83,17 @@ final class SqliteKanbanRepository implements IKanbanRepository {
             ]);
           });
     });
+  }
+
+  @override
+  Stream<Either<KanbanFailure, TodayBoard>> watchTodayBoard(UniqueId ownerId) {
+    return _guardStream(
+      _kanbanDao
+          .watchTodaySnapshot(ownerId.getOrCrash())
+          .map(
+            (snapshot) => Right<KanbanFailure, TodayBoard>(_toToday(snapshot)),
+          ),
+    );
   }
 
   @override
@@ -896,6 +908,50 @@ final class SqliteKanbanRepository implements IKanbanRepository {
           ),
       ],
     );
+  }
+
+  TodayBoard _toToday(KanbanTodaySnapshot snapshot) {
+    final inProgressListIdsByBoard = <String, List<String>>{};
+    for (final list in snapshot.lists) {
+      if (TodayBoardRules.isInProgressListTitle(list.title)) {
+        inProgressListIdsByBoard
+            .putIfAbsent(list.boardId, () => <String>[])
+            .add(list.id);
+      }
+    }
+    if (inProgressListIdsByBoard.isEmpty) {
+      return const TodayBoard(columns: <TodayBoardColumn>[]);
+    }
+
+    final activeListIds = <String>{
+      for (final ids in inProgressListIdsByBoard.values) ...ids,
+    };
+    final cardsByListId = <String, List<KanbanCard>>{};
+    for (final card in snapshot.cards) {
+      if (activeListIds.contains(card.listId)) {
+        cardsByListId
+            .putIfAbsent(card.listId, () => <KanbanCard>[])
+            .add(toDomainKanbanCard(card));
+      }
+    }
+
+    final columns = <TodayBoardColumn>[];
+    for (final boardRow in snapshot.boards) {
+      final matchingListIds = inProgressListIdsByBoard[boardRow.id];
+      if (matchingListIds == null) {
+        continue;
+      }
+      final cards = <KanbanCard>[
+        for (final listId in matchingListIds) ...?cardsByListId[listId],
+      ];
+      if (cards.isEmpty) {
+        continue;
+      }
+      columns.add(
+        TodayBoardColumn(board: toDomainBoard(boardRow), cards: cards),
+      );
+    }
+    return TodayBoard(columns: columns);
   }
 
   DateTime _nowUtc() {

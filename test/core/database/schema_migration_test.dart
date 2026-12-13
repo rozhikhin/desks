@@ -6,47 +6,45 @@ import 'generated_migrations/schema.dart';
 
 void main() {
   group('Drift schema snapshot & migration verification', () {
-    test('AppDatabase matches drift_schemas/drift_schema_v4.json '
+    test('AppDatabase matches drift_schemas/drift_schema_v5.json '
         '(tables and indexes)', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
-      final schema = await verifier.schemaAt(4);
+      final schema = await verifier.schemaAt(5);
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 4);
+      await verifier.migrateAndValidate(database, 5);
     });
 
-    test(
-      'migrates schema v1 -> v4 creating backup_settings, nullable '
-      'color_hex columns, boards.position, and working SettingsDao',
-      () async {
-        final verifier = SchemaVerifier(GeneratedHelper());
-        final connection = await verifier.startAt(1);
-        final migrated = AppDatabase(connection);
-        addTearDown(migrated.close);
+    test('migrates schema v1 -> v5 creating backup_settings, nullable '
+        'color_hex columns, boards.position, user_settings, and working '
+        'SettingsDao', () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final connection = await verifier.startAt(1);
+      final migrated = AppDatabase(connection);
+      addTearDown(migrated.close);
 
-        await verifier.migrateAndValidate(migrated, 4);
+      await verifier.migrateAndValidate(migrated, 5);
 
-        final row = await migrated.settingsDao.loadBackupSettings();
-        expect(row, isNull);
+      final row = await migrated.settingsDao.loadBackupSettings();
+      expect(row, isNull);
 
-        await migrated.settingsDao.saveBackupSettings(
-          isEnabled: true,
-          directoryPath: '/tmp/desks-backups',
-          backupOnStartup: true,
-          retentionDays: 14,
-        );
-        final saved = await migrated.settingsDao.loadBackupSettings();
-        expect(saved, isNotNull);
-        expect(saved!.id, 1);
-        expect(saved.isEnabled, isTrue);
-        expect(saved.directoryPath, '/tmp/desks-backups');
-        expect(saved.backupOnStartup, isTrue);
-        expect(saved.retentionDays, 14);
-      },
-    );
+      await migrated.settingsDao.saveBackupSettings(
+        isEnabled: true,
+        directoryPath: '/tmp/desks-backups',
+        backupOnStartup: true,
+        retentionDays: 14,
+      );
+      final saved = await migrated.settingsDao.loadBackupSettings();
+      expect(saved, isNotNull);
+      expect(saved!.id, 1);
+      expect(saved.isEnabled, isTrue);
+      expect(saved.directoryPath, '/tmp/desks-backups');
+      expect(saved.backupOnStartup, isTrue);
+      expect(saved.retentionDays, 14);
+    });
 
-    test('migrates populated v1 database to v4 backfilling board positions per '
+    test('migrates populated v1 database to v5 backfilling board positions per '
         'owner without losing any kanban data', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(1);
@@ -89,7 +87,7 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 4);
+      await verifier.migrateAndValidate(database, 5);
 
       final u1Boards = await database
           .customSelect(
@@ -122,7 +120,7 @@ void main() {
       expect(cards.single.readNullable<String>('color_hex'), isNull);
     });
 
-    test('migrates populated v2 database to v4 preserving backup_settings and '
+    test('migrates populated v2 database to v5 preserving backup_settings and '
         'backfilling boards.position', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(2);
@@ -159,7 +157,7 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 4);
+      await verifier.migrateAndValidate(database, 5);
 
       final boards = await database
           .customSelect(
@@ -179,7 +177,7 @@ void main() {
       expect(settings?.retentionDays, 45);
     });
 
-    test('migrates populated v3 database to v4 preserving colors and '
+    test('migrates populated v3 database to v5 preserving colors and '
         'backfilling boards.position in created_at DESC, id ASC order', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(3);
@@ -222,7 +220,7 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 4);
+      await verifier.migrateAndValidate(database, 5);
 
       final u1Boards = await database
           .customSelect(
@@ -271,11 +269,64 @@ void main() {
       expect(updatedCard.readNullable<String>('color_hex'), '#B04632');
     });
 
+    test('migrates populated v4 database to v5 creating user_settings without '
+        'losing boards, lists, cards, or backup_settings', () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final schema = await verifier.schemaAt(4);
+      schema.rawDatabase
+        ..execute('PRAGMA foreign_keys = ON;')
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 100)",
+        )
+        ..execute(
+          'INSERT INTO boards '
+          '(id, owner_id, title, color_hex, position, created_at) '
+          "VALUES ('b1', 'u1', 'Работа', '#0079BF', 1024.0, 200)",
+        )
+        ..execute(
+          'INSERT INTO board_lists '
+          '(id, board_id, title, position, color_hex) '
+          "VALUES ('l1', 'b1', 'В работе', 1024.0, '#D29034')",
+        )
+        ..execute(
+          'INSERT INTO cards '
+          '(id, list_id, title, description, position, color_hex, '
+          'created_at) '
+          "VALUES ('c1', 'l1', 'Отчёт', 'Текст', 1024.0, '#B04632', 300)",
+        )
+        ..execute(
+          'INSERT INTO backup_settings '
+          '(id, is_enabled, directory_path, backup_on_startup, '
+          'retention_days) '
+          "VALUES (1, 1, '/tmp/backups', 1, 21)",
+        );
+
+      final database = AppDatabase(schema.newConnection());
+      addTearDown(database.close);
+
+      await verifier.migrateAndValidate(database, 5);
+
+      expect(await database.settingsDao.loadUserSettings('u1'), isNull);
+      await database.settingsDao.saveShowTodayBoard(
+        userId: 'u1',
+        showTodayBoard: true,
+      );
+      final savedPrefs = await database.settingsDao.loadUserSettings('u1');
+      expect(savedPrefs?.showTodayBoard, isTrue);
+
+      final boards = await database.kanbanDao.findBoardsByOwner('u1');
+      expect(boards.single.title, 'Работа');
+      expect(boards.single.position, 1024.0);
+      final backup = await database.settingsDao.loadBackupSettings();
+      expect(backup?.retentionDays, 21);
+    });
+
     test(
       'validateDatabaseSchema confirms runtime schema matches AppDatabase',
       () async {
         final verifier = SchemaVerifier(GeneratedHelper());
-        final connection = await verifier.startAt(4);
+        final connection = await verifier.startAt(5);
         final database = AppDatabase(connection);
         addTearDown(database.close);
 

@@ -343,6 +343,95 @@ void main() {
       expect(cards.single.readNullable<String>('color_hex'), isNull);
     });
 
+    test('archives backup and deletes marker after Drift onUpgrade v4 -> v5 '
+        'succeeds', () async {
+      final dbPath = '${tempDir.path}/app.db';
+      sqlite3.open(dbPath)
+        ..execute('PRAGMA foreign_keys = ON;')
+        ..execute('PRAGMA user_version = 4;')
+        ..execute(
+          'CREATE TABLE users ( '
+          'id TEXT PRIMARY KEY, '
+          'email TEXT NOT NULL UNIQUE COLLATE NOCASE, '
+          'password_hash TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE boards ( '
+          'id TEXT PRIMARY KEY, '
+          'owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'color_hex TEXT NOT NULL, '
+          'position REAL NOT NULL DEFAULT 1024.0, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE INDEX idx_boards_owner_pos ON boards(owner_id, position, id);',
+        )
+        ..execute(
+          'CREATE TABLE board_lists ( '
+          'id TEXT PRIMARY KEY, '
+          'board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'position REAL NOT NULL, '
+          'color_hex TEXT);',
+        )
+        ..execute(
+          'CREATE TABLE cards ( '
+          'id TEXT PRIMARY KEY, '
+          'list_id TEXT NOT NULL REFERENCES board_lists(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          "description TEXT NOT NULL DEFAULT '', "
+          'position REAL NOT NULL, '
+          'color_hex TEXT, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE backup_settings ( '
+          'id INTEGER PRIMARY KEY CHECK (id = 1), '
+          'is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)), '
+          "directory_path TEXT NOT NULL DEFAULT '', "
+          'backup_on_startup INTEGER NOT NULL DEFAULT 0 '
+          'CHECK (backup_on_startup IN (0, 1)), '
+          'retention_days INTEGER NOT NULL DEFAULT 30 '
+          'CHECK (retention_days >= 1 AND retention_days <= 3650));',
+        )
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 1);",
+        )
+        ..close();
+
+      late _TrackingLatestDatabase openedDb;
+      final widget = await app_main.buildRootApp(
+        getSupportDirectory: () async => tempDir,
+        bootstrap: DatabaseBootstrap(
+          clock: () => DateTime.utc(2026, 12, 13, 16, 30),
+        ),
+        openDatabase: (path) =>
+            openedDb = _TrackingLatestDatabase(NativeDatabase(File(path))),
+        registerDependencies: (_) {},
+        onDependenciesReady: () {},
+        buildApp: () => const DesksApp(),
+      );
+      addTearDown(openedDb.close);
+
+      expect(widget, isA<DesksApp>());
+      expect(
+        File(DatabaseBootstrap.preMigrationBackupPath(dbPath, 4)).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(DatabaseBootstrap.migrationMarkerPath(dbPath, 4)).existsSync(),
+        isFalse,
+      );
+      expect(
+        File('$dbPath.pre-migration-v4-20261213T163000Z').existsSync(),
+        isTrue,
+      );
+      expect(await openedDb.settingsDao.loadUserSettings('u1'), isNull);
+    });
+
     test(
       'wires dependencies and returns DesksApp when startup succeeds',
       () async {
