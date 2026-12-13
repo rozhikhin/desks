@@ -498,6 +498,13 @@ class Board extends DataClass implements Insertable<Board> {
   final String ownerId;
   final String title;
   final String colorHex;
+
+  /// Sort order inside an owner's grid (`> 0`).
+  ///
+  /// The schema default `1024.0` exists solely so `ALTER TABLE ... ADD COLUMN`
+  /// can add a `NOT NULL` column during the `v3 -> v4` migration before the
+  /// `ROW_NUMBER()` backfill; callers inserting boards must always supply an
+  /// explicit value from `PositionCalculator`.
   final double position;
   final int createdAt;
   const Board({
@@ -1929,7 +1936,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $BackupSettingsTableTable(this);
   late final Index idxBoardsOwnerPos = Index(
     'idx_boards_owner_pos',
-    'CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position)',
+    'CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position, id)',
   );
   late final Index idxListsBoardPos = Index(
     'idx_lists_board_pos',

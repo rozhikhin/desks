@@ -1361,6 +1361,129 @@ void main() {
         await tester.pump();
       },
     );
+
+    testWidgets(
+      'автопрокрутка вверх продолжается при выходе курсора выше сетки (AppBar) '
+      'и останавливается после завершения жеста',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(640, 400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        final manyBoards = [
+          for (var i = 0; i < 12; i++)
+            _board(
+              id: '123e4567-e89b-42d3-a456-4266141740${10 + i}',
+              title: 'Доска $i',
+              colorHex: '#0079BF',
+              position: (i + 1) * 1024.0,
+              createdAt: DateTime.utc(2026, 12, 5, 12),
+            ),
+        ];
+        await harness.showBoards(tester, manyBoards);
+
+        final scrollable = find.byType(Scrollable);
+        final controller = tester.widget<Scrollable>(scrollable).controller!;
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pump();
+        final startOffset = controller.offset;
+        expect(startOffset, greaterThan(50));
+
+        final lastBoardId = manyBoards.last.id.getOrCrash();
+        final from = tester.getCenter(
+          find.byKey(ValueKey<String>(lastBoardId)),
+        );
+        final rect = tester.getRect(scrollable);
+        final gesture = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        // Move cursor above the grid (onto AppBar, inside horizontal bounds).
+        await gesture.moveTo(Offset(rect.center.dx, rect.top - 24));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+
+        final scrolledOffset = controller.offset;
+        expect(scrolledOffset, lessThan(startOffset));
+
+        await gesture.up();
+        await _frames(tester);
+        await tester.pump(const Duration(milliseconds: 160));
+        expect(controller.offset, scrolledOffset);
+      },
+    );
+
+    testWidgets('изменение списка досок во время перетаскивания пересчитывает '
+        'targetIndex по актуальному индексу источника', (tester) async {
+      final harness = _BoardsHarness();
+      addTearDown(harness.dispose);
+      const thirdId = '123e4567-e89b-42d3-a456-426614174099';
+      when(
+        () => harness.boardsService.reorderBoards(
+          ownerId: _user.id,
+          boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          targetIndex: 1,
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final first = _board(
+        id: _newBoardId,
+        title: 'Первая',
+        colorHex: '#0079BF',
+        position: 1024,
+        createdAt: DateTime.utc(2026, 12, 5, 12),
+      );
+      final dragged = _board(
+        id: _oldBoardId,
+        title: 'Вторая',
+        colorHex: '#519839',
+        position: 2048,
+        createdAt: DateTime.utc(2026, 12, 5, 8),
+      );
+      final prepended = _board(
+        id: thirdId,
+        title: 'Свежая',
+        colorHex: '#D29034',
+        position: 512,
+        createdAt: DateTime.utc(2026, 12, 5, 13),
+      );
+
+      await harness.pump(tester);
+      await harness.showBoards(tester, [first, dragged]);
+
+      final from = tester.getCenter(find.byKey(const ValueKey(_oldBoardId)));
+      final gesture = await tester.startGesture(
+        from,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      // Start dragging before the background snapshot updates the grid.
+      await gesture.moveTo(from + const Offset(12, 0));
+      await tester.pump();
+
+      // While dragging `_oldBoardId`, a new board is prepended at index 0.
+      // Live indices are now: prepended (0), first (1), dragged (2).
+      await harness.showBoards(tester, [prepended, first, dragged]);
+
+      final toBeforeFirst = tester.getCenter(
+        find.byKey(boardDropBeforeKey(_newBoardId)),
+      );
+      await gesture.moveTo(toBeforeFirst);
+      await tester.pump();
+      await gesture.up();
+      await _frames(tester);
+
+      verify(
+        () => harness.boardsService.reorderBoards(
+          ownerId: _user.id,
+          boardId: const UniqueId.fromTrustedString(_oldBoardId),
+          targetIndex: 1,
+        ),
+      ).called(1);
+    });
   });
 }
 

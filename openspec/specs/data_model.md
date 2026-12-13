@@ -77,7 +77,7 @@ CREATE TABLE boards (
   created_at BIGINT NOT NULL
 );
 
-CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position);
+CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position, id);
 
 CREATE TABLE board_lists (
   id        VARCHAR(36) PRIMARY KEY,
@@ -129,3 +129,4 @@ CREATE TABLE backup_settings (
 * **Карточки колонки:** `WHERE list_id = :listId ORDER BY position ASC, id ASC`.
 * Ограничения `UNIQUE` на `position` намеренно нет — при совпадении чисел стабильный порядок гарантирует тай-брейк `id ASC`.
 * Инвариант `position > 0` и конечность числа (`isFinite`) соблюдаются всегда; перенумерация и вставка выполняются атомарно в одной ACID-транзакции.
+* В SQLite / Drift колонка `boards.position` технически объявлена с `DEFAULT 1024.0` исключительно для того, чтобы нереструктурирующий `ALTER TABLE boards ADD COLUMN position REAL NOT NULL` прошёл при миграции `v3 → v4` (сразу за ним выполняется `ROW_NUMBER()`-бэкфилл); прикладной код при вставке новой доски всегда обязан передавать явную позицию из `PositionCalculator`.

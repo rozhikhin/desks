@@ -39,7 +39,7 @@
 
 ## 4. Надёжность SQLite, bootstrap и диагностика
 
-* **Версия схемы:** единый источник истины — `AppDatabase.latestSchemaVersion` (`4`), эталоны — `drift_schemas/drift_schema_v1.json`, `drift_schemas/drift_schema_v2.json`, `drift_schemas/drift_schema_v3.json` и `drift_schemas/drift_schema_v4.json`, проверка — `SchemaVerifier` (`test/core/database/schema_migration_test.dart`, включая миграции `v1 → v4`, `v2 → v4` и `v3 → v4` с добавлением `boards.position`, заполнением `1024.0, 2048.0, ...` по каждому `owner_id` в порядке `created_at DESC, id ASC` и индексом `idx_boards_owner_pos`).
+* **Версия схемы:** единый источник истины — `AppDatabase.latestSchemaVersion` (`4`), эталоны — `drift_schemas/drift_schema_v1.json`, `drift_schemas/drift_schema_v2.json`, `drift_schemas/drift_schema_v3.json` и `drift_schemas/drift_schema_v4.json`, проверка — `SchemaVerifier` (`test/core/database/schema_migration_test.dart`, включая миграции `v1 → v4`, `v2 → v4` и `v3 → v4` с добавлением `boards.position`, заполнением `1024.0, 2048.0, ...` по каждому `owner_id` в порядке `created_at DESC, id ASC` и покрывающим индексом `idx_boards_owner_pos(owner_id, position, id)`).
 * **Параметры соединения (`beforeOpen`):** `PRAGMA foreign_keys = ON;` и `PRAGMA busy_timeout = 5000;`.
 * **Bootstrap-фаза (`DatabaseBootstrap`) до монтирования `GoRouter`:**
   1. Для существующего `app.db` проверяется `lengthSync() > 0`, файл открывается в `OpenMode.readWrite` (crash-recovery hot `-journal` или WAL/`-wal`/`-shm`), выполняется `PRAGMA quick_check`, затем соединение переводится в `PRAGMA query_only = ON`.

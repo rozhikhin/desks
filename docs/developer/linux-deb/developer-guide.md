@@ -165,7 +165,7 @@ flutter run -d linux
 * Ограничения `UNIQUE` на `position` намеренно нет — детерминированный порядок гарантирует тай-брейк `id ASC`.
 * Синглтон-таблица `backup_settings` (`CHECK (id = 1)`, `CHECK (retention_days >= 1 AND retention_days <= 3650)`) добавлена транзакционной миграцией `v1 → v2` без изменения пользовательских таблиц.
 * Транзакционная миграция `v2 → v3` добавила опциональную колонку `color_hex TEXT NULL` с `CHECK (color_hex IS NULL OR color_hex IN (...))` в таблицы `board_lists` и `cards` (`ALTER TABLE ... ADD COLUMN`) без потери данных.
-* Транзакционная миграция `v3 → v4` добавила колонку `position REAL NOT NULL` (`position > 0`) и индекс `idx_boards_owner_pos ON boards(owner_id, position)` в таблицу `boards`, проставив существующим доскам каждого пользователя позиции `1024.0, 2048.0, ...` в каноническом порядке `created_at DESC, id ASC`, и удалила устаревший индекс `idx_boards_owner_created`.
+* Транзакционная миграция `v3 → v4` добавила колонку `position REAL NOT NULL` (`position > 0`, схема `DEFAULT 1024.0` для совместимости с `ALTER TABLE ... ADD COLUMN`) и покрывающий индекс `idx_boards_owner_pos ON boards(owner_id, position, id)` в таблицу `boards`, одним запросом `UPDATE ... FROM` с `ROW_NUMBER()` проставив существующим доскам каждого пользователя позиции `1024.0, 2048.0, ...` в каноническом порядке `created_at DESC, id ASC`, и удалила устаревший индекс `idx_boards_owner_created`.
 * Единый источник версии схемы — `AppDatabase.latestSchemaVersion` (`4`). Эталонные снимки хранятся в `drift_schemas/drift_schema_v1.json`, `drift_schemas/drift_schema_v2.json`, `drift_schemas/drift_schema_v3.json` и `drift_schemas/drift_schema_v4.json`.
 
 ### Жизненный цикл запуска (`buildRootApp` и `DatabaseBootstrap`)

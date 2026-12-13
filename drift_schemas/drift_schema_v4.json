@@ -448,6 +448,10 @@
           {
             "column": "position",
             "order_by": null
+          },
+          {
+            "column": "id",
+            "order_by": null
           }
         ]
       }
@@ -550,7 +554,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position)"
+          "sql": "CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position, id)"
         }
       ]
     },

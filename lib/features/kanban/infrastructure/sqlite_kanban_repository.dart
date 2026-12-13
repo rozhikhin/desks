@@ -511,26 +511,9 @@ final class SqliteKanbanRepository implements IKanbanRepository {
             return const Left(KanbanFailure.listNotFound());
           }
 
-          final existing = await _kanbanDao.findCardsByList(
-            listId.getOrCrash(),
-          );
-          final placement = _positions.appendPosition([
-            for (final row in existing)
-              Position.fromTrustedDouble(row.position),
-          ]);
-          final renumbered = placement.renumberedNeighborPositions;
-          if (renumbered != null) {
-            for (final (index, row) in existing.indexed) {
-              await _kanbanDao.updateCardPosition(
-                cardId: row.id,
-                position: renumbered[index].getOrCrash(),
-              );
-            }
-          }
-
+          final position = await _appendCardSlot(listId.getOrCrash());
           final id = UniqueId();
           final createdAt = _nowUtc();
-          final position = placement.targetPosition;
           await _kanbanDao.insertCard(
             db.CardsCompanion.insert(
               id: id.getOrCrash(),
@@ -750,67 +733,28 @@ final class SqliteKanbanRepository implements IKanbanRepository {
   }) {
     return _guard(() {
       return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
-        final owner = ownerId.getOrCrash();
-        final sourceBoard = await _kanbanDao.findBoardForOwner(
-          ownerId: owner,
-          boardId: sourceBoardId.getOrCrash(),
+        final resolved = await _resolveCardTransfer(
+          ownerId: ownerId,
+          sourceBoardId: sourceBoardId,
+          cardId: cardId,
+          targetBoardId: targetBoardId,
+          targetListId: targetListId,
         );
-        if (sourceBoard == null) {
-          return const Left(KanbanFailure.boardNotFound());
-        }
-
-        if (targetBoardId != sourceBoardId) {
-          final targetBoard = await _kanbanDao.findBoardForOwner(
-            ownerId: owner,
-            boardId: targetBoardId.getOrCrash(),
-          );
-          if (targetBoard == null) {
-            return const Left(KanbanFailure.boardNotFound());
-          }
-        }
-
-        final targetList = await _kanbanDao.findListOnBoard(
-          boardId: targetBoardId.getOrCrash(),
-          listId: targetListId.getOrCrash(),
-        );
-        if (targetList == null) {
-          return const Left(KanbanFailure.listNotFound());
-        }
-
-        final card = await _kanbanDao.findCardOnBoard(
-          boardId: sourceBoardId.getOrCrash(),
-          cardId: cardId.getOrCrash(),
-        );
-        if (card == null) {
-          return const Left(KanbanFailure.cardNotFound());
-        }
-
-        if (card.listId == targetListId.getOrCrash()) {
-          return const Right(unit);
-        }
-
-        final existing = await _kanbanDao.findCardsByList(
-          targetListId.getOrCrash(),
-        );
-        final placement = _positions.appendPosition([
-          for (final row in existing) Position.fromTrustedDouble(row.position),
-        ]);
-        final renumbered = placement.renumberedNeighborPositions;
-        if (renumbered != null) {
-          for (final (index, row) in existing.indexed) {
-            await _kanbanDao.updateCardPosition(
-              cardId: row.id,
-              position: renumbered[index].getOrCrash(),
+        switch (resolved) {
+          case Left(:final value):
+            return Left(value);
+          case Right(:final value):
+            if (value.listId == targetListId.getOrCrash()) {
+              return const Right(unit);
+            }
+            final position = await _appendCardSlot(targetListId.getOrCrash());
+            await _kanbanDao.updateCardPlacement(
+              cardId: cardId.getOrCrash(),
+              listId: targetListId.getOrCrash(),
+              position: position.getOrCrash(),
             );
-          }
+            return const Right(unit);
         }
-
-        await _kanbanDao.updateCardPlacement(
-          cardId: cardId.getOrCrash(),
-          listId: targetListId.getOrCrash(),
-          position: placement.targetPosition.getOrCrash(),
-        );
-        return const Right(unit);
       });
     });
   }
@@ -826,89 +770,112 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     return _guard(() {
       return _kanbanDao.transaction<Either<KanbanFailure, KanbanCard>>(
         () async {
-          final owner = ownerId.getOrCrash();
-          final sourceBoard = await _kanbanDao.findBoardForOwner(
-            ownerId: owner,
-            boardId: sourceBoardId.getOrCrash(),
+          final resolved = await _resolveCardTransfer(
+            ownerId: ownerId,
+            sourceBoardId: sourceBoardId,
+            cardId: cardId,
+            targetBoardId: targetBoardId,
+            targetListId: targetListId,
           );
-          if (sourceBoard == null) {
-            return const Left(KanbanFailure.boardNotFound());
-          }
-
-          if (targetBoardId != sourceBoardId) {
-            final targetBoard = await _kanbanDao.findBoardForOwner(
-              ownerId: owner,
-              boardId: targetBoardId.getOrCrash(),
-            );
-            if (targetBoard == null) {
-              return const Left(KanbanFailure.boardNotFound());
-            }
-          }
-
-          final targetList = await _kanbanDao.findListOnBoard(
-            boardId: targetBoardId.getOrCrash(),
-            listId: targetListId.getOrCrash(),
-          );
-          if (targetList == null) {
-            return const Left(KanbanFailure.listNotFound());
-          }
-
-          final card = await _kanbanDao.findCardOnBoard(
-            boardId: sourceBoardId.getOrCrash(),
-            cardId: cardId.getOrCrash(),
-          );
-          if (card == null) {
-            return const Left(KanbanFailure.cardNotFound());
-          }
-
-          final existing = await _kanbanDao.findCardsByList(
-            targetListId.getOrCrash(),
-          );
-          final placement = _positions.appendPosition([
-            for (final row in existing)
-              Position.fromTrustedDouble(row.position),
-          ]);
-          final renumbered = placement.renumberedNeighborPositions;
-          if (renumbered != null) {
-            for (final (index, row) in existing.indexed) {
-              await _kanbanDao.updateCardPosition(
-                cardId: row.id,
-                position: renumbered[index].getOrCrash(),
+          switch (resolved) {
+            case Left(:final value):
+              return Left(value);
+            case Right(:final value):
+              final position = await _appendCardSlot(targetListId.getOrCrash());
+              final newId = UniqueId();
+              final createdAt = _nowUtc();
+              await _kanbanDao.insertCard(
+                db.CardsCompanion.insert(
+                  id: newId.getOrCrash(),
+                  listId: targetListId.getOrCrash(),
+                  title: value.title,
+                  description: Value(value.description),
+                  position: position.getOrCrash(),
+                  colorHex: Value(value.colorHex),
+                  createdAt: createdAt.millisecondsSinceEpoch,
+                ),
               );
-            }
+              final colorHex = value.colorHex;
+              return Right(
+                KanbanCard(
+                  id: newId,
+                  listId: targetListId,
+                  title: CardTitle.fromTrustedString(value.title),
+                  description: CardDescription.fromTrustedString(
+                    value.description,
+                  ),
+                  position: position,
+                  createdAt: createdAt,
+                  color: colorHex == null
+                      ? null
+                      : BoardColor.fromTrustedString(colorHex),
+                ),
+              );
           }
-
-          final newId = UniqueId();
-          final createdAt = _nowUtc();
-          final position = placement.targetPosition;
-          await _kanbanDao.insertCard(
-            db.CardsCompanion.insert(
-              id: newId.getOrCrash(),
-              listId: targetListId.getOrCrash(),
-              title: card.title,
-              description: Value(card.description),
-              position: position.getOrCrash(),
-              colorHex: Value(card.colorHex),
-              createdAt: createdAt.millisecondsSinceEpoch,
-            ),
-          );
-          final colorHex = card.colorHex;
-          return Right(
-            KanbanCard(
-              id: newId,
-              listId: targetListId,
-              title: CardTitle.fromTrustedString(card.title),
-              description: CardDescription.fromTrustedString(card.description),
-              position: position,
-              createdAt: createdAt,
-              color: colorHex == null
-                  ? null
-                  : BoardColor.fromTrustedString(colorHex),
-            ),
-          );
         },
       );
     });
+  }
+
+  Future<Either<KanbanFailure, db.Card>> _resolveCardTransfer({
+    required UniqueId ownerId,
+    required UniqueId sourceBoardId,
+    required UniqueId cardId,
+    required UniqueId targetBoardId,
+    required UniqueId targetListId,
+  }) async {
+    final owner = ownerId.getOrCrash();
+    final sourceBoard = await _kanbanDao.findBoardForOwner(
+      ownerId: owner,
+      boardId: sourceBoardId.getOrCrash(),
+    );
+    if (sourceBoard == null) {
+      return const Left(KanbanFailure.boardNotFound());
+    }
+
+    if (targetBoardId != sourceBoardId) {
+      final targetBoard = await _kanbanDao.findBoardForOwner(
+        ownerId: owner,
+        boardId: targetBoardId.getOrCrash(),
+      );
+      if (targetBoard == null) {
+        return const Left(KanbanFailure.boardNotFound());
+      }
+    }
+
+    final targetList = await _kanbanDao.findListOnBoard(
+      boardId: targetBoardId.getOrCrash(),
+      listId: targetListId.getOrCrash(),
+    );
+    if (targetList == null) {
+      return const Left(KanbanFailure.listNotFound());
+    }
+
+    final card = await _kanbanDao.findCardOnBoard(
+      boardId: sourceBoardId.getOrCrash(),
+      cardId: cardId.getOrCrash(),
+    );
+    if (card == null) {
+      return const Left(KanbanFailure.cardNotFound());
+    }
+    return Right(card);
+  }
+
+  Future<Position> _appendCardSlot(String listId) async {
+    final existing = await _kanbanDao.findCardsByList(listId);
+    final placement = _positions.appendPosition([
+      for (final row in existing) Position.fromTrustedDouble(row.position),
+    ]);
+    final renumbered = placement.renumberedNeighborPositions;
+    if (renumbered != null) {
+      for (final (index, row) in existing.indexed) {
+        await _kanbanDao.updateCardPosition(
+          cardId: row.id,
+          position: renumbered[index].getOrCrash(),
+        );
+      }
+    }
+    return placement.targetPosition;
   }
 
   BoardDetail _toDetail(KanbanBoardSnapshot snapshot) {

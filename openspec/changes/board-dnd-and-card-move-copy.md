@@ -12,7 +12,7 @@
 
 1. **Схема базы данных `v3 → v4` (`openspec/specs/data_model.md`):**
    * В таблицу `boards` добавлена колонка `position` (`REAL NOT NULL` в SQLite, `DOUBLE PRECISION NOT NULL CHECK (position > 0)` в эталонном SQL).
-   * Индекс `idx_boards_owner_created` удалён и заменён на `idx_boards_owner_pos ON boards (owner_id, position)`.
+   * Индекс `idx_boards_owner_created` удалён и заменён на покрывающий индекс `idx_boards_owner_pos ON boards (owner_id, position, id)`.
    * Каноническая сортировка досок: `WHERE owner_id = :ownerId ORDER BY position ASC, id ASC`.
    * Транзакционная миграция `v3 → v4` (а также сквозные `v1 → v4` и `v2 → v4`) проставляет для каждого `owner_id` существующим доскам позиции `1024.0, 2048.0, 3072.0, ...` в их текущем порядке `created_at DESC, id ASC`, сохраняя визуальный порядок досок пользователя после обновления.
    * Версия схемы поднята до `AppDatabase.latestSchemaVersion = 4`, снят `drift_schemas/drift_schema_v4.json`, добавлен `SchemaVerifier` для `v1/v2/v3 → v4`.

@@ -245,11 +245,21 @@ void main() {
       expect(u2Boards.read<double>('position'), 1024.0);
 
       final indexes = await database
-          .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
+          .customSelect(
+            "SELECT name, sql FROM sqlite_master WHERE type = 'index'",
+          )
           .get();
-      final indexNames = {for (final r in indexes) r.read<String>('name')};
-      expect(indexNames, contains('idx_boards_owner_pos'));
-      expect(indexNames, isNot(contains('idx_boards_owner_created')));
+      final indexSqlByName = {
+        for (final r in indexes)
+          r.read<String>('name'): r.readNullable<String>('sql') ?? '',
+      };
+      expect(indexSqlByName.keys, contains('idx_boards_owner_pos'));
+      expect(indexSqlByName.keys, isNot(contains('idx_boards_owner_created')));
+      final migratedIndexSql = indexSqlByName['idx_boards_owner_pos']!
+          .toUpperCase();
+      expect(migratedIndexSql, contains('OWNER_ID'));
+      expect(migratedIndexSql, contains('POSITION'));
+      expect(migratedIndexSql, contains('ID'));
 
       final updatedList = await database
           .customSelect("SELECT color_hex FROM board_lists WHERE id = 'l1'")

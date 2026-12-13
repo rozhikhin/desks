@@ -417,7 +417,7 @@ class DatabaseAtV4 extends GeneratedDatabase {
   late final BackupSettings backupSettings = BackupSettings(this);
   late final Index idxBoardsOwnerPos = Index(
     'idx_boards_owner_pos',
-    'CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position)',
+    'CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position, id)',
   );
   late final Index idxListsBoardPos = Index(
     'idx_lists_board_pos',

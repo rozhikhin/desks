@@ -286,7 +286,7 @@ def generate_er_diagram() -> Path:
                 ("", "position", "REAL (> 0)"),
                 ("", "created_at", "INTEGER (UTC ms)"),
             ],
-            "IDX: (owner_id,\nposition ASC)",
+            "IDX: (owner_id,\nposition, id)",
         ),
         (
             "board_lists",

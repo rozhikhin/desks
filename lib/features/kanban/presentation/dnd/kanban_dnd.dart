@@ -4,16 +4,14 @@ import 'package:flutter/foundation.dart';
 /// Board payload for a board grid drag on `/boards`.
 ///
 /// Column/card targets reject this type, and board targets reject column/card
-/// payloads. [sourceIndex] is the index in the full board list at gesture start.
+/// payloads. Drop targets look up the board's live index rather than storing a
+/// gesture-start index here.
 final class BoardDragData {
   /// [boardId] is the board being moved.
-  const new({required this.boardId, required this.sourceIndex});
+  const new({required this.boardId});
 
   /// Board identity.
   final UniqueId boardId;
-
-  /// Index in the full board list.
-  final int sourceIndex;
 }
 
 /// Column payload for a column drag.

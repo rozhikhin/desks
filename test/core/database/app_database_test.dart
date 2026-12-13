@@ -39,7 +39,7 @@ void main() {
     });
 
     test(
-      'индексы idx_boards_owner_pos (owner_id, position), '
+      'индексы idx_boards_owner_pos (owner_id, position, id), '
       'idx_lists_board_pos и idx_cards_list_pos есть в sqlite_master',
       () async {
         final database = _memory();
@@ -63,10 +63,10 @@ void main() {
           ]),
         );
         expect(byName.keys, isNot(contains('idx_boards_owner_created')));
-        expect(
-          byName['idx_boards_owner_pos']!.toUpperCase(),
-          contains('POSITION'),
-        );
+        final boardsIndexSql = byName['idx_boards_owner_pos']!.toUpperCase();
+        expect(boardsIndexSql, contains('OWNER_ID'));
+        expect(boardsIndexSql, contains('POSITION'));
+        expect(boardsIndexSql, contains('ID'));
         expect(
           byName['idx_lists_board_pos']!.toUpperCase(),
           contains('BOARD_ID'),
@@ -75,6 +75,18 @@ void main() {
           byName['idx_cards_list_pos']!.toUpperCase(),
           contains('LIST_ID'),
         );
+
+        final plan = await database
+            .customSelect(
+              'EXPLAIN QUERY PLAN SELECT id FROM boards '
+              "WHERE owner_id = 'u1' ORDER BY position ASC, id ASC",
+            )
+            .get();
+        final planDetails = [
+          for (final row in plan) row.read<String>('detail').toUpperCase(),
+        ].join(' | ');
+        expect(planDetails, contains('IDX_BOARDS_OWNER_POS'));
+        expect(planDetails, isNot(contains('TEMP B-TREE')));
       },
     );
 

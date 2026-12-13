@@ -19,7 +19,7 @@ class Users extends Table {
 }
 
 /// Board owned by [Users]. Deleting the owner deletes the board.
-@TableIndex(name: 'idx_boards_owner_pos', columns: {#ownerId, #position})
+@TableIndex(name: 'idx_boards_owner_pos', columns: {#ownerId, #position, #id})
 class Boards extends Table {
   @override
   String get tableName => 'boards';
@@ -33,6 +33,12 @@ class Boards extends Table {
 
   TextColumn get colorHex => text()();
 
+  /// Sort order inside an owner's grid (`> 0`).
+  ///
+  /// The schema default `1024.0` exists solely so `ALTER TABLE ... ADD COLUMN`
+  /// can add a `NOT NULL` column during the `v3 -> v4` migration before the
+  /// `ROW_NUMBER()` backfill; callers inserting boards must always supply an
+  /// explicit value from `PositionCalculator`.
   RealColumn get position => real().withDefault(const Constant<double>(1024))();
 
   IntColumn get createdAt => integer()();

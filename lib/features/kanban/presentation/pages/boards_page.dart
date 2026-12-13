@@ -208,12 +208,7 @@ class _BoardsGridState extends State<_BoardsGrid> {
     }
     final local = box.globalToLocal(global);
     final size = box.size;
-    final inside =
-        local.dx >= 0 &&
-        local.dx <= size.width &&
-        local.dy >= 0 &&
-        local.dy <= size.height;
-    if (!inside) {
+    if (local.dx < 0 || local.dx > size.width) {
       _stopAutoscroll();
       return;
     }
@@ -258,6 +253,40 @@ class _BoardsGridState extends State<_BoardsGrid> {
     _autoscrollTimer = null;
   }
 
+  int _currentIndexOf(UniqueId boardId) {
+    return widget.boards.indexWhere((board) => board.id == boardId);
+  }
+
+  bool _canAcceptSlot(UniqueId boardId, int slotIndex) {
+    final sourceIndex = _currentIndexOf(boardId);
+    if (sourceIndex < 0) {
+      return false;
+    }
+    return !isNoOpDrop(
+      slotIndex: slotIndex,
+      sourceIndex: sourceIndex,
+      sameContainer: true,
+    );
+  }
+
+  void _reorderToSlot(UniqueId boardId, int slotIndex) {
+    final sourceIndex = _currentIndexOf(boardId);
+    if (sourceIndex < 0) {
+      return;
+    }
+    final targetIndex = targetIndexForSlot(
+      slotIndex: slotIndex,
+      sourceIndex: sourceIndex,
+      sameContainer: true,
+    );
+    if (targetIndex == sourceIndex) {
+      return;
+    }
+    context.read<BoardsBloc>().add(
+      BoardsEvent.reorderRequested(boardId: boardId, targetIndex: targetIndex),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final behavior = ScrollConfiguration.of(context)
@@ -291,14 +320,8 @@ class _BoardsGridState extends State<_BoardsGrid> {
                 dimmed: _draggingBoardId == boardId,
                 onDragStarted: _beginDrag,
                 onDragEnded: _endDrag,
-                onReorder: (movedBoardId, targetIndex) {
-                  context.read<BoardsBloc>().add(
-                    BoardsEvent.reorderRequested(
-                      boardId: movedBoardId,
-                      targetIndex: targetIndex,
-                    ),
-                  );
-                },
+                canAcceptSlot: _canAcceptSlot,
+                onReorderToSlot: _reorderToSlot,
               );
             },
           ),
@@ -316,7 +339,8 @@ class _BoardTile extends StatefulWidget {
     required this.dimmed,
     required this.onDragStarted,
     required this.onDragEnded,
-    required this.onReorder,
+    required this.canAcceptSlot,
+    required this.onReorderToSlot,
   });
 
   final UniqueId ownerId;
@@ -325,7 +349,8 @@ class _BoardTile extends StatefulWidget {
   final bool dimmed;
   final ValueChanged<String> onDragStarted;
   final VoidCallback onDragEnded;
-  final void Function(UniqueId boardId, int targetIndex) onReorder;
+  final bool Function(UniqueId boardId, int slotIndex) canAcceptSlot;
+  final void Function(UniqueId boardId, int slotIndex) onReorderToSlot;
 
   @override
   State<_BoardTile> createState() => _BoardTileState();
@@ -366,7 +391,7 @@ class _BoardTileState extends State<_BoardTile> {
     final primary = Theme.of(context).colorScheme.primary;
 
     final draggableBody = Draggable<BoardDragData>(
-      data: BoardDragData(boardId: board.id, sourceIndex: widget.sourceIndex),
+      data: BoardDragData(boardId: board.id),
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Material(
@@ -389,7 +414,9 @@ class _BoardTileState extends State<_BoardTile> {
       ),
       onDragStarted: () => widget.onDragStarted(boardId),
       onDragEnd: (_) {
-        _hoveredSide = _BoardDropSide.none;
+        if (mounted && _hoveredSide != _BoardDropSide.none) {
+          setState(() => _hoveredSide = _BoardDropSide.none);
+        }
         widget.onDragEnded();
       },
       child: InkWell(
@@ -478,18 +505,12 @@ class _BoardTileState extends State<_BoardTile> {
                   child: _BoardHalfTarget(
                     targetKey: boardDropBeforeKey(boardId),
                     slotIndex: widget.sourceIndex,
+                    canAccept: widget.canAcceptSlot,
                     onHoverChanged: (active) =>
                         _setHover(_BoardDropSide.before, active: active),
                     onAccept: (data) {
                       _setHover(_BoardDropSide.before, active: false);
-                      widget.onReorder(
-                        data.boardId,
-                        targetIndexForSlot(
-                          slotIndex: widget.sourceIndex,
-                          sourceIndex: data.sourceIndex,
-                          sameContainer: true,
-                        ),
-                      );
+                      widget.onReorderToSlot(data.boardId, widget.sourceIndex);
                     },
                   ),
                 ),
@@ -497,17 +518,14 @@ class _BoardTileState extends State<_BoardTile> {
                   child: _BoardHalfTarget(
                     targetKey: boardDropAfterKey(boardId),
                     slotIndex: widget.sourceIndex + 1,
+                    canAccept: widget.canAcceptSlot,
                     onHoverChanged: (active) =>
                         _setHover(_BoardDropSide.after, active: active),
                     onAccept: (data) {
                       _setHover(_BoardDropSide.after, active: false);
-                      widget.onReorder(
+                      widget.onReorderToSlot(
                         data.boardId,
-                        targetIndexForSlot(
-                          slotIndex: widget.sourceIndex + 1,
-                          sourceIndex: data.sourceIndex,
-                          sameContainer: true,
-                        ),
+                        widget.sourceIndex + 1,
                       );
                     },
                   ),
@@ -553,12 +571,14 @@ class _BoardHalfTarget extends StatelessWidget {
   const new({
     required this.targetKey,
     required this.slotIndex,
+    required this.canAccept,
     required this.onHoverChanged,
     required this.onAccept,
   });
 
   final Key targetKey;
   final int slotIndex;
+  final bool Function(UniqueId boardId, int slotIndex) canAccept;
   final ValueChanged<bool> onHoverChanged;
   final ValueChanged<BoardDragData> onAccept;
 
@@ -567,11 +587,7 @@ class _BoardHalfTarget extends StatelessWidget {
     return DragTarget<BoardDragData>(
       key: targetKey,
       onWillAcceptWithDetails: (details) {
-        final accept = !isNoOpDrop(
-          slotIndex: slotIndex,
-          sourceIndex: details.data.sourceIndex,
-          sameContainer: true,
-        );
+        final accept = canAccept(details.data.boardId, slotIndex);
         onHoverChanged(accept);
         return accept;
       },

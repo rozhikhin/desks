@@ -47,24 +47,20 @@ class AppDatabase extends _$AppDatabase {
         }
         if (from < 4 && to >= 4) {
           await migrator.addColumn(boards, boards.position);
-          final boardRows = await customSelect(
-            'SELECT id, owner_id FROM boards '
-            'ORDER BY owner_id ASC, created_at DESC, id ASC',
-          ).get();
-          final ownerCounts = <String, int>{};
-          for (final row in boardRows) {
-            final ownerId = row.read<String>('owner_id');
-            final nextIndex = (ownerCounts[ownerId] ?? 0) + 1;
-            ownerCounts[ownerId] = nextIndex;
-            await customUpdate(
-              'UPDATE boards SET position = ? WHERE id = ?',
-              variables: [
-                Variable<double>(nextIndex * 1024.0),
-                Variable<String>(row.read<String>('id')),
-              ],
-              updates: {boards},
-            );
-          }
+          await customStatement('''
+            UPDATE boards
+            SET position = ranked.new_pos
+            FROM (
+              SELECT
+                id,
+                ROW_NUMBER() OVER (
+                  PARTITION BY owner_id
+                  ORDER BY created_at DESC, id ASC
+                ) * 1024.0 AS new_pos
+              FROM boards
+            ) AS ranked
+            WHERE boards.id = ranked.id;
+          ''');
           await customStatement(
             'DROP INDEX IF EXISTS idx_boards_owner_created;',
           );

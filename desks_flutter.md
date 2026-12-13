@@ -250,7 +250,7 @@ CREATE TABLE cards (
     FOREIGN KEY (list_id) REFERENCES board_lists(id) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_boards_owner_pos ON boards(owner_id, position);
+CREATE INDEX idx_boards_owner_pos ON boards(owner_id, position, id);
 CREATE INDEX idx_lists_board_pos ON board_lists(board_id, position);
 CREATE INDEX idx_cards_list_pos ON cards(list_id, position);
 
