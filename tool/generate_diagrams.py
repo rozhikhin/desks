@@ -112,41 +112,41 @@ def generate_architecture_diagram() -> Path:
     layers = [
         (
             90,
-            126,
+            134,
             "#FEF3C7",
             "#D97706",
             "#92400E",
             "1. Presentation Layer (Flutter UI + BLoC / Cubit)",
             [
-                ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/:boardId,\n/settings"),
-                ("State Management", "AuthBloc, BoardsBloc (seq),\nBoardDetailBloc (seq),\nBackupSettingsCubit, Dialogs"),
-                ("UI и маппинг ошибок", "Меню (доска/колонка/карточка),\nColorPicker/CardTransferDialog,\nбэкап, RestoreConfirmDialog"),
+                ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/today,\n/boards/:boardId, /settings"),
+                ("State Management", "AuthBloc, BoardsBloc (seq),\nBoardDetailBloc, TodayBoard-\nBloc, UserPrefs/BackupCubit"),
+                ("UI и маппинг ошибок", "Меню, ColorPickerDialog,\nCardTransfer/PreviewDialog,\nбэкап, RestoreConfirmDialog"),
             ],
         ),
         (
-            242,
-            134,
+            248,
+            136,
             "#E0F2FE",
             "#0284C7",
             "#075985",
             "2. Application Layer (Use-Case Services)",
             [
                 ("AuthService", "register, login, logout,\ngetCurrentUser,\nsessionChanges"),
-                ("Boards & BoardDetail", "watch*, CRUD, update*Color,\nreorderBoards/Lists, moveCard,\nmoveCardToBoard, copyCard"),
-                ("BackupService", "load/saveSettings,\nrunManual/StartupBackup,\nrestoreFromBackup"),
+                ("Kanban Services", "BoardsService, BoardDetail-,\nTodayBoardService (watch-\nTodayBoard, CRUD, DnD, copy)"),
+                ("Settings Services", "BackupService (manual/start/\nrestore), UserPreferences-\nService (watch, setToday)"),
             ],
         ),
         (
-            402,
-            134,
+            408,
+            136,
             "#DCFCE7",
             "#16A34A",
             "#166534",
             "3. Domain Layer (Pure Dart — без Flutter и SQLite; fpdart + freezed)",
             [
-                ("Entities & Aggregates", "User, Board, List, Card,\nBoardDetail, BoardWithLists,\nBackupSettings/Result, Restore"),
-                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, BoardColor, Position,\nPaths, Retention, Policy"),
-                ("Ports & Failures", "IAuth/IKanban/IBackup*,\nIBackupRestorer, AuthFailure,\nKanbanFailure, BackupFailure"),
+                ("Entities & Aggregates", "User, Board, List, Card,\nBoardDetail, TodayBoard,\nBackupSettings, UserPrefs"),
+                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, BoardColor, Position,\nTodayBoardRules, Retention"),
+                ("Ports & Failures", "IAuth/IKanban/IUserPrefs/\nIBackup*, Auth/Kanban/\nBackup/SettingsFailure"),
             ],
         ),
         (
@@ -155,10 +155,10 @@ def generate_architecture_diagram() -> Path:
             "#F1F5F9",
             "#475569",
             "#1E293B",
-            "4. Infrastructure & Core Layer (Linux Desktop / Drift v4 / GTK3)",
+            "4. Infrastructure & Core Layer (Linux Desktop / Drift v5 / GTK3)",
             [
-                ("SQLite & Backup/Restore", "AppDatabase (v4), Bootstrap,\nBackupExecutor & Restorer,\nAppReloadController (Isolate)"),
-                ("Безопасность и сессия", "PasswordHasher (PBKDF2 100k\nв Isolate.run), GNOME Keyring\n(current_user_id / .dev)"),
+                ("SQLite & Backup/Restore", "AppDatabase (v5), Bootstrap,\nBackupExecutor, Restorer\n(v1..v5), AppReloadCtrl"),
+                ("DAOs & Keyring", "UsersDao, KanbanDao, Settings-\nDao, PasswordHasher (Iso-\nlate), GNOME Keyring (.dev)"),
                 ("Платформа Linux / GTK3", "AppLogger (XDG), GetIt, GTK\nsingle-instance, platform:\nopenUrl, pickDir, pickBackup"),
             ],
         ),
@@ -211,19 +211,19 @@ def generate_architecture_diagram() -> Path:
             )
 
     mid_x = lx + lw / 2.0
-    canvas.arrow(mid_x, 216, mid_x, 241, color="#475569")
-    canvas.arrow(mid_x, 376, mid_x, 401, color="#475569")
-    canvas.arrow(mid_x, 568, mid_x, 538, color="#16A34A")
+    canvas.arrow(mid_x, 224, mid_x, 247, color="#475569")
+    canvas.arrow(mid_x, 384, mid_x, 407, color="#475569")
+    canvas.arrow(mid_x, 568, mid_x, 544, color="#16A34A")
     canvas.draw_text(
         mid_x + 12,
-        543,
+        547,
         "реализует интерфейсы репозиториев",
         width=260,
         font="Noto Sans Bold 9.5",
         color="#166534",
     )
 
-    for target_y in (152, 308, 468, 638):
+    for target_y in (157, 316, 476, 638):
         canvas.arrow(
             sx + sw + 2,
             target_y,
@@ -240,8 +240,102 @@ def generate_architecture_diagram() -> Path:
     return out_path
 
 
+def _draw_table_box(
+    canvas: Canvas,
+    tx: float,
+    ty: float,
+    tw: float,
+    th: float,
+    tname: str,
+    header_col: str,
+    cols: list[tuple[str, str, str]],
+    footer: str,
+    *,
+    dashed: bool = False,
+) -> None:
+    if not dashed:
+        canvas.rect(
+            tx + 2, ty + 3, tw, th, fill="#0F172A", fill_alpha=0.07, radius=10
+        )
+    canvas.rect(
+        tx,
+        ty,
+        tw,
+        th,
+        fill="#FFFFFF" if not dashed else "#FFF5F5",
+        stroke="#CBD5E1" if not dashed else "#B04632",
+        line_width=1.3 if not dashed else 1.8,
+        radius=10,
+    )
+    canvas.rect(tx, ty, tw, 36, fill=header_col, radius=10)
+    canvas.rect(tx, ty + 24, tw, 12, fill=header_col)
+    canvas.draw_text(
+        tx + 10,
+        ty + 8,
+        tname,
+        width=tw - 20,
+        font="Noto Sans Mono Bold 11.0",
+        color="#FFFFFF",
+    )
+
+    ry = ty + 46
+    for badge, col_name, col_type in cols:
+        if badge:
+            badge_bg = (
+                "#DBEAFE"
+                if badge == "PK"
+                else ("#FEF3C7" if badge == "FK" else "#E0E7FF")
+            )
+            badge_fg = (
+                "#1E40AF"
+                if badge == "PK"
+                else ("#92400E" if badge == "FK" else "#3730A3")
+            )
+            canvas.rect(tx + 8, ry + 1, 24, 16, fill=badge_bg, radius=4)
+            canvas.draw_text(
+                tx + 8,
+                ry + 2,
+                badge,
+                width=24,
+                font="Noto Sans Bold 7.8",
+                color=badge_fg,
+                align=PANGO_ALIGN_CENTER,
+            )
+        canvas.draw_text(
+            tx + 38,
+            ry,
+            f"<b>{col_name}</b>",
+            width=tw - 46,
+            font="Noto Sans Mono 8.6",
+            color="#0F172A",
+            markup=True,
+        )
+        canvas.draw_text(
+            tx + 38,
+            ry + 14,
+            col_type,
+            width=tw - 46,
+            font="Noto Sans 8.0",
+            color="#64748B",
+        )
+        ry += 33
+
+    canvas.rect(
+        tx + 8, ty + th - 48, tw - 16, 40, fill="#F1F5F9", radius=6
+    )
+    canvas.draw_text(
+        tx + 12,
+        ty + th - 43,
+        footer,
+        width=tw - 24,
+        font="Noto Sans Mono 7.8",
+        color="#334155",
+        spacing=1.5,
+    )
+
+
 def generate_er_diagram() -> Path:
-    width, height = 1220, 514
+    width, height = 1220, 748
     canvas = Canvas.png(width, height, scale=2.0)
 
     canvas.rect(0, 0, width, height, fill="#F8FAFC")
@@ -249,7 +343,7 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         30,
         18,
-        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 4)",
+        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 5)",
         width=width - 60,
         font="Noto Sans Bold 17.5",
         color="#0F172A",
@@ -263,14 +357,14 @@ def generate_er_diagram() -> Path:
         color="#475569",
     )
 
-    tables = [
+    top_tables = [
         (
             "users",
             "#1D4ED8",
             [
                 ("PK", "id", "TEXT (UUID v4)"),
                 ("UK", "email", "TEXT UNIQUE NOCASE"),
-                ("", "password_hash", "TEXT (PBKDF2)"),
+                ("", "password_hash", "TEXT (PBKDF2 100k)"),
                 ("", "created_at", "INTEGER (UTC ms)"),
             ],
             "Уникальность email без\nучёта регистра",
@@ -283,7 +377,7 @@ def generate_er_diagram() -> Path:
                 ("FK", "owner_id", "→ users(id) CASCADE"),
                 ("", "title", "TEXT (1..100)"),
                 ("", "color_hex", "TEXT (#RRGGBB)"),
-                ("", "position", "REAL (> 0)"),
+                ("", "position", "REAL (> 0, finite)"),
                 ("", "created_at", "INTEGER (UTC ms)"),
             ],
             "IDX: (owner_id,\nposition, id)",
@@ -305,7 +399,7 @@ def generate_er_diagram() -> Path:
             "#7C3AED",
             [
                 ("PK", "id", "TEXT (UUID v4)"),
-                ("FK", "list_id", "→ board_lists(id) CASC."),
+                ("FK", "list_id", "→ board_lists(id) CASCADE"),
                 ("", "title", "TEXT (1..100)"),
                 ("", "description", "TEXT (0..2000, '')"),
                 ("", "position", "REAL (> 0, finite)"),
@@ -314,106 +408,23 @@ def generate_er_diagram() -> Path:
             ],
             "IDX: (list_id,\nposition ASC)",
         ),
-        (
-            "backup_settings",
-            "#0369A1",
-            [
-                ("PK", "id", "INTEGER CHECK (id=1)"),
-                ("", "is_enabled", "BOOL (DEFAULT 0)"),
-                ("", "directory_path", "TEXT (DEFAULT '')"),
-                ("", "backup_on_startup", "BOOL (DEFAULT 0)"),
-                ("", "retention_days", "INT (1..3650, def 30)"),
-            ],
-            "Синглтон настроек\n(миграция v1 → v2)",
-        ),
     ]
 
-    margin_x = 24
-    gap = 26
-    tw = (width - 2 * margin_x - 4 * gap) / 5.0
+    margin_x = 30
+    gap = 36
+    tw = (width - 2 * margin_x - 3 * gap) / 4.0
     ty = 84
-    th = 360
+    th = 336
 
-    positions: list[tuple[float, float, float, float]] = []
-    for i, (tname, header_col, cols, footer) in enumerate(tables):
+    top_positions: list[tuple[float, float, float, float]] = []
+    for i, (tname, header_col, cols, footer) in enumerate(top_tables):
         tx = margin_x + i * (tw + gap)
-        positions.append((tx, ty, tw, th))
-
-        canvas.rect(
-            tx + 2, ty + 3, tw, th, fill="#0F172A", fill_alpha=0.07, radius=10
-        )
-        canvas.rect(
-            tx, ty, tw, th, fill="#FFFFFF", stroke="#CBD5E1", line_width=1.3, radius=10
-        )
-        canvas.rect(tx, ty, tw, 36, fill=header_col, radius=10)
-        canvas.rect(tx, ty + 24, tw, 12, fill=header_col)
-        canvas.draw_text(
-            tx + 10,
-            ty + 8,
-            tname,
-            width=tw - 20,
-            font="Noto Sans Mono Bold 11.2",
-            color="#FFFFFF",
-        )
-
-        ry = ty + 46
-        for badge, col_name, col_type in cols:
-            if badge:
-                badge_bg = (
-                    "#DBEAFE"
-                    if badge == "PK"
-                    else ("#FEF3C7" if badge == "FK" else "#E0E7FF")
-                )
-                badge_fg = (
-                    "#1E40AF"
-                    if badge == "PK"
-                    else ("#92400E" if badge == "FK" else "#3730A3")
-                )
-                canvas.rect(tx + 7, ry + 1, 22, 16, fill=badge_bg, radius=4)
-                canvas.draw_text(
-                    tx + 7,
-                    ry + 2,
-                    badge,
-                    width=22,
-                    font="Noto Sans Bold 7.8",
-                    color=badge_fg,
-                    align=PANGO_ALIGN_CENTER,
-                )
-            canvas.draw_text(
-                tx + 33,
-                ry,
-                f"<b>{col_name}</b>",
-                width=tw - 40,
-                font="Noto Sans Mono 8.6",
-                color="#0F172A",
-                markup=True,
-            )
-            canvas.draw_text(
-                tx + 33,
-                ry + 14,
-                col_type,
-                width=tw - 40,
-                font="Noto Sans 7.9",
-                color="#64748B",
-            )
-            ry += 34
-
-        canvas.rect(
-            tx + 8, ty + th - 48, tw - 16, 40, fill="#F1F5F9", radius=6
-        )
-        canvas.draw_text(
-            tx + 12,
-            ty + th - 43,
-            footer,
-            width=tw - 24,
-            font="Noto Sans Mono 7.8",
-            color="#334155",
-            spacing=1.5,
-        )
+        top_positions.append((tx, ty, tw, th))
+        _draw_table_box(canvas, tx, ty, tw, th, tname, header_col, cols, footer)
 
     for i in range(3):
-        x1 = positions[i][0] + positions[i][2]
-        x2 = positions[i + 1][0]
+        x1 = top_positions[i][0] + top_positions[i][2]
+        x2 = top_positions[i + 1][0]
         ym = ty + 148
         canvas.arrow(x1 + 2, ym, x2 - 2, ym, color="#475569", width=2.0)
         canvas.draw_text(
@@ -426,10 +437,78 @@ def generate_er_diagram() -> Path:
             align=PANGO_ALIGN_CENTER,
         )
 
+    ty2 = 462
+    th2 = 218
+    bottom_boxes = [
+        (
+            margin_x,
+            340,
+            "user_settings",
+            "#BE123C",
+            [
+                ("PK", "user_id", "TEXT FK → users(id) CASCADE"),
+                ("", "show_today_board", "INT CHECK (0, 1), def 0"),
+            ],
+            "Настройки пользователя (миграция v4 → v5;\nотсутствие строки = FALSE)",
+            False,
+        ),
+        (
+            margin_x + 372,
+            384,
+            "backup_settings",
+            "#0369A1",
+            [
+                ("PK", "id", "INTEGER CHECK (id = 1)"),
+                ("", "is_enabled / backup_on_startup", "BOOL (DEFAULT 0)"),
+                ("", "directory_path / retention_days", "TEXT ('') / INT (1..3650)"),
+            ],
+            "Синглтон резервного копирования\n(добавлен в миграции v1 → v2)",
+            False,
+        ),
+        (
+            margin_x + 788,
+            width - 2 * margin_x - 788,
+            "«Сегодня» (проекция)",
+            "#B04632",
+            [
+                ("", "Источник", "boards + board_lists + cards (owner_id)"),
+                ("", "Фильтр", "trim(lower(list.title)) == 'в работе'"),
+            ],
+            "Виртуальная доска без таблицы в SQLite;\nколонки скрываются при 0 карточек",
+            True,
+        ),
+    ]
+
+    for bx, bw, tname, header_col, cols, footer, is_dashed in bottom_boxes:
+        _draw_table_box(
+            canvas,
+            bx,
+            ty2,
+            bw,
+            th2,
+            tname,
+            header_col,
+            cols,
+            footer,
+            dashed=is_dashed,
+        )
+
+    # 1:0..1 arrow from users -> user_settings
+    ux = top_positions[0][0] + top_positions[0][2] / 2.0
+    canvas.arrow(ux, ty + th + 2, ux, ty2 - 2, color="#BE123C", width=2.0)
+    canvas.draw_text(
+        ux + 8,
+        ty + th + 11,
+        "1:0..1 (CASCADE)",
+        width=140,
+        font="Noto Sans Bold 8.5",
+        color="#9F1239",
+    )
+
     canvas.rect(
-        24,
-        460,
-        width - 48,
+        30,
+        698,
+        width - 60,
         34,
         fill="#EFF6FF",
         stroke="#BFDBFE",
@@ -437,10 +516,10 @@ def generate_er_diagram() -> Path:
         radius=6,
     )
     canvas.draw_text(
-        36,
-        469,
-        "Канонические сортировки: boards, board_lists, cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  миграции v1 → v2 → v3 → v4",
-        width=width - 72,
+        42,
+        707,
+        "Канонические сортировки: boards, board_lists, cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  миграции v1 → v2 → v3 → v4 → v5",
+        width=width - 84,
         font="Noto Sans 9.4",
         color="#1E3A8A",
     )
