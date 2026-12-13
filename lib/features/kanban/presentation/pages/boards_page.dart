@@ -13,8 +13,8 @@ import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
 import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_board_dialog.dart';
-import 'package:desks/features/kanban/presentation/widgets/delete_confirm_dialog.dart';
-import 'package:desks/features/kanban/presentation/widgets/rename_board_dialog.dart';
+import 'package:desks/features/kanban/presentation/widgets/kanban_dialogs.dart';
+import 'package:desks/features/kanban/presentation/widgets/kanban_menu_items.dart';
 import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -135,8 +135,6 @@ class _BoardsBody extends StatelessWidget {
   }
 }
 
-enum _BoardAction { rename, delete }
-
 class _BoardTile extends StatelessWidget {
   const new({required this.ownerId, required this.board});
 
@@ -173,27 +171,38 @@ class _BoardTile extends StatelessWidget {
                   ),
                 ),
               ),
-              PopupMenuButton<_BoardAction>(
+              PopupMenuButton<BoardMenuAction>(
                 tooltip: 'Действия с доской',
                 iconColor: foreground,
                 onSelected: (action) {
                   switch (action) {
-                    case _BoardAction.rename:
-                      _openRenameBoardDialog(context, ownerId, board);
-                    case _BoardAction.delete:
-                      _openDeleteBoardDialog(context, ownerId, board);
+                    case BoardMenuAction.rename:
+                      unawaited(
+                        showRenameBoardDialog(
+                          context,
+                          ownerId: ownerId,
+                          board: board,
+                        ),
+                      );
+                    case BoardMenuAction.changeColor:
+                      unawaited(
+                        showChangeBoardColorDialog(
+                          context,
+                          ownerId: ownerId,
+                          board: board,
+                        ),
+                      );
+                    case BoardMenuAction.delete:
+                      unawaited(
+                        showDeleteBoardDialog(
+                          context,
+                          ownerId: ownerId,
+                          boardId: board.id,
+                        ),
+                      );
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: _BoardAction.rename,
-                    child: Text('Переименовать'),
-                  ),
-                  PopupMenuItem(
-                    value: _BoardAction.delete,
-                    child: Text('Удалить'),
-                  ),
-                ],
+                itemBuilder: (_) => buildBoardMenuItems(),
               ),
             ],
           ),
@@ -265,48 +274,6 @@ void _openCreateBoardDialog(BuildContext context, UniqueId ownerId) {
           title: title,
           colorHex: colorHex,
         ),
-      ),
-    ),
-  );
-}
-
-void _openRenameBoardDialog(
-  BuildContext context,
-  UniqueId ownerId,
-  Board board,
-) {
-  final service = context.read<BoardsService>();
-  unawaited(
-    showDialog<bool>(
-      context: context,
-      builder: (_) => RenameBoardDialog(
-        initialTitle: board.title.getOrCrash(),
-        onSubmit: (title) => service.renameBoard(
-          ownerId: ownerId,
-          boardId: board.id,
-          title: title,
-        ),
-      ),
-    ),
-  );
-}
-
-void _openDeleteBoardDialog(
-  BuildContext context,
-  UniqueId ownerId,
-  Board board,
-) {
-  final service = context.read<BoardsService>();
-  unawaited(
-    showDialog<bool>(
-      context: context,
-      builder: (_) => DeleteConfirmDialog(
-        title: 'Удалить доску?',
-        message:
-            'Доска и все её колонки и карточки будут удалены без '
-            'возможности восстановления.',
-        onConfirm: () =>
-            service.deleteBoard(ownerId: ownerId, boardId: board.id),
       ),
     ),
   );

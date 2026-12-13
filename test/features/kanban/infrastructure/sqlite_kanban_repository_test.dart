@@ -2993,6 +2993,298 @@ void main() {
       _expectLeft(result, const KanbanFailure.databaseFailure());
     });
   });
+
+  group('openspec/specs/kanban — смена цвета досок, колонок и карточек', () {
+    test(
+      'boards.md Requirement: Изменение цвета — обновляет только color_hex, '
+      'watchBoards и watchBoard эмитят новый цвет, владение проверяется',
+      () async {
+        final graph = await _seedGraph();
+        final boardEvents = _Events(repository.watchBoards(_owner));
+        addTearDown(boardEvents.close);
+        final detailEvents = _Events(
+          repository.watchBoard(ownerId: _owner, boardId: graph.ownBoard.id),
+        );
+        addTearDown(detailEvents.close);
+        await boardEvents.next();
+        await detailEvents.next();
+
+        _expectUnit(
+          await repository.updateBoardColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            color: BoardColor('#89609E'),
+          ),
+        );
+
+        final boardsAfter = _requireRight(await boardEvents.next());
+        final updatedBoard = boardsAfter.singleWhere(
+          (board) => board.id == graph.ownBoard.id,
+        );
+        expect(updatedBoard.color.getOrCrash(), '#89609E');
+        expect(updatedBoard.title, graph.ownBoard.title);
+        expect(updatedBoard.createdAt, graph.ownBoard.createdAt);
+
+        final detailAfter = _requireRight(await detailEvents.next());
+        expect(detailAfter.board.color.getOrCrash(), '#89609E');
+
+        await _expectUnchanged(
+          () => repository.updateBoardColor(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_boardForeign),
+            color: BoardColor('#B04632'),
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'foreign board color update must fail with boardNotFound',
+        );
+        await _expectUnchanged(
+          () => repository.updateBoardColor(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_missingBoard),
+            color: BoardColor('#B04632'),
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'missing board color update must fail with boardNotFound',
+        );
+
+        await _closeDatabase();
+        _expectLeft(
+          await repository.updateBoardColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            color: BoardColor('#00AECC'),
+          ),
+          const KanbanFailure.databaseFailure(),
+        );
+      },
+    );
+
+    test(
+      'lists.md Requirement: Меню и цвет колонки — назначение, сброс в null, '
+      'сохранение при переименовании/перестановке и проверка владения',
+      () async {
+        final graph = await _seedGraph();
+        final secondOnOwn = await _createList(
+          boardId: graph.ownBoard.id,
+          title: 'Вторая на своей',
+        );
+        final detailEvents = _Events(
+          repository.watchBoard(ownerId: _owner, boardId: graph.ownBoard.id),
+        );
+        addTearDown(detailEvents.close);
+        final initial = _requireRight(await detailEvents.next());
+        expect(initial.lists.first.list.color, isNull);
+
+        _expectUnit(
+          await repository.updateListColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            listId: graph.ownList.id,
+            color: BoardColor('#D29034'),
+          ),
+        );
+
+        final colored = _requireRight(await detailEvents.next());
+        final coloredList = colored.lists.first.list;
+        expect(coloredList.color?.getOrCrash(), '#D29034');
+        expect(coloredList.title, graph.ownList.title);
+        expect(coloredList.position, graph.ownList.position);
+
+        // renameList and reorderLists must keep the assigned color.
+        _expectUnit(
+          await repository.renameList(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            listId: graph.ownList.id,
+            title: ListTitle('Новое имя'),
+          ),
+        );
+        final renamed = _requireRight(await detailEvents.next());
+        expect(renamed.lists.first.list.color?.getOrCrash(), '#D29034');
+
+        _expectUnit(
+          await repository.reorderLists(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            listId: graph.ownList.id,
+            targetIndex: 1,
+          ),
+        );
+        final reordered = _requireRight(await detailEvents.next());
+        expect(reordered.lists.last.list.id, graph.ownList.id);
+        expect(reordered.lists.last.list.color?.getOrCrash(), '#D29034');
+        expect(reordered.lists.first.list.id, secondOnOwn.id);
+
+        // Reset color to null.
+        _expectUnit(
+          await repository.updateListColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            listId: graph.ownList.id,
+            color: null,
+          ),
+        );
+        final reset = _requireRight(await detailEvents.next());
+        expect(reset.lists.last.list.color, isNull);
+
+        await _expectUnchanged(
+          () => repository.updateListColor(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_boardForeign),
+            listId: graph.ownList.id,
+            color: BoardColor('#519839'),
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'foreign board must return boardNotFound',
+        );
+        await _expectUnchanged(
+          () => repository.updateListColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            listId: graph.secondList.id,
+            color: BoardColor('#519839'),
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'list from another board must return listNotFound',
+        );
+        await _expectUnchanged(
+          () => repository.updateListColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            listId: const UniqueId.fromTrustedString(_missingList),
+            color: BoardColor('#519839'),
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'missing list must return listNotFound',
+        );
+
+        await _closeDatabase();
+        _expectLeft(
+          await repository.updateListColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            listId: graph.ownList.id,
+            color: BoardColor('#519839'),
+          ),
+          const KanbanFailure.databaseFailure(),
+        );
+      },
+    );
+
+    test(
+      'cards.md Requirement: Меню и цвет карточки — назначение, сброс в null, '
+      'сохранение при updateCard/moveCard и проверка владения',
+      () async {
+        final graph = await _seedGraph();
+        final secondList = await _createList(
+          boardId: graph.ownBoard.id,
+          title: 'В работе',
+        );
+        final detailEvents = _Events(
+          repository.watchBoard(ownerId: _owner, boardId: graph.ownBoard.id),
+        );
+        addTearDown(detailEvents.close);
+        final initial = _requireRight(await detailEvents.next());
+        expect(initial.lists.first.cards.single.color, isNull);
+
+        _expectUnit(
+          await repository.updateCardColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            color: BoardColor('#B04632'),
+          ),
+        );
+
+        final colored = _requireRight(await detailEvents.next());
+        final coloredCard = colored.lists.first.cards.single;
+        expect(coloredCard.color?.getOrCrash(), '#B04632');
+        expect(coloredCard.title, graph.ownCard.title);
+        expect(coloredCard.description, graph.ownCard.description);
+        expect(coloredCard.position, graph.ownCard.position);
+        expect(coloredCard.createdAt, graph.ownCard.createdAt);
+
+        // updateCard and moveCard must preserve assigned color.
+        _expectUnit(
+          await repository.updateCard(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            title: CardTitle('Обновлённая'),
+            description: CardDescription('Новое описание'),
+          ),
+        );
+        final updated = _requireRight(await detailEvents.next());
+        expect(updated.lists.first.cards.single.color?.getOrCrash(), '#B04632');
+
+        _expectUnit(
+          await repository.moveCard(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetListId: secondList.id,
+            targetIndex: 0,
+          ),
+        );
+        final moved = _requireRight(await detailEvents.next());
+        expect(moved.lists.last.cards.single.color?.getOrCrash(), '#B04632');
+
+        // Reset color to null.
+        _expectUnit(
+          await repository.updateCardColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            color: null,
+          ),
+        );
+        final reset = _requireRight(await detailEvents.next());
+        expect(reset.lists.last.cards.single.color, isNull);
+
+        await _expectUnchanged(
+          () => repository.updateCardColor(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_boardForeign),
+            cardId: graph.ownCard.id,
+            color: BoardColor('#00AECC'),
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'foreign board must return boardNotFound',
+        );
+        await _expectUnchanged(
+          () => repository.updateCardColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.secondCard.id,
+            color: BoardColor('#00AECC'),
+          ),
+          const KanbanFailure.cardNotFound(),
+          reason: 'card from another board must return cardNotFound',
+        );
+        await _expectUnchanged(
+          () => repository.updateCardColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: const UniqueId.fromTrustedString(_missingCard),
+            color: BoardColor('#00AECC'),
+          ),
+          const KanbanFailure.cardNotFound(),
+          reason: 'missing card must return cardNotFound',
+        );
+
+        await _closeDatabase();
+        _expectLeft(
+          await repository.updateCardColor(
+            ownerId: _owner,
+            boardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            color: BoardColor('#00AECC'),
+          ),
+          const KanbanFailure.databaseFailure(),
+        );
+      },
+    );
+  });
 }
 
 const _missingCard = 'cccccccc-cccc-4ccc-8ccc-cccccccc0fff';
@@ -3310,12 +3602,15 @@ Future<String> _dump() async {
     );
   }
   for (final row in lists) {
-    buffer.writeln('l|${row.id}|${row.boardId}|${row.title}|${row.position}');
+    buffer.writeln(
+      'l|${row.id}|${row.boardId}|${row.title}|${row.position}|'
+      '${row.colorHex}',
+    );
   }
   for (final row in cards) {
     buffer.writeln(
       'c|${row.id}|${row.listId}|${row.title}|${row.description}|'
-      '${row.position}|${row.createdAt}',
+      '${row.position}|${row.colorHex}|${row.createdAt}',
     );
   }
   return buffer.toString();

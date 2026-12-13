@@ -63,6 +63,16 @@ ValueKey<String> emptyColumnKey(String listId) {
   return ValueKey<String>('empty-column-$listId');
 }
 
+/// Accent strip shown at the top of a colored column.
+ValueKey<String> columnColorStripKey(String listId) {
+  return ValueKey<String>('column-color-strip-$listId');
+}
+
+/// Accent strip shown on the left edge of a colored card.
+ValueKey<String> cardColorStripKey(String cardId) {
+  return ValueKey<String>('card-color-strip-$cardId');
+}
+
 /// Insertion index in the container that does not include the dragged item.
 ///
 /// For the same container, a slot after the source shifts left by one because

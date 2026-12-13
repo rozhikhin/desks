@@ -1,6 +1,6 @@
 import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/core/domain/value_failure.dart';
-import 'package:desks/core/domain/value_object.dart';
+import 'package:desks/features/kanban/application/kanban_validation.dart';
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
@@ -35,13 +35,13 @@ class BoardsService {
     required String colorHex,
   }) {
     final boardTitle = BoardTitle(title);
-    final titleFailure = _failureForTitle(boardTitle.value);
+    final titleFailure = failureForTitle(boardTitle.value);
     if (titleFailure != null) {
       return Future<Either<KanbanFailure, Board>>.syncValue(Left(titleFailure));
     }
 
     final boardColor = BoardColor(colorHex);
-    final colorFailure = _failureForColor(boardColor.value);
+    final colorFailure = failureForColor(boardColor.value);
     if (colorFailure != null) {
       return Future<Either<KanbanFailure, Board>>.syncValue(Left(colorFailure));
     }
@@ -65,7 +65,7 @@ class BoardsService {
     required String title,
   }) {
     final boardTitle = BoardTitle(title);
-    final titleFailure = _failureForTitle(boardTitle.value);
+    final titleFailure = failureForTitle(boardTitle.value);
     if (titleFailure != null) {
       return Future<Either<KanbanFailure, Unit>>.syncValue(Left(titleFailure));
     }
@@ -77,6 +77,29 @@ class BoardsService {
     );
   }
 
+  /// Validates [colorHex], then [IKanbanRepository.updateBoardColor].
+  ///
+  /// [ValueFailure.invalidValue] is [KanbanFailure.invalidColor].
+  /// Failures return without calling the repository. Title, `owner_id`,
+  /// and `created_at` stay on the stored board.
+  Future<Either<KanbanFailure, Unit>> updateBoardColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required String colorHex,
+  }) {
+    final boardColor = BoardColor(colorHex);
+    final colorFailure = failureForColor(boardColor.value);
+    if (colorFailure != null) {
+      return Future<Either<KanbanFailure, Unit>>.syncValue(Left(colorFailure));
+    }
+
+    return _repository.updateBoardColor(
+      ownerId: ownerId,
+      boardId: boardId,
+      color: boardColor,
+    );
+  }
+
   /// Forwards [IKanbanRepository.deleteBoard].
   Future<Either<KanbanFailure, Unit>> deleteBoard({
     required UniqueId ownerId,
@@ -84,30 +107,4 @@ class BoardsService {
   }) {
     return _repository.deleteBoard(ownerId: ownerId, boardId: boardId);
   }
-}
-
-KanbanFailure? _failureForTitle(Either<ValueFailure, String> value) {
-  return value.match((failure) {
-    return switch (failure) {
-      EmptyValue() => const KanbanFailure.emptyTitle(),
-      ExceedingLength() => const KanbanFailure.titleTooLong(),
-      InvalidUniqueId() ||
-      TooShort() ||
-      InvalidFormat() ||
-      InvalidValue() => throw UnexpectedValueError<String>(failure),
-    };
-  }, (_) => null);
-}
-
-KanbanFailure? _failureForColor(Either<ValueFailure, String> value) {
-  return value.match((failure) {
-    return switch (failure) {
-      InvalidValue() => const KanbanFailure.invalidColor(),
-      EmptyValue() ||
-      ExceedingLength() ||
-      InvalidUniqueId() ||
-      TooShort() ||
-      InvalidFormat() => throw UnexpectedValueError<String>(failure),
-    };
-  }, (_) => null);
 }

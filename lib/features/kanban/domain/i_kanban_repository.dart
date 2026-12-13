@@ -40,6 +40,13 @@ abstract interface class IKanbanRepository {
     required BoardTitle title,
   });
 
+  /// Changes only the color of a board owned by [ownerId].
+  Future<Either<KanbanFailure, Unit>> updateBoardColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required BoardColor color,
+  });
+
   /// Deletes a board and, by cascade, its columns and cards.
   Future<Either<KanbanFailure, Unit>> deleteBoard({
     required UniqueId ownerId,
@@ -69,6 +76,14 @@ abstract interface class IKanbanRepository {
     required ListTitle title,
   });
 
+  /// Sets or clears (`null`) the color of a column on this board.
+  Future<Either<KanbanFailure, Unit>> updateListColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId listId,
+    required BoardColor? color,
+  });
+
   /// Deletes a column and, by cascade, its cards.
   Future<Either<KanbanFailure, Unit>> deleteList({
     required UniqueId ownerId,
@@ -93,13 +108,21 @@ abstract interface class IKanbanRepository {
     required CardDescription description,
   });
 
-  /// Changes the title and description. Position, column, and time stay.
+  /// Changes the title and description. Position, column, color, and time stay.
   Future<Either<KanbanFailure, Unit>> updateCard({
     required UniqueId ownerId,
     required UniqueId boardId,
     required UniqueId cardId,
     required CardTitle title,
     required CardDescription description,
+  });
+
+  /// Sets or clears (`null`) the color of a card on this board.
+  Future<Either<KanbanFailure, Unit>> updateCardColor({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required BoardColor? color,
   });
 
   /// Deletes one card. Neighbor positions are not recalculated.
