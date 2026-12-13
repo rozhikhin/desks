@@ -582,4 +582,289 @@ $BoardCopyWith<$Res> get board {
 }
 }
 
+/// @nodoc
+mixin _$BoardWithLists {
+
+ Board get board; List<BoardList> get lists;
+/// Create a copy of BoardWithLists
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$BoardWithListsCopyWith<BoardWithLists> get copyWith => _$BoardWithListsCopyWithImpl<BoardWithLists>(this as BoardWithLists, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as BoardWithLists;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardWithLists&&(identical(other.board, _this.board) || other.board == _this.board)&&const DeepCollectionEquality().equals(other.lists, _this.lists));
+}
+
+
+@override
+int get hashCode {
+  final _this = this as BoardWithLists;
+  return Object.hash(runtimeType,_this.board,const DeepCollectionEquality().hash(_this.lists));
+}
+
+@override
+String toString() {
+  final _this = this as BoardWithLists;
+  return 'BoardWithLists(board: ${_this.board}, lists: ${_this.lists})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $BoardWithListsCopyWith<$Res>  {
+  factory $BoardWithListsCopyWith(BoardWithLists value, $Res Function(BoardWithLists) _then) = _$BoardWithListsCopyWithImpl;
+@useResult
+$Res call({
+ Board board, List<BoardList> lists
+});
+
+
+$BoardCopyWith<$Res> get board;
+
+}
+/// @nodoc
+class _$BoardWithListsCopyWithImpl<$Res>
+    implements $BoardWithListsCopyWith<$Res> {
+  _$BoardWithListsCopyWithImpl(this._self, this._then);
+
+  final BoardWithLists _self;
+  final $Res Function(BoardWithLists) _then;
+
+/// Create a copy of BoardWithLists
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? board = null,Object? lists = null,}) {
+  return _then(BoardWithLists(
+board: null == board ? _self.board : board // ignore: cast_nullable_to_non_nullable
+as Board,lists: null == lists ? _self.lists : lists // ignore: cast_nullable_to_non_nullable
+as List<BoardList>,
+  ));
+}
+/// Create a copy of BoardWithLists
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$BoardCopyWith<$Res> get board {
+  
+  return $BoardCopyWith<$Res>(_self.board, (value) {
+    return _then(_self.copyWith(board: value));
+  });
+}
+}
+
+
+/// Adds pattern-matching-related methods to [BoardWithLists].
+extension BoardWithListsPatterns on BoardWithLists {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _BoardWithLists value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _BoardWithLists() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _BoardWithLists value)  $default,){
+final _that = this;
+switch (_that) {
+case _BoardWithLists():
+return $default(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _BoardWithLists value)?  $default,){
+final _that = this;
+switch (_that) {
+case _BoardWithLists() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Board board,  List<BoardList> lists)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _BoardWithLists() when $default != null:
+return $default(_that.board,_that.lists);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Board board,  List<BoardList> lists)  $default,) {final _that = this;
+switch (_that) {
+case _BoardWithLists():
+return $default(_that.board,_that.lists);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Board board,  List<BoardList> lists)?  $default,) {final _that = this;
+switch (_that) {
+case _BoardWithLists() when $default != null:
+return $default(_that.board,_that.lists);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class _BoardWithLists implements BoardWithLists {
+  const _BoardWithLists({required this.board, required  List<BoardList> lists}): _lists = lists;
+  
+
+@override final  Board board;
+ final  List<BoardList> _lists;
+@override List<BoardList> get lists {
+  if (_lists is EqualUnmodifiableListView) return _lists;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_lists);
+}
+
+
+/// Create a copy of BoardWithLists
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$BoardWithListsCopyWith<_BoardWithLists> get copyWith => __$BoardWithListsCopyWithImpl<_BoardWithLists>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BoardWithLists&&(identical(other.board, board) || other.board == board)&&const DeepCollectionEquality().equals(other.lists, _lists));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,board,const DeepCollectionEquality().hash(_lists));
+}
+
+@override
+String toString() {
+    return 'BoardWithLists(board: $board, lists: $lists)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$BoardWithListsCopyWith<$Res> implements $BoardWithListsCopyWith<$Res> {
+  factory _$BoardWithListsCopyWith(_BoardWithLists value, $Res Function(_BoardWithLists) _then) = __$BoardWithListsCopyWithImpl;
+@override @useResult
+$Res call({
+ Board board, List<BoardList> lists
+});
+
+
+@override $BoardCopyWith<$Res> get board;
+
+}
+/// @nodoc
+class __$BoardWithListsCopyWithImpl<$Res>
+    implements _$BoardWithListsCopyWith<$Res> {
+  __$BoardWithListsCopyWithImpl(this._self, this._then);
+
+  final _BoardWithLists _self;
+  final $Res Function(_BoardWithLists) _then;
+
+/// Create a copy of BoardWithLists
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? board = null,Object? lists = null,}) {
+  return _then(_BoardWithLists(
+board: null == board ? _self.board : board // ignore: cast_nullable_to_non_nullable
+as Board,lists: null == lists ? _self._lists : lists // ignore: cast_nullable_to_non_nullable
+as List<BoardList>,
+  ));
+}
+
+/// Create a copy of BoardWithLists
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$BoardCopyWith<$Res> get board {
+  
+  return $BoardCopyWith<$Res>(_self.board, (value) {
+    return _then(_self.copyWith(board: value));
+  });
+}
+}
+
 // dart format on

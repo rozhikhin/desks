@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:desks/app.dart';
 import 'package:desks/core/config/app_info.dart';
@@ -10,6 +11,7 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/auth/presentation/pages/login_page.dart';
 import 'package:desks/features/auth/presentation/pages/register_page.dart';
+import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
@@ -656,6 +658,170 @@ void main() {
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    testWidgets('перетаскивание досок на /boards, перенос карточки на другую доску и '
+        'копирование карточки сохраняются после перезапуска', (tester) async {
+      await launch(tester);
+      await openRegister(tester);
+      await submitRegister(
+        tester,
+        email: 'dnd_move_copy@example.com',
+        password: _password,
+      );
+      await pumpUntilFound(
+        tester,
+        textWidget('У вас пока нет досок'),
+        timeout: _authTimeout,
+      );
+
+      // 1. Create 3 boards: newest is prepended (Гамма, Бета, Альфа).
+      await createBoard(tester, title: 'Альфа', colorLabel: 'Синий');
+      await createAdditionalBoard(tester, title: 'Бета', colorLabel: 'Зелёный');
+      await createAdditionalBoard(
+        tester,
+        title: 'Гамма',
+        colorLabel: 'Оранжевый',
+      );
+
+      expect(
+        tester.getTopLeft(textWidget('Гамма')).dx,
+        lessThan(tester.getTopLeft(textWidget('Бета')).dx),
+      );
+      expect(
+        tester.getTopLeft(textWidget('Бета')).dx,
+        lessThan(tester.getTopLeft(textWidget('Альфа')).dx),
+      );
+
+      // 2. Drag 'Альфа' onto left half of 'Гамма' -> order: Альфа, Гамма, Бета.
+      final from = tester.getCenter(textWidget('Альфа'));
+      final gammaCard = find
+          .ancestor(of: textWidget('Гамма'), matching: find.byType(Material))
+          .first;
+      final to = tester.getTopLeft(gammaCard).translate(24, 60);
+      final gesture = await tester.startGesture(
+        from,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveTo(to);
+      await tester.pump();
+      expect(find.byKey(boardInsertionIndicatorKey), findsOneWidget);
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(
+        tester.getTopLeft(textWidget('Альфа')).dx,
+        lessThan(tester.getTopLeft(textWidget('Гамма')).dx),
+      );
+      expect(
+        tester.getTopLeft(textWidget('Гамма')).dx,
+        lessThan(tester.getTopLeft(textWidget('Бета')).dx),
+      );
+
+      // 3. Restart and verify persisted board order.
+      await restart(tester);
+      await pumpUntilFound(tester, textWidget('Альфа'));
+      expect(
+        tester.getTopLeft(textWidget('Альфа')).dx,
+        lessThan(tester.getTopLeft(textWidget('Гамма')).dx),
+      );
+      expect(
+        tester.getTopLeft(textWidget('Гамма')).dx,
+        lessThan(tester.getTopLeft(textWidget('Бета')).dx),
+      );
+
+      // 4. Seed 'Бета' with target column 'Приёмка'.
+      await openBoard(tester, 'Бета');
+      await createList(tester, 'Приёмка');
+      await tapFinder(tester, find.byTooltip('К доскам'));
+      await pumpUntilFound(tester, textWidget('Альфа'));
+
+      // 5. On 'Альфа', create list and colored card, then copy in same column.
+      await openBoard(tester, 'Альфа');
+      await createList(tester, 'Сделать');
+      await createCard(tester, title: 'Задача', description: 'Важная деталь');
+
+      await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+      await pumpUntilFound(tester, textWidget('Изменить цвет'));
+      await tapText(tester, 'Изменить цвет');
+      await pumpUntilFound(tester, textWidget('Цвет карточки'));
+      await tapFinder(tester, find.widgetWithText(ChoiceChip, 'Красный'));
+      await tester.pump();
+      await tapText(tester, 'Сохранить');
+      await pumpUntilFound(
+        tester,
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.key.toString().contains('card-color-strip-'),
+        ),
+      );
+
+      // Copy in same column (confirm button active by default).
+      await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+      await pumpUntilFound(tester, textWidget('Копировать'));
+      await tapText(tester, 'Копировать');
+      await pumpUntilFound(tester, textWidget('Копировать карточку'));
+      await tapText(tester, 'Копировать');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(textWidget('Задача'), findsNWidgets(2));
+      expect(textWidget('Важная деталь'), findsNWidgets(2));
+
+      // 6. Copy card to 'Бета' -> 'Приёмка'.
+      await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+      await pumpUntilFound(tester, textWidget('Копировать'));
+      await tapText(tester, 'Копировать');
+      await pumpUntilFound(tester, textWidget('Копировать карточку'));
+      await tapFinder(tester, find.byKey(const Key('transfer_board_dropdown')));
+      await pumpUntilFound(tester, textWidget('Бета').last);
+      await tapFinder(tester, textWidget('Бета').last);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapText(tester, 'Копировать');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(textWidget('Задача'), findsNWidgets(2));
+
+      // 7. Move one card to 'Бета' -> 'Приёмка'.
+      await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+      await pumpUntilFound(tester, textWidget('Переместить'));
+      await tapText(tester, 'Переместить');
+      await pumpUntilFound(tester, textWidget('Переместить карточку'));
+      await tapFinder(tester, find.byKey(const Key('transfer_board_dropdown')));
+      await pumpUntilFound(tester, textWidget('Бета').last);
+      await tapFinder(tester, textWidget('Бета').last);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapText(tester, 'Переместить');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(textWidget('Задача'), findsOneWidget);
+
+      // 8. Restart and verify persisted cards on both boards.
+      await restart(tester);
+      await pumpUntilFound(tester, textWidget('Альфа'));
+      await openBoard(tester, 'Альфа');
+      expect(textWidget('Задача'), findsOneWidget);
+      expect(textWidget('Важная деталь'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.key.toString().contains('card-color-strip-'),
+        ),
+        findsOneWidget,
+      );
+
+      await tapFinder(tester, find.byTooltip('К доскам'));
+      await pumpUntilFound(tester, textWidget('Бета'));
+      await openBoard(tester, 'Бета');
+      expect(textWidget('Задача'), findsNWidgets(2));
+      expect(textWidget('Важная деталь'), findsNWidgets(2));
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.key.toString().contains('card-color-strip-'),
+        ),
+        findsNWidgets(2),
+      );
+    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
 
@@ -754,6 +920,22 @@ Future<void> createBoard(
   String? colorLabel,
 }) async {
   await tapText(tester, 'Создайте первую доску');
+  await pumpUntilFound(tester, textWidget('Создать доску'));
+  if (colorLabel != null) {
+    await tapFinder(tester, find.widgetWithText(ChoiceChip, colorLabel));
+  }
+  await enterLabeled(tester, 'Название', title);
+  await tapText(tester, 'Создать');
+  await pumpUntilFound(tester, textWidget(title));
+  expect(textWidget('Создать доску'), findsNothing);
+}
+
+Future<void> createAdditionalBoard(
+  WidgetTester tester, {
+  required String title,
+  String? colorLabel,
+}) async {
+  await tapFinder(tester, find.byTooltip('Создать доску'));
   await pumpUntilFound(tester, textWidget('Создать доску'));
   if (colorLabel != null) {
     await tapFinder(tester, find.widgetWithText(ChoiceChip, colorLabel));

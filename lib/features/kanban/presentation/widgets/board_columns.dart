@@ -45,6 +45,8 @@ class BoardColumns extends StatefulWidget {
     required this.onDeleteList,
     required this.onOpenCard,
     required this.onChangeCardColor,
+    required this.onMoveCardToBoard,
+    required this.onCopyCard,
     required this.onDeleteCard,
     required this.onReorderList,
     required this.onMoveCard,
@@ -74,6 +76,12 @@ class BoardColumns extends StatefulWidget {
 
   /// Opens the color-picker dialog for the given card.
   final ValueChanged<KanbanCard> onChangeCardColor;
+
+  /// Opens the move-card-to-board dialog for the given card.
+  final ValueChanged<KanbanCard> onMoveCardToBoard;
+
+  /// Opens the copy-card dialog for the given card.
+  final ValueChanged<KanbanCard> onCopyCard;
 
   /// Opens the delete-card confirmation dialog.
   final ValueChanged<KanbanCard> onDeleteCard;
@@ -362,6 +370,8 @@ class _BoardColumnsState extends State<BoardColumns> {
                         onDeleteList: widget.onDeleteList,
                         onOpenCard: widget.onOpenCard,
                         onChangeCardColor: widget.onChangeCardColor,
+                        onMoveCardToBoard: widget.onMoveCardToBoard,
+                        onCopyCard: widget.onCopyCard,
                         onDeleteCard: widget.onDeleteCard,
                         onReorderList: widget.onReorderList,
                         onMoveCard: widget.onMoveCard,
@@ -490,6 +500,8 @@ class _KanbanColumn extends StatelessWidget {
     required this.onDeleteList,
     required this.onOpenCard,
     required this.onChangeCardColor,
+    required this.onMoveCardToBoard,
+    required this.onCopyCard,
     required this.onDeleteCard,
     required this.onReorderList,
     required this.onMoveCard,
@@ -511,6 +523,8 @@ class _KanbanColumn extends StatelessWidget {
   final ValueChanged<BoardList> onDeleteList;
   final ValueChanged<KanbanCard> onOpenCard;
   final ValueChanged<KanbanCard> onChangeCardColor;
+  final ValueChanged<KanbanCard> onMoveCardToBoard;
+  final ValueChanged<KanbanCard> onCopyCard;
   final ValueChanged<KanbanCard> onDeleteCard;
   final void Function(UniqueId listId, int targetIndex) onReorderList;
   final void Function(UniqueId cardId, UniqueId targetListId, int targetIndex)
@@ -611,6 +625,8 @@ class _KanbanColumn extends StatelessWidget {
                   draggingCardId: draggingCardId,
                   onOpenCard: onOpenCard,
                   onChangeCardColor: onChangeCardColor,
+                  onMoveCardToBoard: onMoveCardToBoard,
+                  onCopyCard: onCopyCard,
                   onDeleteCard: onDeleteCard,
                   onMoveCard: onMoveCard,
                   onCardDragStarted: onCardDragStarted,
@@ -643,6 +659,8 @@ class _CardList extends StatefulWidget {
     required this.draggingCardId,
     required this.onOpenCard,
     required this.onChangeCardColor,
+    required this.onMoveCardToBoard,
+    required this.onCopyCard,
     required this.onDeleteCard,
     required this.onMoveCard,
     required this.onCardDragStarted,
@@ -654,6 +672,8 @@ class _CardList extends StatefulWidget {
   final String? draggingCardId;
   final ValueChanged<KanbanCard> onOpenCard;
   final ValueChanged<KanbanCard> onChangeCardColor;
+  final ValueChanged<KanbanCard> onMoveCardToBoard;
+  final ValueChanged<KanbanCard> onCopyCard;
   final ValueChanged<KanbanCard> onDeleteCard;
   final void Function(UniqueId cardId, UniqueId targetListId, int targetIndex)
   onMoveCard;
@@ -774,6 +794,8 @@ class _CardListState extends State<_CardList> {
               dimmed: widget.draggingCardId == cardId,
               onOpenCard: widget.onOpenCard,
               onChangeCardColor: widget.onChangeCardColor,
+              onMoveCardToBoard: widget.onMoveCardToBoard,
+              onCopyCard: widget.onCopyCard,
               onDeleteCard: widget.onDeleteCard,
               onMoveCard: widget.onMoveCard,
               onHalfHoverChanged: _setHalfHover,
@@ -896,7 +918,7 @@ class _CardHalfTarget extends StatelessWidget {
   }
 }
 
-enum _CardAction { edit, changeColor, delete }
+enum _CardAction { edit, changeColor, move, copy, delete }
 
 class _CardItem extends StatelessWidget {
   const new({
@@ -905,6 +927,8 @@ class _CardItem extends StatelessWidget {
     required this.dimmed,
     required this.onOpenCard,
     required this.onChangeCardColor,
+    required this.onMoveCardToBoard,
+    required this.onCopyCard,
     required this.onDeleteCard,
     required this.onMoveCard,
     required this.onHalfHoverChanged,
@@ -918,6 +942,8 @@ class _CardItem extends StatelessWidget {
   final bool dimmed;
   final ValueChanged<KanbanCard> onOpenCard;
   final ValueChanged<KanbanCard> onChangeCardColor;
+  final ValueChanged<KanbanCard> onMoveCardToBoard;
+  final ValueChanged<KanbanCard> onCopyCard;
   final ValueChanged<KanbanCard> onDeleteCard;
   final void Function(UniqueId cardId, UniqueId targetListId, int targetIndex)
   onMoveCard;
@@ -996,6 +1022,10 @@ class _CardItem extends StatelessWidget {
                   onOpenCard(card);
                 case _CardAction.changeColor:
                   onChangeCardColor(card);
+                case _CardAction.move:
+                  onMoveCardToBoard(card);
+                case _CardAction.copy:
+                  onCopyCard(card);
                 case _CardAction.delete:
                   onDeleteCard(card);
               }
@@ -1010,6 +1040,16 @@ class _CardItem extends StatelessWidget {
                 value: _CardAction.changeColor,
                 icon: Icons.palette_outlined,
                 label: 'Изменить цвет',
+              ),
+              buildKanbanMenuItem(
+                value: _CardAction.move,
+                icon: Icons.drive_file_move_outlined,
+                label: 'Переместить',
+              ),
+              buildKanbanMenuItem(
+                value: _CardAction.copy,
+                icon: Icons.copy_outlined,
+                label: 'Копировать',
               ),
               buildKanbanMenuItem(
                 value: _CardAction.delete,

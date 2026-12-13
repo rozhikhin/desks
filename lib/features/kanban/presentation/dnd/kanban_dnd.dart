@@ -1,6 +1,19 @@
 import 'package:desks/core/domain/unique_id.dart';
 import 'package:flutter/foundation.dart';
 
+/// Board payload for a board grid drag on `/boards`.
+///
+/// Column/card targets reject this type, and board targets reject column/card
+/// payloads. Drop targets look up the board's live index rather than storing a
+/// gesture-start index here.
+final class BoardDragData {
+  /// [boardId] is the board being moved.
+  const new({required this.boardId});
+
+  /// Board identity.
+  final UniqueId boardId;
+}
+
 /// Column payload for a column drag.
 ///
 /// Card targets reject this type, so a column cannot be dropped into a card
@@ -36,6 +49,21 @@ final class CardDragData {
 
   /// Index in that column's full card list.
   final int sourceIndex;
+}
+
+/// Shown only while a pointer is over an accepted board insertion slot.
+const boardInsertionIndicatorKey = ValueKey<String>(
+  'board-insertion-indicator',
+);
+
+/// Left-half drop target on board [boardId] (inserts before this board).
+ValueKey<String> boardDropBeforeKey(String boardId) {
+  return ValueKey<String>('board-drop-before-$boardId');
+}
+
+/// Right-half drop target on board [boardId] (inserts after this board).
+ValueKey<String> boardDropAfterKey(String boardId) {
+  return ValueKey<String>('board-drop-after-$boardId');
 }
 
 /// Shown only while a pointer is over an accepted insertion slot.

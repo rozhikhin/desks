@@ -46,24 +46,36 @@
 Все операции требуют аутентифицированного `ownerId` (UUID v4). Чужие и отсутствующие доски неразличимы (`boardNotFound`).
 
 ### `listBoards(ownerId: UUID) -> List<Board> | KanbanFailure` *(на клиенте с подпиской — поток `watchBoards`)*
-* **Действие:** вернуть все доски, где `boards.owner_id = ownerId`, отсортированные `created_at DESC, id ASC`.
+* **Действие:** вернуть все доски, где `boards.owner_id = ownerId`, отсортированные `position ASC, id ASC`.
+
+### `listBoardsWithLists(ownerId: UUID) -> List<BoardWithLists> | KanbanFailure`
+* **Действие (одна ACID-транзакция чтения):** вернуть все доски, где `boards.owner_id = ownerId` (`ORDER BY position ASC, id ASC`), вместе со списком колонок каждой доски (`ORDER BY position ASC, id ASC`) для диалогов выбора целевой доски и колонки.
 
 ### `createBoard(ownerId: UUID, title: string, colorHex: string) -> Board | KanbanFailure`
 * **Валидация (порядок проверок до обращения к хранилищу):**
   1. `title` после `trim`: длина `1..100` (`empty` -> `emptyTitle`, `> 100` -> `titleTooLong`).
   2. `colorHex` строго входит в фиксированную палитру из 8 hex-цветов верхнего регистра (`boards.md`) -> иначе `invalidColor`.
-* **Действие:** вставить строку `boards` (`id`: UUID v4, `owner_id: ownerId`, нормализованный `title`, `color_hex: colorHex`, `created_at`: UTC мс).
+* **Действие (одна ACID-транзакция):**
+  1. Прочитать текущие доски пользователя (`ORDER BY position ASC, id ASC`).
+  2. Вычислить позицию вставки в **начало** (`targetIndex = 0`) по алгоритму [ordering.md](kanban/ordering.md) (`prepend`, с перенумерацией при зазоре `< 0.001`).
+  3. Вставить строку `boards` (`id`: UUID v4, `owner_id: ownerId`, нормализованный `title`, `color_hex: colorHex`, `position`, `created_at`: UTC мс).
 
 ### `renameBoard(ownerId: UUID, boardId: UUID, title: string) -> Unit | KanbanFailure`
 * **Валидация:** `title` -> `emptyTitle` / `titleTooLong`.
-* **Действие:** обновить **только** `title` доски, где `id = boardId AND owner_id = ownerId`. `owner_id`, `color_hex` и `created_at` сохраняются. Если затронуто 0 строк -> `boardNotFound`.
+* **Действие:** обновить **только** `title` доски, где `id = boardId AND owner_id = ownerId`. `owner_id`, `color_hex`, `position` и `created_at` сохраняются. Если затронуто 0 строк -> `boardNotFound`.
 
 ### `updateBoardColor(ownerId: UUID, boardId: UUID, colorHex: string) -> Unit | KanbanFailure`
 * **Валидация (до обращения к хранилищу):** `colorHex` строго входит в фиксированную палитру из 8 hex-цветов верхнего регистра (`boards.md`) -> иначе `invalidColor`.
-* **Действие:** обновить **только** `color_hex` доски, где `id = boardId AND owner_id = ownerId`. `owner_id`, `title` и `created_at` сохраняются. Если затронуто 0 строк -> `boardNotFound`.
+* **Действие:** обновить **только** `color_hex` доски, где `id = boardId AND owner_id = ownerId`. `owner_id`, `title`, `position` и `created_at` сохраняются. Если затронуто 0 строк -> `boardNotFound`.
+
+### `reorderBoards(ownerId: UUID, boardId: UUID, targetIndex: int) -> Unit | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Прочитать все доски, где `boards.owner_id = ownerId` (`ORDER BY position ASC, id ASC`). Если `boardId` отсутствует -> `boardNotFound`.
+  2. Если `targetIndex == sourceIndex` -> вернуть `Unit` без записи в БД (no-op).
+  3. Исключить `boardId`, проверить `0 <= targetIndex <= neighbors.length`, вычислить новую позицию через `PositionCalculator` (с перенумерацией соседей при зазоре `< 0.001`) и записать обновлённые позиции.
 
 ### `deleteBoard(ownerId: UUID, boardId: UUID) -> Unit | KanbanFailure`
-* **Действие:** в одной транзакции физически удалить доску (`id = boardId AND owner_id = ownerId`) с каскадным удалением её колонок и карточек. Если доска не найдена / чужая -> `boardNotFound`.
+* **Действие:** в одной транзакции физически удалить доску (`id = boardId AND owner_id = ownerId`) с каскадным удалением её колонок и карточек. Позиции остальных досок не пересчитываются. Если доска не найдена / чужая -> `boardNotFound`.
 
 ---
 
@@ -125,10 +137,23 @@
 
 ### `moveCard(ownerId: UUID, boardId: UUID, cardId: UUID, targetListId: UUID, targetIndex: int) -> Unit | KanbanFailure`
 * **Действие (одна ACID-транзакция):**
-  1. Проверить владение `boardId` (`boardNotFound`), принадлежность `targetListId` к `boardId` (`listNotFound`) и принадлежность `cardId` к `boardId` (`cardNotFound`). Перенос между досками запрещён.
+  1. Проверить владение `boardId` (`boardNotFound`), принадлежность `targetListId` к `boardId` (`listNotFound`) и принадлежность `cardId` к `boardId` (`cardNotFound`). Перенос между досками выполняется отдельной операцией `moveCardToBoard`.
   2. Прочитать актуальные карточки `targetListId` (`ORDER BY position ASC, id ASC`), исключить `cardId` (если перенос внутри той же колонки) и проверить `0 <= targetIndex <= neighbors.length`.
   3. Вычислить новую позицию (и при зазоре `< 0.001` — перенумерацию соседей целевой колонки с шагом `1024.0`, затем пересчёт новой позиции). Позиции исходной колонки (при переносе в другую колонку) не меняются.
   4. Записать новый `list_id` и `position` переносимой карточки (и новые позиции соседей целевой колонки при перенумерации).
+
+### `moveCardToBoard(ownerId: UUID, sourceBoardId: UUID, cardId: UUID, targetBoardId: UUID, targetListId: UUID) -> Unit | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Проверить владение `sourceBoardId` (`boardNotFound`), владение `targetBoardId` (`boardNotFound`), принадлежность `targetListId` к `targetBoardId` (`listNotFound`) и принадлежность `cardId` к `sourceBoardId` (`cardNotFound`).
+  2. Если `card.list_id == targetListId` -> вернуть `Unit` без записи в БД (no-op).
+  3. Прочитать актуальные карточки `targetListId` (`ORDER BY position ASC, id ASC`) и вычислить позицию `append` по [ordering.md](kanban/ordering.md) (с перенумерацией при зазоре `< 0.001`).
+  4. Обновить только `list_id` и `position` карточки (`id`, `title`, `description`, `color_hex`, `created_at` сохраняются; позиции исходной колонки не пересчитываются).
+
+### `copyCard(ownerId: UUID, sourceBoardId: UUID, cardId: UUID, targetBoardId: UUID, targetListId: UUID) -> KanbanCard | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Проверить владение `sourceBoardId` (`boardNotFound`), владение `targetBoardId` (`boardNotFound`), принадлежность `targetListId` к `targetBoardId` (`listNotFound`) и принадлежность `cardId` к `sourceBoardId` (`cardNotFound`).
+  2. Прочитать актуальные карточки `targetListId` (`ORDER BY position ASC, id ASC`) и вычислить позицию `append` по [ordering.md](kanban/ordering.md) (с перенумерацией при зазоре `< 0.001`).
+  3. Вставить новую строку `cards` (`id`: новый UUID v4, `list_id: targetListId`, `title`, `description`, `color_hex` от исходной карточки, `position`, `created_at`: текущее время UTC в мс). Исходная карточка не изменяется.
 
 ---
 

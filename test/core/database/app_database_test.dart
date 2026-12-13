@@ -12,12 +12,12 @@ void main() {
       final database = _memory();
 
       expect(database.schemaVersion, AppDatabase.latestSchemaVersion);
-      expect(database.schemaVersion, 3);
+      expect(database.schemaVersion, 4);
 
       final userVersion = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(userVersion.data.values.single, 3);
+      expect(userVersion.data.values.single, 4);
 
       final foreignKeys = await database
           .customSelect('PRAGMA foreign_keys')
@@ -39,7 +39,7 @@ void main() {
     });
 
     test(
-      'индексы idx_boards_owner_created (created_at DESC), '
+      'индексы idx_boards_owner_pos (owner_id, position, id), '
       'idx_lists_board_pos и idx_cards_list_pos есть в sqlite_master',
       () async {
         final database = _memory();
@@ -57,15 +57,16 @@ void main() {
         expect(
           byName.keys,
           containsAll(<String>[
-            'idx_boards_owner_created',
+            'idx_boards_owner_pos',
             'idx_lists_board_pos',
             'idx_cards_list_pos',
           ]),
         );
-        expect(
-          byName['idx_boards_owner_created']!.toUpperCase(),
-          contains('CREATED_AT DESC'),
-        );
+        expect(byName.keys, isNot(contains('idx_boards_owner_created')));
+        final boardsIndexSql = byName['idx_boards_owner_pos']!.toUpperCase();
+        expect(boardsIndexSql, contains('OWNER_ID'));
+        expect(boardsIndexSql, contains('POSITION'));
+        expect(boardsIndexSql, contains('ID'));
         expect(
           byName['idx_lists_board_pos']!.toUpperCase(),
           contains('BOARD_ID'),
@@ -74,6 +75,18 @@ void main() {
           byName['idx_cards_list_pos']!.toUpperCase(),
           contains('LIST_ID'),
         );
+
+        final plan = await database
+            .customSelect(
+              'EXPLAIN QUERY PLAN SELECT id FROM boards '
+              "WHERE owner_id = 'u1' ORDER BY position ASC, id ASC",
+            )
+            .get();
+        final planDetails = [
+          for (final row in plan) row.read<String>('detail').toUpperCase(),
+        ].join(' | ');
+        expect(planDetails, contains('IDX_BOARDS_OWNER_POS'));
+        expect(planDetails, isNot(contains('TEMP B-TREE')));
       },
     );
 

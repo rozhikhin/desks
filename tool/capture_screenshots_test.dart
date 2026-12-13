@@ -314,7 +314,7 @@ void main() {
     await pause();
     final b1 = (await boardsService.createBoard(
       ownerId: user.id,
-      title: 'Релиз v1.3',
+      title: 'Релиз v1.4',
       colorHex: '#0079BF',
     )).getOrElse((l) => throw StateError('$l'));
     await pause();
@@ -325,7 +325,7 @@ void main() {
     // 5. Populated boards grid (/boards)
     await _setSurface(tester, width: 1120, height: 640);
     await _settleFrames(tester, 10);
-    expect(find.text('Релиз v1.3'), findsOneWidget);
+    expect(find.text('Релиз v1.4'), findsOneWidget);
     await _capture(tester, boundaryKey, '05-boards-grid.png');
 
     // 6. Empty board (/boards/:boardId)
@@ -335,8 +335,13 @@ void main() {
     expect(find.text('На доске пока нет колонок'), findsOneWidget);
     await _capture(tester, boundaryKey, '06-board-empty.png');
 
-    // Seed columns and cards for the main Kanban board
+    // Seed a column on another board for cross-board card transfer dialog.
     final detailService = sl<BoardDetailService>();
+    (await detailService.createList(
+      ownerId: user.id,
+      boardId: b3.id,
+      title: 'Покупки',
+    )).getOrElse((l) => throw StateError('$l'));
     final listTodo = (await detailService.createList(
       ownerId: user.id,
       boardId: primaryBoard.id,
@@ -521,6 +526,37 @@ void main() {
     expect(find.text('Цвет карточки'), findsOneWidget);
     expect(find.text('Без цвета'), findsOneWidget);
     await _capture(tester, boundaryKey, '19-card-color-dialog.png');
+
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    // 10d. Card context menu (5 actions)
+    await tester.tap(find.byTooltip('Действия с карточкой').first);
+    await _settleFrames(tester, 8);
+    expect(find.text('Переместить'), findsOneWidget);
+    expect(find.text('Копировать'), findsOneWidget);
+    await _capture(tester, boundaryKey, '20-card-menu.png');
+
+    // 10e. Move card to another board dialog
+    await tester.tap(find.text('Переместить'));
+    await _settleFrames(tester, 8);
+    expect(find.text('Переместить карточку'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('transfer_board_dropdown')));
+    await _settleFrames(tester, 8);
+    await tester.tap(find.text('Домашние дела').last);
+    await _settleFrames(tester, 8);
+    await _capture(tester, boundaryKey, '21-move-card-dialog.png');
+
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    // 10f. Copy card dialog (same board/column preselected)
+    await tester.tap(find.byTooltip('Действия с карточкой').first);
+    await _settleFrames(tester, 8);
+    await tester.tap(find.text('Копировать'));
+    await _settleFrames(tester, 8);
+    expect(find.text('Копировать карточку'), findsOneWidget);
+    await _capture(tester, boundaryKey, '22-copy-card-dialog.png');
 
     await tester.tap(find.text('Отмена'));
     await _settleFrames(tester);

@@ -22,6 +22,7 @@ erDiagram
         uuid owner_id FK "CASCADE"
         string title
         string color_hex
+        float64 position "position > 0"
         int64 created_at "UTC ms"
     }
 
@@ -72,10 +73,11 @@ CREATE TABLE boards (
   owner_id   VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title      VARCHAR(100) NOT NULL,
   color_hex  CHAR(7) NOT NULL,
+  position   DOUBLE PRECISION NOT NULL CHECK (position > 0),
   created_at BIGINT NOT NULL
 );
 
-CREATE INDEX idx_boards_owner_created ON boards (owner_id, created_at DESC);
+CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position, id);
 
 CREATE TABLE board_lists (
   id        VARCHAR(36) PRIMARY KEY,
@@ -122,8 +124,9 @@ CREATE TABLE backup_settings (
 
 ## 4. Канонические сортировки и инварианты чтения
 
-* **Доски пользователя:** `WHERE owner_id = :ownerId ORDER BY created_at DESC, id ASC`.
+* **Доски пользователя:** `WHERE owner_id = :ownerId ORDER BY position ASC, id ASC`.
 * **Колонки доски:** `WHERE board_id = :boardId ORDER BY position ASC, id ASC`.
 * **Карточки колонки:** `WHERE list_id = :listId ORDER BY position ASC, id ASC`.
 * Ограничения `UNIQUE` на `position` намеренно нет — при совпадении чисел стабильный порядок гарантирует тай-брейк `id ASC`.
 * Инвариант `position > 0` и конечность числа (`isFinite`) соблюдаются всегда; перенумерация и вставка выполняются атомарно в одной ACID-транзакции.
+* В SQLite / Drift колонка `boards.position` технически объявлена с `DEFAULT 1024.0` исключительно для того, чтобы нереструктурирующий `ALTER TABLE boards ADD COLUMN position REAL NOT NULL` прошёл при миграции `v3 → v4` (сразу за ним выполняется `ROW_NUMBER()`-бэкфилл); прикладной код при вставке новой доски всегда обязан передавать явную позицию из `PositionCalculator`.

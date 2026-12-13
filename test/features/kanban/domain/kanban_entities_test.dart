@@ -30,11 +30,13 @@ void main() {
       final createdAt = DateTime.utc(2026, 12, 5, 12);
       final title = BoardTitle.fromTrustedString('Работа');
       final color = BoardColor.fromTrustedString('#519839');
+      final position = Position.fromTrustedDouble(1024);
       final board = Board(
         id: boardId,
         ownerId: ownerId,
         title: title,
         color: color,
+        position: position,
         createdAt: createdAt,
       );
       final same = Board(
@@ -42,6 +44,7 @@ void main() {
         ownerId: ownerId,
         title: title,
         color: color,
+        position: position,
         createdAt: createdAt,
       );
 
@@ -52,6 +55,7 @@ void main() {
       expect(board.ownerId, ownerId);
       expect(board.title.getOrCrash(), 'Работа');
       expect(board.color.getOrCrash(), '#519839');
+      expect(board.position, position);
       expect(board.createdAt, createdAt);
 
       final renamed = board.copyWith(
@@ -172,6 +176,7 @@ void main() {
         ownerId: ownerId,
         title: BoardTitle.fromTrustedString('Работа'),
         color: BoardColor.fromTrustedString('#519839'),
+        position: Position.fromTrustedDouble(1024),
         createdAt: createdAt,
       );
       final list = BoardList(
@@ -208,6 +213,14 @@ void main() {
       expect(
         detail.copyWith(lists: const []),
         BoardDetail(board: board, lists: const []),
+      );
+
+      final summary = BoardWithLists(board: board, lists: [list]);
+      expect(summary.board, board);
+      expect(summary.lists, [list]);
+      expect(
+        summary.copyWith(lists: const []),
+        BoardWithLists(board: board, lists: const []),
       );
     });
   });

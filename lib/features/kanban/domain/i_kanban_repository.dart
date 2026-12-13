@@ -13,8 +13,8 @@ import 'package:fpdart/fpdart.dart';
 
 /// Persistence for boards, columns, and cards.
 ///
-/// Methods take domain value objects. [reorderLists] and [moveCard] take
-/// `targetIndex` in the container without the dragged item: the
+/// Methods take domain value objects. [reorderBoards], [reorderLists], and
+/// [moveCard] take `targetIndex` in the container without the dragged item: the
 /// implementation reads neighbors, renumbers when the gap is below
 /// `0.001`, and writes in one SQLite transaction.
 ///
@@ -23,14 +23,27 @@ import 'package:fpdart/fpdart.dart';
 /// [KanbanFailure.listNotFound]; a missing card or a card from another
 /// board is [KanbanFailure.cardNotFound].
 abstract interface class IKanbanRepository {
-  /// Boards of [ownerId], newest first (`created_at DESC, id ASC`).
+  /// Boards of [ownerId], ordered by `position ASC, id ASC`.
   Stream<Either<KanbanFailure, List<Board>>> watchBoards(UniqueId ownerId);
 
-  /// Creates a board for [ownerId].
+  /// All boards owned by [ownerId] (`position ASC, id ASC`) and each board's
+  /// columns (`position ASC, id ASC`).
+  Future<Either<KanbanFailure, List<BoardWithLists>>> listBoardsWithLists(
+    UniqueId ownerId,
+  );
+
+  /// Creates a board for [ownerId] at the beginning (`targetIndex = 0`).
   Future<Either<KanbanFailure, Board>> createBoard({
     required UniqueId ownerId,
     required BoardTitle title,
     required BoardColor color,
+  });
+
+  /// Moves [boardId] to [targetIndex] among the other boards of [ownerId].
+  Future<Either<KanbanFailure, Unit>> reorderBoards({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required int targetIndex,
   });
 
   /// Changes only the title of a board owned by [ownerId].
@@ -139,5 +152,25 @@ abstract interface class IKanbanRepository {
     required UniqueId cardId,
     required UniqueId targetListId,
     required int targetIndex,
+  });
+
+  /// Moves [cardId] from [sourceBoardId] to the end of [targetListId] on
+  /// [targetBoardId] owned by [ownerId].
+  Future<Either<KanbanFailure, Unit>> moveCardToBoard({
+    required UniqueId ownerId,
+    required UniqueId sourceBoardId,
+    required UniqueId cardId,
+    required UniqueId targetBoardId,
+    required UniqueId targetListId,
+  });
+
+  /// Copies [cardId] from [sourceBoardId] to the end of [targetListId] on
+  /// [targetBoardId] owned by [ownerId], generating a new id and timestamp.
+  Future<Either<KanbanFailure, KanbanCard>> copyCard({
+    required UniqueId ownerId,
+    required UniqueId sourceBoardId,
+    required UniqueId cardId,
+    required UniqueId targetBoardId,
+    required UniqueId targetListId,
   });
 }

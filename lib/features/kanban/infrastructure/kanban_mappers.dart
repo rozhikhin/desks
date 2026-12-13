@@ -17,6 +17,7 @@ Board toDomainBoard(db.Board row) {
     ownerId: UniqueId.fromTrustedString(row.ownerId),
     title: BoardTitle.fromTrustedString(row.title),
     color: BoardColor.fromTrustedString(row.colorHex),
+    position: Position.fromTrustedDouble(row.position),
     createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAt, isUtc: true),
   );
 }

@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Board {
 
- UniqueId get id; UniqueId get ownerId; BoardTitle get title; BoardColor get color; DateTime get createdAt;
+ UniqueId get id; UniqueId get ownerId; BoardTitle get title; BoardColor get color; Position get position; DateTime get createdAt;
 /// Create a copy of Board
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $BoardCopyWith<Board> get copyWith => _$BoardCopyWithImpl<Board>(this as Board, 
 @override
 bool operator ==(Object other) {
   final _this = this as Board;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Board&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.ownerId, _this.ownerId) || other.ownerId == _this.ownerId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.color, _this.color) || other.color == _this.color)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Board&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.ownerId, _this.ownerId) || other.ownerId == _this.ownerId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.color, _this.color) || other.color == _this.color)&&(identical(other.position, _this.position) || other.position == _this.position)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Board;
-  return Object.hash(runtimeType,_this.id,_this.ownerId,_this.title,_this.color,_this.createdAt);
+  return Object.hash(runtimeType,_this.id,_this.ownerId,_this.title,_this.color,_this.position,_this.createdAt);
 }
 
 @override
 String toString() {
   final _this = this as Board;
-  return 'Board(id: ${_this.id}, ownerId: ${_this.ownerId}, title: ${_this.title}, color: ${_this.color}, createdAt: ${_this.createdAt})';
+  return 'Board(id: ${_this.id}, ownerId: ${_this.ownerId}, title: ${_this.title}, color: ${_this.color}, position: ${_this.position}, createdAt: ${_this.createdAt})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $BoardCopyWith<$Res>  {
   factory $BoardCopyWith(Board value, $Res Function(Board) _then) = _$BoardCopyWithImpl;
 @useResult
 $Res call({
- UniqueId id, UniqueId ownerId, BoardTitle title, BoardColor color, DateTime createdAt
+ UniqueId id, UniqueId ownerId, BoardTitle title, BoardColor color, Position position, DateTime createdAt
 });
 
 
@@ -68,13 +68,14 @@ class _$BoardCopyWithImpl<$Res>
 
 /// Create a copy of Board
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? ownerId = null,Object? title = null,Object? color = null,Object? createdAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? ownerId = null,Object? title = null,Object? color = null,Object? position = null,Object? createdAt = null,}) {
   return _then(Board(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as UniqueId,ownerId: null == ownerId ? _self.ownerId : ownerId // ignore: cast_nullable_to_non_nullable
 as UniqueId,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as BoardTitle,color: null == color ? _self.color : color // ignore: cast_nullable_to_non_nullable
-as BoardColor,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as BoardColor,position: null == position ? _self.position : position // ignore: cast_nullable_to_non_nullable
+as Position,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,
   ));
 }
@@ -157,10 +158,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId ownerId,  BoardTitle title,  BoardColor color,  DateTime createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId ownerId,  BoardTitle title,  BoardColor color,  Position position,  DateTime createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Board() when $default != null:
-return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.createdAt);case _:
+return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.position,_that.createdAt);case _:
   return orElse();
 
 }
@@ -178,10 +179,10 @@ return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.createdAt);
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId ownerId,  BoardTitle title,  BoardColor color,  DateTime createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( UniqueId id,  UniqueId ownerId,  BoardTitle title,  BoardColor color,  Position position,  DateTime createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _Board():
-return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.createdAt);}
+return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.position,_that.createdAt);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -195,10 +196,10 @@ return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.createdAt);
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( UniqueId id,  UniqueId ownerId,  BoardTitle title,  BoardColor color,  DateTime createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( UniqueId id,  UniqueId ownerId,  BoardTitle title,  BoardColor color,  Position position,  DateTime createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _Board() when $default != null:
-return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.createdAt);case _:
+return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.position,_that.createdAt);case _:
   return null;
 
 }
@@ -210,13 +211,14 @@ return $default(_that.id,_that.ownerId,_that.title,_that.color,_that.createdAt);
 
 
 class _Board implements Board {
-  const _Board({required this.id, required this.ownerId, required this.title, required this.color, required this.createdAt});
+  const _Board({required this.id, required this.ownerId, required this.title, required this.color, required this.position, required this.createdAt});
   
 
 @override final  UniqueId id;
 @override final  UniqueId ownerId;
 @override final  BoardTitle title;
 @override final  BoardColor color;
+@override final  Position position;
 @override final  DateTime createdAt;
 
 /// Create a copy of Board
@@ -229,18 +231,18 @@ _$BoardCopyWith<_Board> get copyWith => __$BoardCopyWithImpl<_Board>(this, _$ide
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Board&&(identical(other.id, id) || other.id == id)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.title, title) || other.title == title)&&(identical(other.color, color) || other.color == color)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Board&&(identical(other.id, id) || other.id == id)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.title, title) || other.title == title)&&(identical(other.color, color) || other.color == color)&&(identical(other.position, position) || other.position == position)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,ownerId,title,color,createdAt);
+    return Object.hash(runtimeType,id,ownerId,title,color,position,createdAt);
 }
 
 @override
 String toString() {
-    return 'Board(id: $id, ownerId: $ownerId, title: $title, color: $color, createdAt: $createdAt)';
+    return 'Board(id: $id, ownerId: $ownerId, title: $title, color: $color, position: $position, createdAt: $createdAt)';
 }
 
 
@@ -251,7 +253,7 @@ abstract mixin class _$BoardCopyWith<$Res> implements $BoardCopyWith<$Res> {
   factory _$BoardCopyWith(_Board value, $Res Function(_Board) _then) = __$BoardCopyWithImpl;
 @override @useResult
 $Res call({
- UniqueId id, UniqueId ownerId, BoardTitle title, BoardColor color, DateTime createdAt
+ UniqueId id, UniqueId ownerId, BoardTitle title, BoardColor color, Position position, DateTime createdAt
 });
 
 
@@ -268,13 +270,14 @@ class __$BoardCopyWithImpl<$Res>
 
 /// Create a copy of Board
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? ownerId = null,Object? title = null,Object? color = null,Object? createdAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? ownerId = null,Object? title = null,Object? color = null,Object? position = null,Object? createdAt = null,}) {
   return _then(_Board(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as UniqueId,ownerId: null == ownerId ? _self.ownerId : ownerId // ignore: cast_nullable_to_non_nullable
 as UniqueId,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as BoardTitle,color: null == color ? _self.color : color // ignore: cast_nullable_to_non_nullable
-as BoardColor,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as BoardColor,position: null == position ? _self.position : position // ignore: cast_nullable_to_non_nullable
+as Position,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,
   ));
 }

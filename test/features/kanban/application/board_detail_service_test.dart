@@ -1434,6 +1434,135 @@ void main() {
       }
     },
   );
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Перенос карточки между досками', () {
+    const targetBoardId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174099',
+    );
+
+    test('listBoardsWithLists делегирует запрос репозиторию', () async {
+      final boardsWithLists = [
+        BoardWithLists(
+          board: _board(),
+          lists: [_list(title: 'Сделать')],
+        ),
+      ];
+      when(() => repository.listBoardsWithLists(_ownerId))
+          .thenAnswer((_) async => Right(boardsWithLists));
+
+      final result = await service.listBoardsWithLists(_ownerId);
+
+      expect(
+        result,
+        Right<KanbanFailure, List<BoardWithLists>>(boardsWithLists),
+      );
+      verify(() => repository.listBoardsWithLists(_ownerId)).called(1);
+      verifyNoMoreInteractions(repository);
+    });
+
+    test('moveCardToBoard делегирует перенос и пробрасывает ошибки', () async {
+      when(
+        () => repository.moveCardToBoard(
+          ownerId: _ownerId,
+          sourceBoardId: _boardId,
+          cardId: _cardId,
+          targetBoardId: targetBoardId,
+          targetListId: _targetListId,
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final ok = await service.moveCardToBoard(
+        ownerId: _ownerId,
+        sourceBoardId: _boardId,
+        cardId: _cardId,
+        targetBoardId: targetBoardId,
+        targetListId: _targetListId,
+      );
+      expect(ok, const Right<KanbanFailure, Unit>(unit));
+
+      for (final failure in const <KanbanFailure>[
+        KanbanFailure.boardNotFound(),
+        KanbanFailure.listNotFound(),
+        KanbanFailure.cardNotFound(),
+        KanbanFailure.databaseFailure(),
+      ]) {
+        when(
+          () => repository.moveCardToBoard(
+            ownerId: _ownerId,
+            sourceBoardId: _boardId,
+            cardId: _cardId,
+            targetBoardId: targetBoardId,
+            targetListId: _targetListId,
+          ),
+        ).thenAnswer((_) async => Left(failure));
+
+        final err = await service.moveCardToBoard(
+          ownerId: _ownerId,
+          sourceBoardId: _boardId,
+          cardId: _cardId,
+          targetBoardId: targetBoardId,
+          targetListId: _targetListId,
+        );
+        expect(err, Left<KanbanFailure, Unit>(failure));
+      }
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Копирование карточки', () {
+    const targetBoardId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174099',
+    );
+
+    test('copyCard делегирует копирование и пробрасывает ошибки', () async {
+      final copied = _card(title: 'Копия');
+      when(
+        () => repository.copyCard(
+          ownerId: _ownerId,
+          sourceBoardId: _boardId,
+          cardId: _cardId,
+          targetBoardId: targetBoardId,
+          targetListId: _targetListId,
+        ),
+      ).thenAnswer((_) async => Right(copied));
+
+      final ok = await service.copyCard(
+        ownerId: _ownerId,
+        sourceBoardId: _boardId,
+        cardId: _cardId,
+        targetBoardId: targetBoardId,
+        targetListId: _targetListId,
+      );
+      expect(ok, Right<KanbanFailure, KanbanCard>(copied));
+
+      for (final failure in const <KanbanFailure>[
+        KanbanFailure.boardNotFound(),
+        KanbanFailure.listNotFound(),
+        KanbanFailure.cardNotFound(),
+        KanbanFailure.databaseFailure(),
+      ]) {
+        when(
+          () => repository.copyCard(
+            ownerId: _ownerId,
+            sourceBoardId: _boardId,
+            cardId: _cardId,
+            targetBoardId: targetBoardId,
+            targetListId: _targetListId,
+          ),
+        ).thenAnswer((_) async => Left(failure));
+
+        final err = await service.copyCard(
+          ownerId: _ownerId,
+          sourceBoardId: _boardId,
+          cardId: _cardId,
+          targetBoardId: targetBoardId,
+          targetListId: _targetListId,
+        );
+        expect(err, Left<KanbanFailure, KanbanCard>(failure));
+      }
+    });
+  });
 }
 
 Board _board() {
@@ -1442,6 +1571,7 @@ Board _board() {
     ownerId: _ownerId,
     title: BoardTitle.fromTrustedString('Работа'),
     color: BoardColor.fromTrustedString('#0079BF'),
+    position: Position.fromTrustedDouble(1024),
     createdAt: DateTime.utc(2026, 12, 5, 12),
   );
 }

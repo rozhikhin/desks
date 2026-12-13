@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (36 / 36)
+## Прогресс (42 / 42)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -51,6 +51,12 @@
 - [x] `T-34` — Компоновка карточек (полная ширина, минимальный отступ, прижатие к верху), меню доски/колонки/карточки и `ColorPickerDialog`
 - [x] `T-35` — E2E `integration_test` для компоновки карточек, меню и цветов (`v1.3.0`)
 - [x] `T-36` — Синхронизация руководств, скриншотов, диаграмм, `CHANGELOG.md` и `.pdf` для `v1.3.0`
+- [x] `T-37` — Спецификация OpenSpec для DnD досок, переноса карточек между досками и копирования карточек (`v1.4.0`)
+- [x] `T-38` — Схема БД `v4` (`boards.position`, `idx_boards_owner_pos`), миграции `v1/v2/v3 → v4`, `drift_schema_v4.json`, `SchemaVerifier` и `SqliteBackupRestorer`
+- [x] `T-39` — Kanban Domain, Infrastructure и Application (`Board.position`, `BoardWithLists`, `reorderBoards`, `listBoardsWithLists`, `moveCardToBoard`, `copyCard`)
+- [x] `T-40` — Presentation (`BoardsBloc` `sequential()`, DnD сетки досок на `/boards`, меню карточки из 5 пунктов, `CardTransferDialog`)
+- [x] `T-41` — Сквозной `integration_test` для DnD досок и переноса/копирования карточек (`v1.4.0`)
+- [x] `T-42` — Синхронизация руководств, скриншотов, диаграмм, `CHANGELOG.md` и `.pdf` для `v1.4.0`
 
 ---
 
@@ -389,3 +395,33 @@
 * **Сделать:** обновить `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` (19 скриншотов) и выполнить `./tool/build_docs.sh --with-screenshots`.
 * **Проверка:**
   `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart analyze && flutter test --coverage && dbus-run-session -- flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots`
+
+---
+
+## Этап 8. Перетаскивание досок, перенос карточек между досками и копирование карточек (`v1.4.0`)
+
+### `T-37` — Change proposal и синхронизация OpenSpec (`v1.4.0`)
+* **Читать:** `openspec/project.md`, `openspec/specs/data_model.md`, `openspec/specs/use_cases.md`, `openspec/specs/kanban/{boards,cards,ordering}.md`, `openspec/platforms/{linux_flutter,web_symfony}.md`.
+* **Сделать:** оформить `openspec/changes/board-dnd-and-card-move-copy.md` и обновить канонические спецификации (схема БД `v4`, `boards.position`, `idx_boards_owner_pos(owner_id, position, id)`, `reorderBoards`, `listBoardsWithLists`, `moveCardToBoard`, `copyCard`, 5-пунктовое меню карточки, `CardTransferDialog`).
+
+### `T-38` — Схема БД `v4` (`boards.position`, `idx_boards_owner_pos`), миграции `v1/v2/v3 → v4`, `drift_schema_v4.json`, `SchemaVerifier` и `SqliteBackupRestorer`
+* **Читать:** `openspec/changes/board-dnd-and-card-move-copy.md`, `openspec/specs/data_model.md`, `openspec/platforms/linux_flutter.md`.
+* **Сделать:** поднять версию в `pubspec.yaml` (`1.4.0+8`) и `AppInfo` (`1.4.0`), добавить `boards.position` (`REAL NOT NULL DEFAULT 1024.0`) и покрывающий индекс `idx_boards_owner_pos(owner_id, position, id)`, поднять `AppDatabase.latestSchemaVersion = 4`, реализовать транзакционную миграцию `onUpgrade` (`ROW_NUMBER()` backfill в порядке `created_at DESC, id ASC` + удаление `idx_boards_owner_created`), обновить `_validateDesksSchema` в `SqliteBackupRestorer`, снять `drift_schema_v4.json` и обновить тесты БД, миграций (`v1/v2/v3 → v4`), `startup_test.dart`, `database_bootstrap_test.dart` и `sqlite_backup_restorer_test.dart`.
+
+### `T-39` — Kanban Domain, Application и Infrastructure для порядка досок, переноса между досками и копирования карточек
+* **Читать:** `openspec/specs/kanban/{boards,cards,ordering}.md`, `openspec/specs/use_cases.md`.
+* **Сделать:** добавить `Position position` в `Board`, сущность `BoardWithLists`, метод `PositionCalculator.prependPosition`, методы `reorderBoards`, `listBoardsWithLists`, `moveCardToBoard` и `copyCard` в `IKanbanRepository`, `BoardsService`, `BoardDetailService`, `KanbanDao`, `kanban_mappers.dart`, `SqliteKanbanRepository` (с общими хелперами `_resolveCardTransfer` и `_appendCardSlot`) и покрыть unit/infrastructure-тестами.
+
+### `T-40` — DnD сетки досок (`/boards`), 5-пунктовое меню карточки `⋮` и `CardTransferDialog`
+* **Читать:** `openspec/specs/kanban/{boards,cards,ordering}.md`, `openspec/platforms/linux_flutter.md`.
+* **Сделать:** перевести `BoardsBloc` на `sequential()` для `BoardsReorderRequested` (с согласованием потока `watchBoards` и откатом при ошибке), добавить DnD плиток досок (`BoardDragData`, индикатор вставки, горизонтально-ограниченную вертикальную автопрокрутку, защиту клика и кнопки `⋮`) в `BoardsPage`, расширить меню карточки `⋮` в `BoardColumns` пунктами «Переместить» и «Копировать» и реализовать `CardTransferDialog` в режимах `move` / `copy` с покрытием BLoC/widget-тестами.
+
+### `T-41` — E2E `integration_test` для DnD досок, переноса и копирования карточек (`v1.4.0`)
+* **Читать:** `openspec/specs/kanban/{boards,cards}.md`.
+* **Сделать:** добавить сквозной e2e-сценарий в `integration_test/app_test.dart` (перетаскивание досок на `/boards`, перенос карточки на другую доску, копирование карточки в ту же колонку и на другую доску с сохранением цвета/описания, перезапуск приложения).
+
+### `T-42` — Синхронизация руководств, скриншотов, диаграмм, `CHANGELOG.md` и `.pdf` для `v1.4.0`
+* **Читать:** `AGENTS.md`, `openspec/changes/board-dnd-and-card-move-copy.md`.
+* **Сделать:** обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` (22 скриншота) и выполнить `./tool/build_docs.sh --with-screenshots`.
+* **Проверка:**
+  `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart run build_runner build && git diff --exit-code lib/ test/ && dart analyze && flutter test --coverage && dbus-run-session -- /home/alex/flutter/bin/flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots`

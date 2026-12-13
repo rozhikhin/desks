@@ -133,18 +133,20 @@ void main() {
     test('returns DatabaseFatalErrorApp, keeps backup + marker, and closes '
         'DB when onUpgrade throws StateError', () async {
       final dbPath = '${tempDir.path}/app.db';
+      const fromVersion = AppDatabase.latestSchemaVersion;
+      const futureVersion = fromVersion + 1;
       sqlite3.open(dbPath)
-        ..execute('PRAGMA user_version = 3;')
+        ..execute('PRAGMA user_version = $fromVersion;')
         ..close();
 
-      late _TrackingV4Database trackingDb;
+      late _TrackingFutureDatabase trackingDb;
       var dependenciesWired = false;
 
       final widget = await app_main.buildRootApp(
         getSupportDirectory: () async => tempDir,
-        bootstrap: DatabaseBootstrap(targetSchemaVersion: 4),
+        bootstrap: DatabaseBootstrap(targetSchemaVersion: futureVersion),
         openDatabase: (path) =>
-            trackingDb = _TrackingV4Database(NativeDatabase(File(path))),
+            trackingDb = _TrackingFutureDatabase(NativeDatabase(File(path))),
         registerDependencies: (_) => dependenciesWired = true,
       );
 
@@ -152,16 +154,18 @@ void main() {
       expect(trackingDb.closeCalled, isTrue);
       expect(dependenciesWired, isFalse);
       expect(
-        File(DatabaseBootstrap.preMigrationBackupPath(dbPath, 3)).existsSync(),
+        File(DatabaseBootstrap.preMigrationBackupPath(dbPath, fromVersion))
+            .existsSync(),
         isTrue,
       );
       expect(
-        File(DatabaseBootstrap.migrationMarkerPath(dbPath, 3)).existsSync(),
+        File(DatabaseBootstrap.migrationMarkerPath(dbPath, fromVersion))
+            .existsSync(),
         isTrue,
       );
     });
 
-    test('archives backup and deletes marker after Drift onUpgrade v1 -> v3 '
+    test('archives backup and deletes marker after Drift onUpgrade v1 -> v4 '
         'succeeds', () async {
       final dbPath = '${tempDir.path}/app.db';
       sqlite3.open(dbPath)
@@ -468,9 +472,9 @@ final class _TrackingLatestDatabase extends AppDatabase {
   }
 }
 
-final class _TrackingV4Database extends _TrackingLatestDatabase {
+final class _TrackingFutureDatabase extends _TrackingLatestDatabase {
   new(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => AppDatabase.latestSchemaVersion + 1;
 }

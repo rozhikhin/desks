@@ -6,102 +6,124 @@ import 'generated_migrations/schema.dart';
 
 void main() {
   group('Drift schema snapshot & migration verification', () {
-    test('AppDatabase matches drift_schemas/drift_schema_v3.json '
+    test('AppDatabase matches drift_schemas/drift_schema_v4.json '
         '(tables and indexes)', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
-      final schema = await verifier.schemaAt(3);
+      final schema = await verifier.schemaAt(4);
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 3);
-    });
-
-    test('migrates schema v1 -> v3 creating backup_settings, nullable '
-        'color_hex columns, and working SettingsDao', () async {
-      final verifier = SchemaVerifier(GeneratedHelper());
-      final connection = await verifier.startAt(1);
-      final migrated = AppDatabase(connection);
-      addTearDown(migrated.close);
-
-      await verifier.migrateAndValidate(migrated, 3);
-
-      final row = await migrated.settingsDao.loadBackupSettings();
-      expect(row, isNull);
-
-      await migrated.settingsDao.saveBackupSettings(
-        isEnabled: true,
-        directoryPath: '/tmp/desks-backups',
-        backupOnStartup: true,
-        retentionDays: 14,
-      );
-      final saved = await migrated.settingsDao.loadBackupSettings();
-      expect(saved, isNotNull);
-      expect(saved!.id, 1);
-      expect(saved.isEnabled, isTrue);
-      expect(saved.directoryPath, '/tmp/desks-backups');
-      expect(saved.backupOnStartup, isTrue);
-      expect(saved.retentionDays, 14);
+      await verifier.migrateAndValidate(database, 4);
     });
 
     test(
-      'migrates populated v1 database to v3 without losing any kanban data',
+      'migrates schema v1 -> v4 creating backup_settings, nullable '
+      'color_hex columns, boards.position, and working SettingsDao',
       () async {
         final verifier = SchemaVerifier(GeneratedHelper());
-        final schema = await verifier.schemaAt(1);
-        schema.rawDatabase
-          ..execute('PRAGMA foreign_keys = ON;')
-          ..execute(
-            'INSERT INTO users (id, email, password_hash, created_at) '
-            "VALUES ('u1', 'user@example.com', 'hash', 100)",
-          )
-          ..execute(
-            'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
-            "VALUES ('b1', 'u1', 'Работа', '#0079BF', 200)",
-          )
-          ..execute(
-            'INSERT INTO board_lists (id, board_id, title, position) '
-            "VALUES ('l1', 'b1', 'Сделать', 1024.0)",
-          )
-          ..execute(
-            'INSERT INTO cards '
-            '(id, list_id, title, description, position, created_at) '
-            "VALUES ('c1', 'l1', 'Задача', 'Описание', 1024.0, 300)",
-          );
+        final connection = await verifier.startAt(1);
+        final migrated = AppDatabase(connection);
+        addTearDown(migrated.close);
 
-        final database = AppDatabase(schema.newConnection());
-        addTearDown(database.close);
+        await verifier.migrateAndValidate(migrated, 4);
 
-        await verifier.migrateAndValidate(database, 3);
+        final row = await migrated.settingsDao.loadBackupSettings();
+        expect(row, isNull);
 
-        final users = await database.customSelect('SELECT * FROM users').get();
-        final boards = await database
-            .customSelect('SELECT * FROM boards')
-            .get();
-        final lists = await database
-            .customSelect('SELECT * FROM board_lists')
-            .get();
-        final cards = await database.customSelect('SELECT * FROM cards').get();
-
-        expect(users, hasLength(1));
-        expect(users.single.read<String>('email'), 'user@example.com');
-        expect(boards, hasLength(1));
-        expect(boards.single.read<String>('title'), 'Работа');
-        expect(lists, hasLength(1));
-        expect(lists.single.read<String>('title'), 'Сделать');
-        expect(lists.single.readNullable<String>('color_hex'), isNull);
-        expect(cards, hasLength(1));
-        expect(cards.single.read<String>('description'), 'Описание');
-        expect(cards.single.readNullable<String>('color_hex'), isNull);
-
-        final settingsCount = await database
-            .customSelect('SELECT COUNT(*) AS c FROM backup_settings')
-            .getSingle();
-        expect(settingsCount.read<int>('c'), 0);
+        await migrated.settingsDao.saveBackupSettings(
+          isEnabled: true,
+          directoryPath: '/tmp/desks-backups',
+          backupOnStartup: true,
+          retentionDays: 14,
+        );
+        final saved = await migrated.settingsDao.loadBackupSettings();
+        expect(saved, isNotNull);
+        expect(saved!.id, 1);
+        expect(saved.isEnabled, isTrue);
+        expect(saved.directoryPath, '/tmp/desks-backups');
+        expect(saved.backupOnStartup, isTrue);
+        expect(saved.retentionDays, 14);
       },
     );
 
-    test('migrates populated v2 database to v3 preserving backup_settings and '
-        'allowing nullable color_hex on board_lists and cards', () async {
+    test('migrates populated v1 database to v4 backfilling board positions per '
+        'owner without losing any kanban data', () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final schema = await verifier.schemaAt(1);
+      schema.rawDatabase
+        ..execute('PRAGMA foreign_keys = ON;')
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 100)",
+        )
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u2', 'other@example.com', 'hash', 101)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b1', 'u1', 'Старая', '#0079BF', 100)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b3', 'u1', 'Новая Б', '#519839', 200)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b2', 'u1', 'Новая А', '#D29034', 200)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b-other', 'u2', 'Чужая', '#89609E', 500)",
+        )
+        ..execute(
+          'INSERT INTO board_lists (id, board_id, title, position) '
+          "VALUES ('l1', 'b1', 'Сделать', 1024.0)",
+        )
+        ..execute(
+          'INSERT INTO cards '
+          '(id, list_id, title, description, position, created_at) '
+          "VALUES ('c1', 'l1', 'Задача', 'Описание', 1024.0, 300)",
+        );
+
+      final database = AppDatabase(schema.newConnection());
+      addTearDown(database.close);
+
+      await verifier.migrateAndValidate(database, 4);
+
+      final u1Boards = await database
+          .customSelect(
+            'SELECT id, position FROM boards '
+            "WHERE owner_id = 'u1' ORDER BY position ASC, id ASC",
+          )
+          .get();
+      expect(
+        [for (final row in u1Boards) row.read<String>('id')],
+        ['b2', 'b3', 'b1'],
+      );
+      expect(
+        [for (final row in u1Boards) row.read<double>('position')],
+        [1024.0, 2048.0, 3072.0],
+      );
+
+      final u2Board = await database
+          .customSelect("SELECT position FROM boards WHERE id = 'b-other'")
+          .getSingle();
+      expect(u2Board.read<double>('position'), 1024.0);
+
+      final lists = await database
+          .customSelect('SELECT * FROM board_lists')
+          .get();
+      final cards = await database.customSelect('SELECT * FROM cards').get();
+      expect(lists, hasLength(1));
+      expect(lists.single.readNullable<String>('color_hex'), isNull);
+      expect(cards, hasLength(1));
+      expect(cards.single.read<String>('description'), 'Описание');
+      expect(cards.single.readNullable<String>('color_hex'), isNull);
+    });
+
+    test('migrates populated v2 database to v4 preserving backup_settings and '
+        'backfilling boards.position', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(2);
       schema.rawDatabase
@@ -112,7 +134,11 @@ void main() {
         )
         ..execute(
           'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
-          "VALUES ('b1', 'u1', 'Работа', '#0079BF', 200)",
+          "VALUES ('b1', 'u1', 'Первая', '#0079BF', 100)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b2', 'u1', 'Вторая', '#519839', 200)",
         )
         ..execute(
           'INSERT INTO board_lists (id, board_id, title, position) '
@@ -133,27 +159,108 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 3);
+      await verifier.migrateAndValidate(database, 4);
 
-      final lists = await database
-          .customSelect('SELECT * FROM board_lists')
+      final boards = await database
+          .customSelect(
+            'SELECT id, position FROM boards ORDER BY position ASC, id ASC',
+          )
           .get();
-      final cards = await database.customSelect('SELECT * FROM cards').get();
-      expect(lists.single.readNullable<String>('color_hex'), isNull);
-      expect(cards.single.readNullable<String>('color_hex'), isNull);
+      expect([for (final r in boards) r.read<String>('id')], ['b2', 'b1']);
+      expect(
+        [for (final r in boards) r.read<double>('position')],
+        [1024.0, 2048.0],
+      );
 
       final settings = await database.settingsDao.loadBackupSettings();
       expect(settings?.isEnabled, isTrue);
       expect(settings?.directoryPath, '/tmp/backups');
       expect(settings?.backupOnStartup, isTrue);
       expect(settings?.retentionDays, 45);
+    });
 
-      await database.customStatement(
-        "UPDATE board_lists SET color_hex = '#D29034' WHERE id = 'l1'",
+    test('migrates populated v3 database to v4 preserving colors and '
+        'backfilling boards.position in created_at DESC, id ASC order', () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final schema = await verifier.schemaAt(3);
+      schema.rawDatabase
+        ..execute('PRAGMA foreign_keys = ON;')
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 100)",
+        )
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u2', 'second@example.com', 'hash', 101)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b-old', 'u1', 'Старая', '#0079BF', 100)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b-tie-b', 'u1', 'Тай Б', '#D29034', 300)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b-tie-a', 'u1', 'Тай А', '#519839', 300)",
+        )
+        ..execute(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b-u2', 'u2', 'Доска 2', '#B04632', 400)",
+        )
+        ..execute(
+          'INSERT INTO board_lists (id, board_id, title, position, color_hex) '
+          "VALUES ('l1', 'b-old', 'Сделать', 1024.0, '#D29034')",
+        )
+        ..execute(
+          'INSERT INTO cards '
+          '(id, list_id, title, description, position, color_hex, created_at) '
+          "VALUES ('c1', 'l1', 'Задача', 'Описание', 1024.0, '#B04632', 300)",
+        );
+
+      final database = AppDatabase(schema.newConnection());
+      addTearDown(database.close);
+
+      await verifier.migrateAndValidate(database, 4);
+
+      final u1Boards = await database
+          .customSelect(
+            'SELECT id, position FROM boards '
+            "WHERE owner_id = 'u1' ORDER BY position ASC, id ASC",
+          )
+          .get();
+      expect(
+        [for (final r in u1Boards) r.read<String>('id')],
+        ['b-tie-a', 'b-tie-b', 'b-old'],
       );
-      await database.customStatement(
-        "UPDATE cards SET color_hex = '#B04632' WHERE id = 'c1'",
+      expect(
+        [for (final r in u1Boards) r.read<double>('position')],
+        [1024.0, 2048.0, 3072.0],
       );
+
+      final u2Boards = await database
+          .customSelect("SELECT position FROM boards WHERE owner_id = 'u2'")
+          .getSingle();
+      expect(u2Boards.read<double>('position'), 1024.0);
+
+      final indexes = await database
+          .customSelect(
+            "SELECT name, sql FROM sqlite_master WHERE type = 'index'",
+          )
+          .get();
+      final indexSqlByName = {
+        for (final r in indexes)
+          r.read<String>('name'): r.readNullable<String>('sql') ?? '',
+      };
+      expect(indexSqlByName.keys, contains('idx_boards_owner_pos'));
+      expect(indexSqlByName.keys, isNot(contains('idx_boards_owner_created')));
+      final migratedIndexSql = indexSqlByName['idx_boards_owner_pos']!
+          .toUpperCase();
+      expect(migratedIndexSql, contains('OWNER_ID'));
+      expect(migratedIndexSql, contains('POSITION'));
+      expect(migratedIndexSql, contains('ID'));
+
       final updatedList = await database
           .customSelect("SELECT color_hex FROM board_lists WHERE id = 'l1'")
           .getSingle();
@@ -168,7 +275,7 @@ void main() {
       'validateDatabaseSchema confirms runtime schema matches AppDatabase',
       () async {
         final verifier = SchemaVerifier(GeneratedHelper());
-        final connection = await verifier.startAt(3);
+        final connection = await verifier.startAt(4);
         final database = AppDatabase(connection);
         addTearDown(database.close);
 

@@ -6,7 +6,7 @@ part 'boards_state.freezed.dart';
 
 /// Board list state for `/boards`.
 ///
-/// [boards] keeps the repository order (`created_at DESC, id ASC`).
+/// [boards] keeps the repository order (`position ASC, id ASC`).
 @freezed
 sealed class BoardsState with _$BoardsState {
   /// Initial state is loading with no boards.
@@ -14,5 +14,6 @@ sealed class BoardsState with _$BoardsState {
     @Default(true) bool isLoading,
     @Default(<Board>[]) List<Board> boards,
     KanbanFailure? loadFailure,
+    KanbanFailure? reorderFailure,
   }) = _BoardsState;
 }

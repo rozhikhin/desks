@@ -61,6 +61,10 @@ final class PositionCalculator {
         targetIndex: existingPositions.length,
       );
 
+  /// Prepends before [existingPositions], including the empty-container case.
+  PositionPlacement prependPosition(List<Position> existingPositions) =>
+      calculate(neighborPositions: existingPositions, targetIndex: 0);
+
   PositionPlacement _append(List<Position> neighborPositions) {
     final last = neighborPositions.last.getOrCrash();
     final candidate = last + step;
