@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (42 / 42)
+## Прогресс (43 / 48)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -57,6 +57,12 @@
 - [x] `T-40` — Presentation (`BoardsBloc` `sequential()`, DnD сетки досок на `/boards`, меню карточки из 5 пунктов, `CardTransferDialog`)
 - [x] `T-41` — Сквозной `integration_test` для DnD досок и переноса/копирования карточек (`v1.4.0`)
 - [x] `T-42` — Синхронизация руководств, скриншотов, диаграмм, `CHANGELOG.md` и `.pdf` для `v1.4.0`
+- [x] `T-43` — Change proposal и синхронизация OpenSpec для виртуальной доски «Сегодня» (`v1.5.0`)
+- [ ] `T-44` — Схема БД `v5` (`user_settings`), миграции `v1..v4 → v5`, `drift_schema_v5.json`, `SchemaVerifier` и `SqliteBackupRestorer`
+- [ ] `T-45` — Domain, Infrastructure и Application для `UserPreferences` и реактивной проекции `TodayBoard`
+- [ ] `T-46` — Presentation (`/settings` переключатель «Сегодня», красная плитка на `/boards`, `/boards/today`, `GoRouter`)
+- [ ] `T-47` — Сквозной E2E `integration_test` для виртуальной доски «Сегодня» (`v1.5.0`)
+- [ ] `T-48` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.5.0`
 
 ---
 
@@ -425,3 +431,25 @@
 * **Сделать:** обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` (22 скриншота) и выполнить `./tool/build_docs.sh --with-screenshots`.
 * **Проверка:**
   `dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool && dart run build_runner build && git diff --exit-code lib/ test/ && dart analyze && flutter test --coverage && dbus-run-session -- /home/alex/flutter/bin/flutter test -d linux integration_test/ && ./tool/build_docs.sh --with-screenshots`
+
+---
+
+## Этап 9. Виртуальная доска «Сегодня» и настройка рабочего пространства (`v1.5.0`)
+
+### `T-43` — Change proposal и синхронизация OpenSpec (`v1.5.0`)
+* **Сделать:** оформить `openspec/changes/today-board.md` и синхронизировать `openspec/project.md`, `openspec/specs/{data_model,use_cases}.md`, `openspec/specs/auth/spec.md`, `openspec/specs/settings/spec.md`, `openspec/specs/kanban/{boards,lists,cards}.md`, `openspec/platforms/{linux_flutter,web_symfony}.md`.
+
+### `T-44` — Схема БД `v5` (`user_settings`), миграции `v1..v4 → v5`, `drift_schema_v5.json` и `SqliteBackupRestorer`
+* **Сделать:** поднять версию в `pubspec.yaml` (`1.5.0+9`) и `AppInfo` (`1.5.0`), добавить `UserSettingsTable`, поднять `AppDatabase.latestSchemaVersion = 5`, реализовать `onUpgrade (from < 5 && to >= 5)`, обновить `_validateDesksSchema` в `SqliteBackupRestorer`, снять `drift_schema_v5.json` и покрыть `SchemaVerifier` (`v1..v4 → v5`), `startup_test.dart` и `sqlite_backup_restorer_test.dart`.
+
+### `T-45` — Domain, Infrastructure и Application для `UserPreferences` и `TodayBoard`
+* **Сделать:** реализовать `UserPreferences`, `SettingsFailure`, `IUserPreferencesRepository`, `SettingsDao` (`watchUserSettings`/`loadUserSettings`/`saveShowTodayBoard`), `SqliteUserPreferencesRepository`, `UserPreferencesService`, `TodayBoard` / `TodayBoardRules`, `IKanbanRepository.watchTodayBoard`, `KanbanDao.watchTodaySnapshot`, `TodayBoardService` и unit/infra-тесты.
+
+### `T-46` — Presentation (`/settings`, `/boards`, `/boards/today`, `GoRouter`)
+* **Сделать:** добавить переключатель «Формировать список Сегодня» на `/settings` (`UserPreferencesCubit`), красную системную плитку «Сегодня» без меню `⋮` и DnD на `/boards` (`BoardsBloc`, `BoardsPage`), экран `/boards/today` (`TodayBoardBloc`, `TodayBoardPage`, `TodayBoardColumns`, `CardPreviewDialog`) и приоритетный маршрут `/boards/today` в `GoRouter`, покрыть BLoC/widget/router-тестами.
+
+### `T-47` — Сквозной E2E `integration_test` для виртуальной доски «Сегодня» (`v1.5.0`)
+* **Сделать:** добавить сквозной сценарий в `integration_test/app_test.dart` (настройка в `/settings`, плитка на `/boards`, пустое и заполненное состояние `/boards/today`, отсутствие меню карточки и доски «Сегодня» в переносе/копировании, реактивность, перезапуск, отключение).
+
+### `T-48` — Синхронизация документации, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.5.0`
+* **Сделать:** обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` и выполнить `./tool/build_docs.sh --with-screenshots`.

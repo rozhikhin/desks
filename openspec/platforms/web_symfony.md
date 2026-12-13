@@ -66,6 +66,8 @@ src/
 | Форма и регистрация | `GET /register`, `POST /register` | `303 -> /boards` | `422` (`invalidEmail`, `invalidPassword`, `passwordMismatch`), `409` (`emailAlreadyInUse`) |
 | Выход | `POST /logout` | `303 -> /login` | `400`/`403` (неверный CSRF) |
 | Список досок (`listBoards`) | `GET /boards` | `200 OK` | `302 -> /login` (без сессии) |
+| Виртуальная доска «Сегодня» (`getTodayBoard`) | `GET /boards/today` *(приоритет выше `/boards/{boardId}`)* | `200 OK` (или `302 -> /boards` при выключенной настройке) | `302 -> /login` (без сессии) |
+| Настройка «Формировать список Сегодня» (`setShowTodayBoard`) | `PATCH /settings/preferences` | `200` / `303` | `500` (`SettingsFailure.databaseFailure`), `302 -> /login` |
 | Доски и колонки для выбора (`listBoardsWithLists`) | `GET /boards/with-lists` | `200 OK` | `302 -> /login` (без сессии) |
 | Создание доски (`createBoard`) | `POST /boards` | `303 -> /boards` (или `201` / Turbo Stream) | `422` (`emptyTitle`, `titleTooLong`, `invalidColor`) |
 | Просмотр доски (`getBoardDetail`) | `GET /boards/{boardId}` | `200 OK` | `404` / redirect `/boards` (`boardNotFound`), `302 -> /login` |

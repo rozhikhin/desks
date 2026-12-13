@@ -7,6 +7,7 @@
 ```mermaid
 erDiagram
     USERS ||--o{ BOARDS : owns
+    USERS ||--o| USER_SETTINGS : configures
     BOARDS ||--o{ BOARD_LISTS : contains
     BOARD_LISTS ||--o{ CARDS : contains
 
@@ -15,6 +16,11 @@ erDiagram
         string email UK "UNIQUE case-insensitive"
         string password_hash
         int64 created_at "UTC ms"
+    }
+
+    USER_SETTINGS {
+        uuid user_id PK,FK "CASCADE"
+        bool show_today_board "DEFAULT 0"
     }
 
     BOARDS {
@@ -108,6 +114,11 @@ CREATE TABLE backup_settings (
   backup_on_startup INTEGER NOT NULL DEFAULT 0 CHECK (backup_on_startup IN (0, 1)),
   retention_days    INTEGER NOT NULL DEFAULT 30 CHECK (retention_days >= 1 AND retention_days <= 3650)
 );
+
+CREATE TABLE user_settings (
+  user_id          VARCHAR(36) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  show_today_board INTEGER NOT NULL DEFAULT 0 CHECK (show_today_board IN (0, 1))
+);
 ```
 
 ## 3. Сравнение диалектов и драйверов
@@ -127,6 +138,8 @@ CREATE TABLE backup_settings (
 * **Доски пользователя:** `WHERE owner_id = :ownerId ORDER BY position ASC, id ASC`.
 * **Колонки доски:** `WHERE board_id = :boardId ORDER BY position ASC, id ASC`.
 * **Карточки колонки:** `WHERE list_id = :listId ORDER BY position ASC, id ASC`.
+* **Проекция виртуальной доски «Сегодня»:** формируется динамически поверх `boards`, `board_lists` и `cards` без отдельной таблицы; доски берутся в порядке `position ASC, id ASC` для текущего `owner_id`, колонки сопоставляются в коде приложения (`title.trim().toLowerCase() == 'в работе'`, чтобы гарантировать регистронезависимость кириллицы независимо от локали СУБД), при нескольких подходящих колонках на одной доске карточки объединяются в порядке `board_lists.position ASC, board_lists.id ASC`, затем `cards.position ASC, cards.id ASC`, а доски без карточек «В работе» пропускаются.
+* **Персональные настройки пользователя:** при отсутствии строки в `user_settings` для `user_id` возвращаются значения по умолчанию (`show_today_board = false`).
 * Ограничения `UNIQUE` на `position` намеренно нет — при совпадении чисел стабильный порядок гарантирует тай-брейк `id ASC`.
 * Инвариант `position > 0` и конечность числа (`isFinite`) соблюдаются всегда; перенумерация и вставка выполняются атомарно в одной ACID-транзакции.
 * В SQLite / Drift колонка `boards.position` технически объявлена с `DEFAULT 1024.0` исключительно для того, чтобы нереструктурирующий `ALTER TABLE boards ADD COLUMN position REAL NOT NULL` прошёл при миграции `v3 → v4` (сразу за ним выполняется `ROW_NUMBER()`-бэкфилл); прикладной код при вставке новой доски всегда обязан передавать явную позицию из `PositionCalculator`.

@@ -46,10 +46,17 @@
 Все операции требуют аутентифицированного `ownerId` (UUID v4). Чужие и отсутствующие доски неразличимы (`boardNotFound`).
 
 ### `listBoards(ownerId: UUID) -> List<Board> | KanbanFailure` *(на клиенте с подпиской — поток `watchBoards`)*
-* **Действие:** вернуть все доски, где `boards.owner_id = ownerId`, отсортированные `position ASC, id ASC`.
+* **Действие:** вернуть все реальные доски, где `boards.owner_id = ownerId`, отсортированные `position ASC, id ASC`. Виртуальная системная доска «Сегодня» в этот список не входит.
 
 ### `listBoardsWithLists(ownerId: UUID) -> List<BoardWithLists> | KanbanFailure`
-* **Действие (одна ACID-транзакция чтения):** вернуть все доски, где `boards.owner_id = ownerId` (`ORDER BY position ASC, id ASC`), вместе со списком колонок каждой доски (`ORDER BY position ASC, id ASC`) для диалогов выбора целевой доски и колонки.
+* **Действие (одна ACID-транзакция чтения):** вернуть все реальные доски, где `boards.owner_id = ownerId` (`ORDER BY position ASC, id ASC`), вместе со списком колонок каждой доски (`ORDER BY position ASC, id ASC`) для диалогов выбора целевой доски и колонки. Виртуальная доска «Сегодня» никогда не включается.
+
+### `watchTodayBoard(ownerId: UUID) -> Stream<TodayBoard | KanbanFailure>` *(в вебе — запрос `getTodayBoard(ownerId)`)*
+* **Действие (одна ACID-транзакция чтения на каждое обновление):**
+  1. Прочитать все реальные доски `boards.owner_id = ownerId` (`ORDER BY position ASC, id ASC`), колонки этих досок (`ORDER BY position ASC, id ASC`) и карточки этих колонок (`ORDER BY position ASC, id ASC`).
+  2. Отобрать колонки, где `title.trim().toLowerCase() == 'в работе'`.
+  3. Для каждой доски пользователя объединить карточки всех её колонок «В работе» (в порядке колонок `position ASC, id ASC`, затем карточек `position ASC, id ASC`).
+  4. Исключить доски, у которых нет колонки «В работе» или суммарно 0 карточек в ней. Вернуть `TodayBoard(columns: [...])`. При ошибке БД -> `databaseFailure`.
 
 ### `createBoard(ownerId: UUID, title: string, colorHex: string) -> Board | KanbanFailure`
 * **Валидация (порядок проверок до обращения к хранилищу):**
@@ -159,7 +166,13 @@
 
 ## 4. Настройки и резервное копирование (`Settings / Backup`)
 
-Настройки резервного копирования общие для локальной установки (таблица `backup_settings`, `id = 1`). Подробные сценарии и тексты UI заданы в [settings/spec.md](settings/spec.md).
+Настройки делятся на персональные настройки рабочего пространства пользователя (таблица `user_settings`, ключ `user_id`) и общесистемные настройки резервного копирования (таблица `backup_settings`, `id = 1`). Подробные сценарии и тексты UI заданы в [settings/spec.md](settings/spec.md).
+
+### `loadUserPreferences(userId: UUID) -> UserPreferences | SettingsFailure` *(на клиенте с подпиской — поток `watchUserPreferences`)*
+* **Действие:** прочитать строку из `user_settings` для `userId`; при отсутствии строки вернуть значения по умолчанию (`showTodayBoard = false`). При ошибке БД -> `SettingsFailure.databaseFailure`.
+
+### `setShowTodayBoard(userId: UUID, enabled: bool) -> Unit | SettingsFailure`
+* **Действие:** атомарно записать (upsert) строку `(user_id = userId, show_today_board = enabled)` в `user_settings`. Не зависит от состояния `backup_settings`. При ошибке БД -> `SettingsFailure.databaseFailure`.
 
 ### `loadBackupSettings() -> BackupSettings | BackupFailure`
 * **Действие:** прочитать единственную строку из `backup_settings`; при отсутствии строки вернуть значения по умолчанию (`isEnabled = false`, `directoryPath = ''`, `backupOnStartup = false`, `retentionDays = 30`). При ошибке БД -> `databaseFailure`.
@@ -232,3 +245,4 @@
 | `BackupFailure.unsupportedBackupSchemaVersion` | Резервная копия создана более новой версией Desks. Обновите приложение. | `422` |
 | `BackupFailure.restoreAlreadyInProgress` | Восстановление базы данных уже выполняется | `409` |
 | `BackupFailure.restoreFailed` | Не удалось восстановить базу данных из резервной копии | `500` |
+| `SettingsFailure.databaseFailure` | Не удалось сохранить или прочитать настройки | `500` |

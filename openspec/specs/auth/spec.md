@@ -185,12 +185,12 @@
 
 ## Requirement: Редиректы
 
-Защищённые маршруты: `/boards`, `/boards/:boardId` и `/settings`. Гостевые: `/login` и `/register`.
+Защищённые маршруты: `/boards`, `/boards/today`, `/boards/:boardId` и `/settings`. Гостевые: `/login` и `/register`.
 
 ### Scenario: Защищённый маршрут без сессии
 
 - **GIVEN** состояние `unauthenticated`
-- **WHEN** запрошен `/boards`, `/boards/:boardId` или `/settings`
+- **WHEN** запрошен `/boards`, `/boards/today`, `/boards/:boardId` или `/settings`
 - **THEN** навигатор открывает `/login`
 
 ### Scenario: Гостевой маршрут с сессией
