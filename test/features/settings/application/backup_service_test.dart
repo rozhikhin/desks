@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:desks/features/settings/application/backup_service.dart';
 import 'package:desks/features/settings/domain/backup_directory_path.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_file_path.dart';
 import 'package:desks/features/settings/domain/backup_result.dart';
 import 'package:desks/features/settings/domain/backup_settings.dart';
 import 'package:desks/features/settings/domain/i_backup_executor.dart';
+import 'package:desks/features/settings/domain/i_backup_restorer.dart';
 import 'package:desks/features/settings/domain/i_backup_settings_repository.dart';
+import 'package:desks/features/settings/domain/restore_result.dart';
 import 'package:desks/features/settings/domain/retention_days.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
@@ -17,21 +20,30 @@ final class _MockSettingsRepository extends Mock
 
 final class _MockBackupExecutor extends Mock implements IBackupExecutor;
 
+final class _MockBackupRestorer extends Mock implements IBackupRestorer;
+
 void main() {
   setUpAll(() {
     registerFallbackValue(BackupSettings.defaults);
     registerFallbackValue(BackupDirectoryPath.fromTrustedString('/tmp'));
+    registerFallbackValue(BackupFilePath.fromTrustedString('/tmp/backup.db'));
     registerFallbackValue(RetentionDays.fromTrustedInt(30));
   });
 
   late _MockSettingsRepository repository;
   late _MockBackupExecutor executor;
+  late _MockBackupRestorer restorer;
   late BackupService service;
 
   setUp(() {
     repository = _MockSettingsRepository();
     executor = _MockBackupExecutor();
-    service = BackupService(settingsRepository: repository, executor: executor);
+    restorer = _MockBackupRestorer();
+    service = BackupService(
+      settingsRepository: repository,
+      executor: executor,
+      restorer: restorer,
+    );
   });
 
   tearDown(() async {
@@ -252,5 +264,96 @@ void main() {
         );
       },
     );
+
+    test(
+      'Requirement: Восстановление базы данных — validates restore file path '
+      'before calling IBackupRestorer',
+      () async {
+        expect(
+          await service.restoreFromBackup('   '),
+          const Left<BackupFailure, RestoreResult>(
+            BackupFailure.emptyRestoreFilePath(),
+          ),
+        );
+        expect(
+          await service.restoreFromBackup('relative/backup.db'),
+          const Left<BackupFailure, RestoreResult>(
+            BackupFailure.invalidRestoreFilePath(),
+          ),
+        );
+        verifyNever(
+          () => restorer.restoreBackup(
+            backupFilePath: any(named: 'backupFilePath'),
+          ),
+        );
+      },
+    );
+
+    test('Requirement: Восстановление базы данных — succeeds and prevents '
+        'concurrent backup/restore operations', () async {
+      final restoreCompleter =
+          Completer<Either<BackupFailure, RestoreResult>>();
+      when(
+        () => restorer.restoreBackup(
+          backupFilePath: BackupFilePath('/tmp/backup.db'),
+        ),
+      ).thenAnswer((_) => restoreCompleter.future);
+
+      final restoreFuture = service.restoreFromBackup('  /tmp/backup.db  ');
+      expect(service.isRestoring, isTrue);
+
+      // Concurrent restore and backup are both rejected with
+      // restoreAlreadyInProgress.
+      expect(
+        await service.restoreFromBackup('/tmp/other.db'),
+        const Left<BackupFailure, RestoreResult>(
+          BackupFailure.restoreAlreadyInProgress(),
+        ),
+      );
+      expect(
+        await service.runManualBackup(),
+        const Left<BackupFailure, BackupResult>(
+          BackupFailure.restoreAlreadyInProgress(),
+        ),
+      );
+
+      const expected = RestoreResult(
+        sourceFilePath: '/tmp/backup.db',
+        restoredSchemaVersion: 2,
+        migrated: false,
+        safetyBackupPath: '/data/app.db.pre-restore-20261213T100000Z',
+      );
+      restoreCompleter.complete(const Right(expected));
+      expect(
+        await restoreFuture,
+        const Right<BackupFailure, RestoreResult>(expected),
+      );
+      expect(service.isRestoring, isFalse);
+
+      // Also rejects restore while a backup is running.
+      final backupCompleter = Completer<Either<BackupFailure, BackupResult>>();
+      when(() => repository.load()).thenAnswer(
+        (_) async => const Right(
+          BackupSettings(isEnabled: true, directoryPath: '/backups'),
+        ),
+      );
+      when(
+        () => executor.executeBackup(
+          directoryPath: any(named: 'directoryPath'),
+          retentionDays: any(named: 'retentionDays'),
+        ),
+      ).thenAnswer((_) => backupCompleter.future);
+
+      final backupFuture = service.runManualBackup();
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        await service.restoreFromBackup('/tmp/backup.db'),
+        const Left<BackupFailure, RestoreResult>(
+          BackupFailure.backupAlreadyInProgress(),
+        ),
+      );
+      backupCompleter.complete(const Left(BackupFailure.backupFailed()));
+      await backupFuture;
+    });
   });
 }

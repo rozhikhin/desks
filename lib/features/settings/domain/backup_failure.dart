@@ -25,4 +25,24 @@ sealed class BackupFailure with _$BackupFailure implements Failure {
   const factory backupFailed() = BackupFailed;
 
   const factory databaseFailure() = BackupDatabaseFailure;
+
+  const factory emptyRestoreFilePath() = EmptyRestoreFilePath;
+
+  const factory invalidRestoreFilePath() = InvalidRestoreFilePath;
+
+  const factory restoreFileNotFound() = RestoreFileNotFound;
+
+  const factory restoreFileNotAccessible() = RestoreFileNotAccessible;
+
+  const factory cannotRestoreFromActiveDatabase() =
+      CannotRestoreFromActiveDatabase;
+
+  const factory invalidBackupFile() = InvalidBackupFile;
+
+  const factory unsupportedBackupSchemaVersion() =
+      UnsupportedBackupSchemaVersion;
+
+  const factory restoreAlreadyInProgress() = RestoreAlreadyInProgress;
+
+  const factory restoreFailed() = RestoreFailed;
 }

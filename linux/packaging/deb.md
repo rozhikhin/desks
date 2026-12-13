@@ -48,13 +48,13 @@ sudo apt-get install -y binutils dpkg libsecret-1-dev
 ### 1. Собрать релизный бандл Flutter
 
 ```bash
-flutter build linux --release --dart-define=DESKS_APP_VERSION=1.1.0
+flutter build linux --release --dart-define=DESKS_APP_VERSION=1.2.0
 ```
 
 ### 2. Подготовить структуру пакета
 
 ```bash
-VERSION=1.1.0
+VERSION=1.2.0
 PKG="build/deb/desks_${VERSION}_amd64"
 
 rm -rf "$PKG"
@@ -127,7 +127,7 @@ chmod 0644 \
 dpkg-deb --root-owner-group --build "$PKG"
 ```
 
-Готовый файл появится по пути `build/deb/desks_1.1.0_amd64.deb` (каталог `build/` уже в `.gitignore`).
+Готовый файл появится по пути `build/deb/desks_1.2.0_amd64.deb` (каталог `build/` уже в `.gitignore`).
 
 ## Хранение и публикация релизов (`.deb`)
 
@@ -164,30 +164,30 @@ gh release create "v${VERSION}" \
 ### Установка
 
 ```bash
-sudo apt install ./build/deb/desks_1.1.0_amd64.deb
+sudo apt install ./build/deb/desks_1.2.0_amd64.deb
 ```
 
 Проверка содержимого и метаданных пакета до установки:
 
 ```bash
-dpkg-deb --info build/deb/desks_1.1.0_amd64.deb
-dpkg-deb --contents build/deb/desks_1.1.0_amd64.deb
+dpkg-deb --info build/deb/desks_1.2.0_amd64.deb
+dpkg-deb --contents build/deb/desks_1.2.0_amd64.deb
 ```
 
 ### Обновление и откат
 
 **Процесс выпуска новой версии:**
 
-* Каждая новая версия разрабатывается в отдельной git-ветке от `main` (например, `feat/<name>` или `release/1.1.0`), а не напрямую в `main`.
+* Каждая новая версия разрабатывается в отдельной git-ветке от `main` (например, `feat/<name>` или `release/1.2.0`), а не напрямую в `main`.
 * Для каждой версии ведётся журнал изменений в `CHANGELOG.md` (номер версии, дата, список добавленных возможностей, изменений и исправлений, а также заметки о миграциях БД при смене `schemaVersion`).
 * Перед слиянием в `main` ветка полностью тестируется (`dart format`, `dart analyze`, `flutter test`, `dbus-run-session -- flutter test -d linux integration_test/` и проверка собранного `.deb`). Только после успешной проверки ветка вливается в `main`.
 
 1. Закройте запущенное приложение **«Доски»** перед обновлением.
-2. Поднимите версию в `pubspec.yaml` (например, `1.1.0+4`), обновите `CHANGELOG.md` и задайте новое значение `VERSION` (например, `1.1.0`) при сборке `.deb` — оно попадает в `Version:` внутри `DEBIAN/control`.
+2. Поднимите версию в `pubspec.yaml` (например, `1.2.0+5`), обновите `CHANGELOG.md` и задайте новое значение `VERSION` (например, `1.2.0`) при сборке `.deb` — оно попадает в `Version:` внутри `DEBIAN/control`.
 3. Установите новый `.deb` поверх предыдущей версии:
 
 ```bash
-sudo apt install ./build/deb/desks_1.1.0_amd64.deb
+sudo apt install ./build/deb/desks_1.2.0_amd64.deb
 ```
 
 Если `Version` не менялась (например, пересборка той же `1.0.2`), используйте переустановку:

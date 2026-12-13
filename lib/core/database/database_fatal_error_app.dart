@@ -3,18 +3,34 @@ import 'package:desks/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-/// Standalone window shown when startup fails before the app can run.
+/// Builder for an optional recovery card rendered inside
+/// [DatabaseFatalErrorApp].
+typedef FatalRestoreSectionBuilder = Widget Function(
+  BuildContext dialogContext,
+  ValueChanged<String> onRecovered,
+);
+
+/// Builder that constructs the replacement root app widget once recovery
+/// succeeds and [restoredFileName] should be surfaced to the user.
+typedef FatalRecoveredAppBuilder = Widget Function(String restoredFileName);
+
+/// Standalone window shown when startup fails before the app can run, or when
+/// even a restore rollback fails at runtime.
 ///
-/// Does not mount a router or the session bloc. When [databaseUnmodified] is
-/// true, `app.db` was left untouched.
-class DatabaseFatalErrorApp extends StatelessWidget {
-  /// Russian fatal screen with diagnostic details and recovery guidance.
+/// Does not mount a router or feature modules directly. When
+/// [databaseUnmodified] is true, `app.db` was left untouched. When
+/// [restoreSectionBuilder] and a known `dbPath` are supplied (and [failure] is
+/// not [DatabaseOpenFailed]), renders an optional recovery card.
+class DatabaseFatalErrorApp extends StatefulWidget {
+  /// Russian fatal screen with diagnostic details and optional restore UI.
   const new({
     this.failure,
     this.dbPath,
     this.logPath,
     this.errorType,
     this.databaseUnmodified = true,
+    this.restoreSectionBuilder,
+    this.buildRecoveredApp,
     super.key,
   });
 
@@ -30,18 +46,43 @@ class DatabaseFatalErrorApp extends StatelessWidget {
   /// Runtime type name of an unexpected startup exception/error.
   final String? errorType;
 
-  /// False when the failure occurred after opening `AppDatabase`.
+  /// False when the failure occurred after opening or modifying `AppDatabase`.
   final bool databaseUnmodified;
+
+  /// Optional recovery section rendered when `dbPath` is resolved and
+  /// [failure] is not [DatabaseOpenFailed].
+  final FatalRestoreSectionBuilder? restoreSectionBuilder;
+
+  /// Optional root app builder invoked after [restoreSectionBuilder] reports a
+  /// completed recovery via `onRecovered`.
+  final FatalRecoveredAppBuilder? buildRecoveredApp;
+
+  @override
+  State<DatabaseFatalErrorApp> createState() => _DatabaseFatalErrorAppState();
+}
+
+class _DatabaseFatalErrorAppState extends State<DatabaseFatalErrorApp> {
+  String? _recoveredFileName;
 
   @override
   Widget build(BuildContext context) {
-    final headline = databaseUnmodified
+    final recoveredFile = _recoveredFileName;
+    final recoveredAppBuilder = widget.buildRecoveredApp;
+    if (recoveredFile != null && recoveredAppBuilder != null) {
+      return recoveredAppBuilder(recoveredFile);
+    }
+
+    final headline = widget.databaseUnmodified
         ? 'Не удалось открыть данные. Файл базы не изменён.'
         : 'Не удалось запустить приложение.';
-    final details = _describeFailure(failure);
-    final resolvedDbPath = dbPath ?? _dbPathFromFailure(failure);
-    final resolvedErrorType = errorType;
-    final resolvedLogPath = logPath;
+    final details = _describeFailure(widget.failure);
+    final resolvedDbPath = widget.dbPath ?? _dbPathFromFailure(widget.failure);
+    final resolvedErrorType = widget.errorType;
+    final resolvedLogPath = widget.logPath;
+    final canRestore =
+        widget.restoreSectionBuilder != null &&
+        resolvedDbPath != null &&
+        widget.failure is! DatabaseOpenFailed;
 
     return MaterialApp(
       title: 'Доски',
@@ -86,6 +127,22 @@ class DatabaseFatalErrorApp extends StatelessWidget {
                     SelectableText(
                       'Журнал ошибок: $resolvedLogPath',
                       textAlign: TextAlign.center,
+                    ),
+                  ],
+                  if (canRestore) ...[
+                    const SizedBox(height: 24),
+                    Builder(
+                      builder: (dialogContext) => widget.restoreSectionBuilder!(
+                        dialogContext,
+                        (restoredFileName) {
+                          if (!mounted) {
+                            return;
+                          }
+                          setState(() {
+                            _recoveredFileName = restoredFileName;
+                          });
+                        },
+                      ),
                     ),
                   ],
                 ],

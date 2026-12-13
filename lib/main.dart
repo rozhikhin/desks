@@ -5,9 +5,10 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:desks/app.dart';
 import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/database_bootstrap.dart';
-import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:desks/core/di/injection.dart';
 import 'package:desks/core/logging/app_logger.dart';
+import 'package:desks/core/platform/desktop_platform_channel.dart';
+import 'package:desks/features/auth/infrastructure/session_storage.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
@@ -34,7 +35,7 @@ Future<void> main() async {
 ///
 /// Any failure (including [Error] / [StateError] during directory lookup,
 /// bootstrap, database open, or `onUpgrade`) closes an opened handle and
-/// returns [DatabaseFatalErrorApp] instead of throwing or mounting `GoRouter`.
+/// returns `DatabaseFatalErrorApp` instead of throwing or mounting `GoRouter`.
 Future<Widget> buildRootApp({
   Future<Directory> Function()? getSupportDirectory,
   DatabaseBootstrap? bootstrap,
@@ -43,6 +44,8 @@ Future<Widget> buildRootApp({
   Future<void> Function()? resetDependencies,
   void Function()? onDependenciesReady,
   Widget Function()? buildApp,
+  ISessionStorage? fatalSessionStorage,
+  IBackupFilePicker? fatalFilePicker,
   AppLogger? logger,
 }) async {
   final activeLogger = logger ?? const AppLogger.noop();
@@ -57,7 +60,21 @@ Future<Widget> buildRootApp({
         sl<AuthBloc>().add(const AuthEvent.started());
         unawaited(sl<BackupService>().runStartupBackupIfEnabled());
       });
-  final appBuilder = buildApp ?? (() => const DesksApp());
+
+  final defaultPlatform = MethodChannelDesktopPlatform(logger: activeLogger);
+  final resolvedFatalPicker = fatalFilePicker ?? defaultPlatform;
+  final reloadController = createAppReloadController(
+    bootstrap: bootstrapper,
+    openDatabase: openDb,
+    resetDependencies: resetDeps,
+    sessionStorage: fatalSessionStorage,
+    urlLauncher: defaultPlatform,
+    directoryPicker: defaultPlatform,
+    backupFilePicker: resolvedFatalPicker,
+    logger: activeLogger,
+  );
+  final appBuilder =
+      buildApp ?? (() => DesksApp(reloadController: reloadController));
 
   AppDatabase? database;
   String? dbPath;
@@ -73,10 +90,13 @@ Future<Widget> buildRootApp({
       return null;
     }, (result) => result);
     if (preparedResult == null) {
-      return DatabaseFatalErrorApp(
+      return buildFatalErrorApp(
         failure: prepared.getLeft().toNullable(),
         dbPath: dbPath,
         logPath: activeLogger.logFilePath,
+        logger: activeLogger,
+        reloadController: reloadController,
+        filePicker: resolvedFatalPicker,
       );
     }
 
@@ -107,6 +127,7 @@ Future<Widget> buildRootApp({
       configureDependencies(
         database: database,
         dbPath: dbPath,
+        reloadController: reloadController,
         logger: activeLogger,
       );
     }
@@ -120,11 +141,14 @@ Future<Widget> buildRootApp({
     if (database != null) {
       await _closeQuietly(database, activeLogger);
     }
-    return DatabaseFatalErrorApp(
+    return buildFatalErrorApp(
       dbPath: dbPath,
       logPath: activeLogger.logFilePath,
       errorType: error.runtimeType.toString(),
       databaseUnmodified: !databaseOpened,
+      logger: activeLogger,
+      reloadController: reloadController,
+      filePicker: resolvedFatalPicker,
     );
   }
 }

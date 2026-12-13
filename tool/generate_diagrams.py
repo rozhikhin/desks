@@ -120,7 +120,7 @@ def generate_architecture_diagram() -> Path:
             [
                 ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/:boardId,\n/settings"),
                 ("State Management", "AuthBloc, BoardsBloc,\nBoardDetailBloc (sequential),\nBackupSettingsCubit, Dialogs"),
-                ("UI и маппинг ошибок", "Меню, «О программе», доски,\nнастройки бэкапа, Failure → RU"),
+                ("UI и маппинг ошибок", "Меню, «О программе», доски,\nбэкап/восстановление,\nRestoreConfirmDialog, RU"),
             ],
         ),
         (
@@ -133,7 +133,7 @@ def generate_architecture_diagram() -> Path:
             [
                 ("AuthService", "register, login, logout,\ngetCurrentUser,\nsessionChanges"),
                 ("Boards & BoardDetail", "watchBoards/watchBoard,\nCRUD досок/колонок/карточек,\nreorderLists, moveCard"),
-                ("BackupService", "load/saveSettings,\nrunManualBackup,\nrunStartupBackupIfEnabled"),
+                ("BackupService", "load/saveSettings,\nrunManual/StartupBackup,\nrestoreFromBackup"),
             ],
         ),
         (
@@ -144,9 +144,9 @@ def generate_architecture_diagram() -> Path:
             "#166534",
             "3. Domain Layer (Pure Dart — без Flutter и SQLite; fpdart + freezed)",
             [
-                ("Entities & Aggregates", "User, Board, BoardList,\nKanbanCard, BoardDetail,\nBackupSettings, BackupResult"),
-                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, Position, DirectoryPath,\nRetentionDays, FilenamePolicy"),
-                ("Ports & Failures", "IAuth/IKanban/IBackup*,\nAuthFailure, KanbanFailure,\nBackupFailure"),
+                ("Entities & Aggregates", "User, Board, List, Card,\nBoardDetail, BackupSettings,\nBackupResult, RestoreResult"),
+                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, Position, Paths,\nRetention, FilenamePolicy"),
+                ("Ports & Failures", "IAuth/IKanban/IBackup*,\nIBackupRestorer, AuthFailure,\nKanbanFailure, BackupFailure"),
             ],
         ),
         (
@@ -157,9 +157,9 @@ def generate_architecture_diagram() -> Path:
             "#1E293B",
             "4. Infrastructure & Core Layer (Linux Desktop / Drift v2 / GTK3)",
             [
-                ("SQLite & Backup API", "AppDatabase (Drift v2),\nDatabaseBootstrap, DAOs,\nSqliteBackupExecutor (Isolate)"),
+                ("SQLite & Backup/Restore", "AppDatabase (v2), Bootstrap,\nBackupExecutor & Restorer,\nAppReloadController (Isolate)"),
                 ("Безопасность и сессия", "PasswordHasher (PBKDF2 100k\nв Isolate.run), GNOME Keyring\n(current_user_id / .dev)"),
-                ("Платформа Linux / GTK3", "AppLogger (XDG state), GetIt,\nGTK single-instance, канал\nru.itwk.desks/desktop"),
+                ("Платформа Linux / GTK3", "AppLogger (XDG), GetIt, GTK\nsingle-instance, platform:\nopenUrl, pickDir, pickBackup"),
             ],
         ),
     ]

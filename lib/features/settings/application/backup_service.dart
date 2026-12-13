@@ -4,10 +4,13 @@ import 'package:desks/core/domain/value_failure.dart';
 import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/features/settings/domain/backup_directory_path.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_file_path.dart';
 import 'package:desks/features/settings/domain/backup_result.dart';
 import 'package:desks/features/settings/domain/backup_settings.dart';
 import 'package:desks/features/settings/domain/i_backup_executor.dart';
+import 'package:desks/features/settings/domain/i_backup_restorer.dart';
 import 'package:desks/features/settings/domain/i_backup_settings_repository.dart';
+import 'package:desks/features/settings/domain/restore_result.dart';
 import 'package:desks/features/settings/domain/retention_days.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -45,25 +48,31 @@ sealed class BackupRunStatus with _$BackupRunStatus {
   }) = BackupRunFailed;
 }
 
-/// Coordinates backup settings persistence and manual/startup backup execution.
+enum _ActiveOperation { none, backup, restore }
+
+/// Coordinates backup settings persistence, manual/startup backup execution,
+/// and safe atomic database restore.
 ///
 /// Not `final`: presentation tests implement it with mocktail.
 class BackupService {
-  /// Creates the application service around persistence and execution ports.
+  /// Creates the application service around persistence, backup, and restore
+  /// ports.
   new({
     required this._settingsRepository,
     required this._executor,
+    IBackupRestorer? restorer,
     this._logger = const AppLogger.noop(),
-  });
+  }) : _restorer = restorer ?? const UnconfiguredBackupRestorer();
 
   final IBackupSettingsRepository _settingsRepository;
   final IBackupExecutor _executor;
+  final IBackupRestorer _restorer;
   final AppLogger _logger;
   final StreamController<BackupRunStatus> _statusController =
       StreamController<BackupRunStatus>.broadcast();
 
   BackupRunStatus _currentStatus = const BackupRunStatus.idle();
-  var _isRunning = false;
+  _ActiveOperation _activeOperation = _ActiveOperation.none;
   var _disposed = false;
 
   /// Broadcast stream of backup execution status changes.
@@ -73,7 +82,10 @@ class BackupService {
   BackupRunStatus get currentStatus => _currentStatus;
 
   /// Whether a backup operation is currently in progress.
-  bool get isRunning => _isRunning;
+  bool get isRunning => _activeOperation == _ActiveOperation.backup;
+
+  /// Whether a restore operation is currently in progress.
+  bool get isRestoring => _activeOperation == _ActiveOperation.restore;
 
   /// Loads stored settings or [BackupSettings.defaults].
   Future<Either<BackupFailure, BackupSettings>> loadSettings() {
@@ -138,12 +150,13 @@ class BackupService {
 
   /// Runs a manual backup using persisted settings.
   ///
-  /// Refuses to run when `isEnabled == false` or another backup is running.
+  /// Refuses to run when `isEnabled == false` or another backup/restore runs.
   Future<Either<BackupFailure, BackupResult>> runManualBackup() async {
-    if (_isRunning) {
-      return const Left(BackupFailure.backupAlreadyInProgress());
+    final busyFailure = _busyFailure();
+    if (busyFailure != null) {
+      return Left(busyFailure);
     }
-    _isRunning = true;
+    _activeOperation = _ActiveOperation.backup;
     _emitStatus(const BackupRunStatus.running(trigger: BackupTrigger.manual));
     try {
       final loaded = await _settingsRepository.load();
@@ -187,7 +200,7 @@ class BackupService {
       );
       return const Left(failure);
     } finally {
-      _isRunning = false;
+      _activeOperation = _ActiveOperation.none;
     }
   }
 
@@ -197,10 +210,11 @@ class BackupService {
   /// Never throws; startup failures are logged and surfaced via [statusStream].
   Future<Either<BackupFailure, Option<BackupResult>>>
   runStartupBackupIfEnabled() async {
-    if (_isRunning) {
-      return const Left(BackupFailure.backupAlreadyInProgress());
+    final busyFailure = _busyFailure();
+    if (busyFailure != null) {
+      return Left(busyFailure);
     }
-    _isRunning = true;
+    _activeOperation = _ActiveOperation.backup;
     try {
       final loaded = await _settingsRepository.load();
       final BackupSettings settings;
@@ -241,8 +255,59 @@ class BackupService {
       );
       return const Left(failure);
     } finally {
-      _isRunning = false;
+      _activeOperation = _ActiveOperation.none;
     }
+  }
+
+  /// Validates [raw] as a restore backup file path before opening confirmation.
+  Either<BackupFailure, BackupFilePath> validateRestoreFilePath(String raw) {
+    final candidate = BackupFilePath(raw);
+    return candidate.value.fold(
+      (failure) => switch (failure) {
+        EmptyValue() => const Left(BackupFailure.emptyRestoreFilePath()),
+        _ => const Left(BackupFailure.invalidRestoreFilePath()),
+      },
+      (_) => Right(candidate),
+    );
+  }
+
+  /// Validates [backupFilePath] and atomically restores the database via
+  /// [IBackupRestorer].
+  Future<Either<BackupFailure, RestoreResult>> restoreFromBackup(
+    String backupFilePath,
+  ) async {
+    final busyFailure = _busyFailure();
+    if (busyFailure != null) {
+      return Left(busyFailure);
+    }
+
+    final validPathEither = validateRestoreFilePath(backupFilePath);
+    final BackupFilePath validPath;
+    switch (validPathEither) {
+      case Left(:final value):
+        return Left(value);
+      case Right(:final value):
+        validPath = value;
+    }
+
+    _activeOperation = _ActiveOperation.restore;
+    try {
+      return await _restorer.restoreBackup(backupFilePath: validPath);
+    } on Object catch (error, stackTrace) {
+      _logger.error('Unexpected restore failure', error, stackTrace);
+      return const Left(BackupFailure.restoreFailed());
+    } finally {
+      _activeOperation = _ActiveOperation.none;
+    }
+  }
+
+  BackupFailure? _busyFailure() {
+    return switch (_activeOperation) {
+      _ActiveOperation.none => null,
+      _ActiveOperation.backup => const BackupFailure.backupAlreadyInProgress(),
+      _ActiveOperation.restore =>
+        const BackupFailure.restoreAlreadyInProgress(),
+    };
   }
 
   /// Closes [statusStream] and ignores subsequent late emissions.

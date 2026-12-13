@@ -9,8 +9,10 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_file_path.dart';
 import 'package:desks/features/settings/domain/backup_result.dart';
 import 'package:desks/features/settings/domain/backup_settings.dart';
+import 'package:desks/features/settings/domain/restore_result.dart';
 import 'package:desks/features/settings/presentation/pages/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -25,6 +27,8 @@ final class _MockBackupService extends Mock implements BackupService;
 
 final class _MockDirectoryPicker extends Mock implements IDirectoryPicker;
 
+final class _MockBackupFilePicker extends Mock implements IBackupFilePicker;
+
 final class _MockUrlLauncher extends Mock implements IExternalUrlLauncher;
 
 final _user = User(
@@ -38,6 +42,7 @@ void main() {
     late _MockAuthService authService;
     late _MockBackupService backupService;
     late _MockDirectoryPicker directoryPicker;
+    late _MockBackupFilePicker filePicker;
     late _MockUrlLauncher urlLauncher;
     late StreamController<BackupRunStatus> statusController;
     late AuthBloc authBloc;
@@ -47,6 +52,7 @@ void main() {
       authService = _MockAuthService();
       backupService = _MockBackupService();
       directoryPicker = _MockDirectoryPicker();
+      filePicker = _MockBackupFilePicker();
       urlLauncher = _MockUrlLauncher();
       statusController = StreamController<BackupRunStatus>.broadcast();
 
@@ -57,6 +63,7 @@ void main() {
       when(() => backupService.currentStatus)
           .thenReturn(const BackupRunStatus.idle());
       when(() => backupService.isRunning).thenReturn(false);
+      when(() => backupService.isRestoring).thenReturn(false);
 
       authBloc = AuthBloc(authService)..emit(AuthState.authenticated(_user));
       router = GoRouter(
@@ -84,6 +91,7 @@ void main() {
             RepositoryProvider<AuthService>.value(value: authService),
             RepositoryProvider<BackupService>.value(value: backupService),
             RepositoryProvider<IDirectoryPicker>.value(value: directoryPicker),
+            RepositoryProvider<IBackupFilePicker>.value(value: filePicker),
             RepositoryProvider<IExternalUrlLauncher>.value(value: urlLauncher),
           ],
           child: BlocProvider<AuthBloc>.value(
@@ -311,5 +319,168 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('Scenario: Раздел восстановления доступен даже при отключённом '
+        'резервном копировании — validates path, supports cancel and confirm', (
+      tester,
+    ) async {
+      when(() => backupService.loadSettings())
+          .thenAnswer((_) async => const Right(BackupSettings.defaults));
+      when(() => backupService.validateRestoreFilePath(''))
+          .thenReturn(const Left(BackupFailure.emptyRestoreFilePath()));
+      when(() => backupService.validateRestoreFilePath('relative.db'))
+          .thenReturn(const Left(BackupFailure.invalidRestoreFilePath()));
+      when(
+        () => filePicker.pickBackupFile(
+          initialDirectory: any(named: 'initialDirectory'),
+        ),
+      ).thenAnswer(
+        (_) async =>
+            const Right('/home/alex/backups/desks-backup-20261213T100000Z.db'),
+      );
+      when(
+        () => backupService.validateRestoreFilePath(
+          '/home/alex/backups/desks-backup-20261213T100000Z.db',
+        ),
+      ).thenReturn(
+        Right(
+          BackupFilePath.fromTrustedString(
+            '/home/alex/backups/desks-backup-20261213T100000Z.db',
+          ),
+        ),
+      );
+      when(
+        () => backupService.restoreFromBackup(
+          '/home/alex/backups/desks-backup-20261213T100000Z.db',
+        ),
+      ).thenAnswer(
+        (_) async => const Right(
+          RestoreResult(
+            sourceFilePath:
+                '/home/alex/backups/desks-backup-20261213T100000Z.db',
+            restoredSchemaVersion: 2,
+            migrated: false,
+          ),
+        ),
+      );
+
+      await pumpSettings(tester);
+
+      // Restore section widgets are enabled even with backup disabled.
+      final restoreField = tester.widget<TextField>(
+        find.byKey(const Key('restore_file_path_field')),
+      );
+      final pickFileBtn = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('restore_pick_file_button')),
+      );
+      final restoreRunBtn = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('restore_run_button')),
+      );
+      expect(restoreField.enabled, isTrue);
+      expect(restoreField.maxLength, isNull);
+      expect(pickFileBtn.onPressed, isNotNull);
+      expect(restoreRunBtn.onPressed, isNotNull);
+
+      // Empty restore path shows validation error without opening dialog.
+      await tester.ensureVisible(find.byKey(const Key('restore_run_button')));
+      await tester.tap(find.byKey(const Key('restore_run_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Укажите файл резервной копии'), findsOneWidget);
+      expect(find.text('Восстановить базу данных?'), findsNothing);
+
+      // Relative path also shows field error without opening dialog.
+      await tester.enterText(
+        find.byKey(const Key('restore_file_path_field')),
+        'relative.db',
+      );
+      await tester.tap(find.byKey(const Key('restore_run_button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Укажите корректный абсолютный путь к файлу'),
+        findsOneWidget,
+      );
+      expect(find.text('Восстановить базу данных?'), findsNothing);
+
+      // Pick backup file via native picker.
+      await tester.ensureVisible(
+        find.byKey(const Key('restore_pick_file_button')),
+      );
+      await tester.tap(find.byKey(const Key('restore_pick_file_button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('/home/alex/backups/desks-backup-20261213T100000Z.db'),
+        findsOneWidget,
+      );
+
+      // Open confirmation dialog and cancel -> restoreFromBackup not called.
+      await tester.ensureVisible(find.byKey(const Key('restore_run_button')));
+      await tester.tap(find.byKey(const Key('restore_run_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Восстановить базу данных?'), findsOneWidget);
+      expect(
+        find.textContaining('desks-backup-20261213T100000Z.db'),
+        findsWidgets,
+      );
+      await tester.tap(find.text('Отмена'));
+      await tester.pumpAndSettle();
+      verifyNever(() => backupService.restoreFromBackup(any()));
+
+      // Re-open dialog and confirm -> restoreFromBackup invoked once.
+      await tester.ensureVisible(find.byKey(const Key('restore_run_button')));
+      await tester.tap(find.byKey(const Key('restore_run_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('restore_confirm_button')));
+      await tester.pumpAndSettle();
+      verify(
+        () => backupService.restoreFromBackup(
+          '/home/alex/backups/desks-backup-20261213T100000Z.db',
+        ),
+      ).called(1);
+    });
+
+    testWidgets(
+      'surfaces restore failure inside RestoreConfirmDialog and allows cancel',
+      (tester) async {
+        when(() => backupService.loadSettings())
+            .thenAnswer((_) async => const Right(BackupSettings.defaults));
+        when(() => backupService.validateRestoreFilePath('/tmp/bad.db'))
+            .thenReturn(Right(BackupFilePath.fromTrustedString('/tmp/bad.db')));
+        when(() => backupService.restoreFromBackup('/tmp/bad.db')).thenAnswer(
+          (_) async => const Left(BackupFailure.invalidBackupFile()),
+        );
+
+        await pumpSettings(tester);
+        await tester.enterText(
+          find.byKey(const Key('restore_file_path_field')),
+          '/tmp/bad.db',
+        );
+        await tester.ensureVisible(find.byKey(const Key('restore_run_button')));
+        await tester.tap(find.byKey(const Key('restore_run_button')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('restore_confirm_button')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(
+              'Выбранный файл не является корректной резервной копией Desks',
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Отмена'));
+        await tester.pumpAndSettle();
+        expect(find.text('Восстановить базу данных?'), findsNothing);
+        // Also visible on SettingsPage card after cancelling the dialog.
+        expect(
+          find.text(
+            'Выбранный файл не является корректной резервной копией Desks',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

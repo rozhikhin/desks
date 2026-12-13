@@ -6,6 +6,7 @@ import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/database_bootstrap_failure.dart';
 import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:desks/core/di/injection.dart';
+import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/infrastructure/session_storage.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
@@ -14,8 +15,11 @@ import 'package:desks/features/kanban/application/board_detail_service.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
 import 'package:desks/features/settings/domain/backup_directory_path.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_file_path.dart';
 import 'package:desks/features/settings/domain/backup_result.dart';
 import 'package:desks/features/settings/domain/i_backup_executor.dart';
+import 'package:desks/features/settings/domain/i_backup_restorer.dart';
+import 'package:desks/features/settings/domain/restore_result.dart';
 import 'package:desks/features/settings/domain/retention_days.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -40,6 +44,32 @@ final class _DemoBackupExecutor implements IBackupExecutor {
         createdAtUtc: DateTime.utc(2026, 12, 12, 21, 30),
         deletedExpiredCount: 2,
       ),
+    );
+  }
+}
+
+final class _DemoBackupRestorer implements IBackupRestorer {
+  @override
+  Future<Either<BackupFailure, RestoreResult>> restoreBackup({
+    required BackupFilePath backupFilePath,
+  }) async {
+    return Right(
+      RestoreResult(
+        sourceFilePath: backupFilePath.getOrCrash(),
+        restoredSchemaVersion: 2,
+        migrated: false,
+      ),
+    );
+  }
+}
+
+final class _DemoBackupFilePicker implements IBackupFilePicker {
+  @override
+  Future<Either<FilePickerFailure, String?>> pickBackupFile({
+    String? initialDirectory,
+  }) async {
+    return const Right(
+      '/home/alex/Backups/desks/desks-backup-20261212T213000Z.db',
     );
   }
 }
@@ -175,6 +205,8 @@ void main() {
       database: database,
       sessionStorage: sessionStorage,
       backupExecutor: _DemoBackupExecutor(),
+      backupRestorer: _DemoBackupRestorer(),
+      backupFilePicker: _DemoBackupFilePicker(),
     );
     addTearDown(() async {
       await sl.reset();
@@ -460,7 +492,26 @@ void main() {
     expect(find.textContaining('Резервная копия создана:'), findsOneWidget);
     await _capture(tester, boundaryKey, '15-settings-backup-enabled.png');
 
-    // 15. Database fatal error diagnostic screen
+    // 15. Settings screen — restore from backup section
+    await tester.ensureVisible(find.byKey(const Key('restore_run_button')));
+    await tester.tap(find.byKey(const Key('restore_pick_file_button')));
+    await _settleFrames(tester);
+    expect(
+      find.text('/home/alex/Backups/desks/desks-backup-20261212T213000Z.db'),
+      findsOneWidget,
+    );
+    await _capture(tester, boundaryKey, '16-settings-restore.png');
+
+    // 16. Restore confirmation dialog
+    await tester.tap(find.byKey(const Key('restore_run_button')));
+    await _settleFrames(tester, 8);
+    expect(find.text('Восстановить базу данных?'), findsOneWidget);
+    await _capture(tester, boundaryKey, '17-restore-confirm-dialog.png');
+
+    await tester.tap(find.text('Отмена'));
+    await _settleFrames(tester);
+
+    // 17. Database fatal error diagnostic screen
     await _setSurface(tester, width: 960, height: 340);
     await tester.pumpWidget(
       RepaintBoundary(

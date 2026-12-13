@@ -3,17 +3,20 @@ import 'dart:async';
 import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
+import 'package:desks/features/settings/domain/backup_file_path.dart';
 import 'package:desks/features/settings/domain/backup_result.dart';
 import 'package:desks/features/settings/domain/backup_settings.dart';
+import 'package:desks/features/settings/domain/restore_result.dart';
 import 'package:desks/features/settings/domain/retention_days.dart';
 import 'package:desks/features/settings/presentation/backup_failure_mapper.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:path/path.dart' as path;
 
 part 'backup_settings_cubit.freezed.dart';
 
-/// UI state for the Backup section on `/settings`.
+/// UI state for the Backup & Restore sections on `/settings`.
 @freezed
 sealed class BackupSettingsState with _$BackupSettingsState {
   /// Defaults to loading state before settings are read from SQLite.
@@ -26,12 +29,18 @@ sealed class BackupSettingsState with _$BackupSettingsState {
     @Default(BackupSettings.defaults) BackupSettings savedSettings,
     @Default(false) bool isSaving,
     @Default(false) bool isBackingUp,
+    @Default('') String restoreFilePath,
+    @Default(false) bool isRestoring,
     String? directoryError,
     String? retentionDaysError,
     BackupFailure? loadFailure,
     BackupFailure? actionFailure,
     String? infoMessage,
     String? warningMessage,
+    String? restoreFileError,
+    BackupFailure? restoreFailure,
+    String? restoreInfoMessage,
+    String? restoreWarningMessage,
     @Default(BackupRunStatus.idle()) BackupRunStatus lastRunStatus,
     @Default(0) int externalTextRevision,
   }) = _BackupSettingsState;
@@ -44,25 +53,34 @@ sealed class BackupSettingsState with _$BackupSettingsState {
       directoryPath.trim() != savedSettings.directoryPath ||
       backupOnStartup != savedSettings.backupOnStartup ||
       retentionDaysText.trim() != savedSettings.retentionDays.toString();
+
+  /// Whether any async operation (saving, backing up, or restoring) is active.
+  bool get isBusy => isSaving || isBackingUp || isRestoring;
 }
 
-/// Manages form state, persistence, directory picking, and manual backup runs.
+/// Manages form state, persistence, directory/file picking, manual backup
+/// runs, and database restore.
 final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
   /// Subscribes to `backupService.statusStream` immediately so an in-flight or
   /// completed startup backup is reflected in the UI.
-  new({required BackupService backupService, required this._directoryPicker})
-    : _backupService = backupService,
-      super(
-        BackupSettingsState(
-          isBackingUp: backupService.isRunning,
-          lastRunStatus: backupService.currentStatus,
-        ),
-      ) {
+  new({
+    required BackupService backupService,
+    required this._directoryPicker,
+    required this._filePicker,
+  }) : _backupService = backupService,
+       super(
+         BackupSettingsState(
+           isBackingUp: backupService.isRunning,
+           isRestoring: backupService.isRestoring,
+           lastRunStatus: backupService.currentStatus,
+         ),
+       ) {
     _statusSub = _backupService.statusStream.listen(_onRunStatus);
   }
 
   final BackupService _backupService;
   final IDirectoryPicker _directoryPicker;
+  final IBackupFilePicker _filePicker;
   late final StreamSubscription<BackupRunStatus> _statusSub;
 
   /// Loads persisted settings from [BackupService].
@@ -102,7 +120,7 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
 
   /// Toggles the master backup checkbox.
   void enabledChanged(bool value) {
-    if (state.isLoading || state.isSaving || state.isBackingUp) {
+    if (state.isLoading || state.isBusy) {
       return;
     }
     emit(
@@ -119,7 +137,7 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
 
   /// Updates the backup directory text from manual user input.
   void directoryPathChanged(String value) {
-    if (!state.isEnabled || state.isSaving || state.isBackingUp) {
+    if (!state.isEnabled || state.isBusy) {
       return;
     }
     emit(
@@ -135,10 +153,7 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
 
   /// Opens the native desktop directory picker and updates `directoryPath`.
   Future<void> pickDirectory() async {
-    if (!state.isEnabled ||
-        state.isLoading ||
-        state.isSaving ||
-        state.isBackingUp) {
+    if (!state.isEnabled || state.isLoading || state.isBusy) {
       return;
     }
     final picked = await _directoryPicker.pickDirectory(
@@ -176,7 +191,7 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
 
   /// Toggles automatic backup after application startup.
   void backupOnStartupChanged(bool value) {
-    if (!state.isEnabled || state.isSaving || state.isBackingUp) {
+    if (!state.isEnabled || state.isBusy) {
       return;
     }
     emit(
@@ -191,7 +206,7 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
 
   /// Updates the retention period text input.
   void retentionDaysChanged(String value) {
-    if (!state.isEnabled || state.isSaving || state.isBackingUp) {
+    if (!state.isEnabled || state.isBusy) {
       return;
     }
     emit(
@@ -205,9 +220,166 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
     );
   }
 
+  /// Updates the restore file path from manual user input.
+  ///
+  /// Available regardless of whether automatic/manual backup is enabled.
+  void restoreFilePathChanged(String value) {
+    if (state.isLoading || state.isBusy) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        restoreFilePath: value,
+        restoreFileError: null,
+        restoreFailure: null,
+        restoreInfoMessage: null,
+        restoreWarningMessage: null,
+      ),
+    );
+  }
+
+  /// Opens the native desktop file picker and updates `restoreFilePath`.
+  Future<void> pickRestoreFile() async {
+    if (state.isLoading || state.isBusy) {
+      return;
+    }
+    final trimmedFile = state.restoreFilePath.trim();
+    final trimmedDir = state.directoryPath.trim();
+    final initialDir = trimmedFile.isNotEmpty
+        ? path.dirname(trimmedFile)
+        : (trimmedDir.isNotEmpty ? trimmedDir : null);
+
+    final picked = await _filePicker.pickBackupFile(
+      initialDirectory: initialDir,
+    );
+    if (isClosed) {
+      return;
+    }
+    picked.match(
+      (failure) {
+        emit(
+          state.copyWith(
+            restoreWarningMessage: mapFilePickerFailureToMessage(failure),
+            restoreInfoMessage: null,
+          ),
+        );
+      },
+      (selectedPath) {
+        if (selectedPath == null || selectedPath.isEmpty) {
+          return;
+        }
+        emit(
+          state.copyWith(
+            restoreFilePath: selectedPath,
+            restoreFileError: null,
+            restoreFailure: null,
+            restoreInfoMessage: null,
+            restoreWarningMessage: null,
+            externalTextRevision: state.externalTextRevision + 1,
+          ),
+        );
+      },
+    );
+  }
+
+  /// Validates the restore file path before presenting the confirmation dialog.
+  ///
+  /// Returns the validated path string when valid, or `null` after emitting the
+  /// corresponding field error.
+  String? validateRestorePathForConfirmation() {
+    if (state.isLoading || state.isBusy) {
+      return null;
+    }
+    final validated = _backupService.validateRestoreFilePath(
+      state.restoreFilePath,
+    );
+    return validated.match(
+      (failure) {
+        emit(
+          state.copyWith(
+            restoreFileError: mapBackupFailureToMessage(failure),
+            restoreFailure: null,
+            restoreInfoMessage: null,
+            restoreWarningMessage: null,
+          ),
+        );
+        return null;
+      },
+      (validPath) {
+        final normalized = validPath.getOrCrash();
+        emit(
+          state.copyWith(
+            restoreFilePath: normalized,
+            restoreFileError: null,
+            restoreFailure: null,
+            restoreInfoMessage: null,
+            restoreWarningMessage: null,
+            externalTextRevision: state.externalTextRevision + 1,
+          ),
+        );
+        return normalized;
+      },
+    );
+  }
+
+  /// Executes restore for the confirmed path via [BackupService].
+  Future<Either<BackupFailure, RestoreResult>> confirmRestore() async {
+    if (state.isLoading || state.isBusy) {
+      return const Left(BackupFailure.restoreAlreadyInProgress());
+    }
+    final validEither = _backupService.validateRestoreFilePath(
+      state.restoreFilePath,
+    );
+    final BackupFilePath validPath;
+    switch (validEither) {
+      case Left(:final value):
+        emit(
+          state.copyWith(
+            restoreFileError: mapBackupFailureToMessage(value),
+            restoreFailure: null,
+          ),
+        );
+        return Left(value);
+      case Right(:final value):
+        validPath = value;
+    }
+
+    emit(
+      state.copyWith(
+        isRestoring: true,
+        restoreFileError: null,
+        restoreFailure: null,
+        restoreInfoMessage: null,
+        restoreWarningMessage: null,
+      ),
+    );
+
+    final result = await _backupService.restoreFromBackup(
+      validPath.getOrCrash(),
+    );
+    if (isClosed) {
+      return result;
+    }
+
+    result.match(_emitRestoreFailure, (restoreResult) {
+      emit(
+        state.copyWith(
+          isRestoring: false,
+          restoreFailure: null,
+          restoreFileError: null,
+          restoreInfoMessage: formatRestoreSuccessMessage(
+            path.basename(restoreResult.sourceFilePath),
+            requiresLogin: false,
+          ),
+        ),
+      );
+    });
+    return result;
+  }
+
   /// Validates and saves the current form settings.
   Future<bool> save() async {
-    if (state.isLoading || state.isSaving || state.isBackingUp) {
+    if (state.isLoading || state.isBusy) {
       return false;
     }
     emit(
@@ -266,8 +438,7 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
     if (!state.isEnabled ||
         state.hasUnsavedChanges ||
         state.isLoading ||
-        state.isSaving ||
-        state.isBackingUp) {
+        state.isBusy) {
       return false;
     }
     emit(
@@ -362,6 +533,21 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
     }
   }
 
+  void _emitRestoreFailure(BackupFailure failure) {
+    switch (failure) {
+      case EmptyRestoreFilePath() || InvalidRestoreFilePath():
+        emit(
+          state.copyWith(
+            isRestoring: false,
+            restoreFileError: mapBackupFailureToMessage(failure),
+            restoreFailure: null,
+          ),
+        );
+      default:
+        emit(state.copyWith(isRestoring: false, restoreFailure: failure));
+    }
+  }
+
   /// Formats a human-readable Russian summary for a completed [BackupResult].
   static String formatBackupSuccessMessage(BackupResult result) {
     final fileName = path.basename(result.backupFilePath);
@@ -370,6 +556,18 @@ final class BackupSettingsCubit extends Cubit<BackupSettingsState> {
           'Удалено устаревших копий: ${result.deletedExpiredCount}.';
     }
     return 'Резервная копия создана: $fileName';
+  }
+
+  /// Formats the post-restore notification message from `openspec/specs/settings/spec.md`.
+  static String formatRestoreSuccessMessage(
+    String fileName, {
+    required bool requiresLogin,
+  }) {
+    if (requiresLogin) {
+      return 'База данных восстановлена из резервной копии: $fileName. '
+          'Войдите в учётную запись.';
+    }
+    return 'База данных восстановлена из резервной копии: $fileName';
   }
 
   /// Default retention text string (`'30'`).

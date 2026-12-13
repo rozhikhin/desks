@@ -9,6 +9,12 @@ enum DirectoryPickerFailure implements Failure {
   unavailable,
 }
 
+/// Failure returned when the native backup file chooser cannot be opened.
+enum FilePickerFailure implements Failure {
+  /// Native file dialog is unavailable or returned a platform error.
+  unavailable,
+}
+
 /// Launches external HTTPS URLs in the system browser.
 abstract interface class IExternalUrlLauncher {
   /// Opens [uri] in the desktop's default browser. Returns `true` on success.
@@ -26,9 +32,20 @@ abstract interface class IDirectoryPicker {
   });
 }
 
+/// Opens a native desktop file selection dialog for SQLite backup files.
+abstract interface class IBackupFilePicker {
+  /// Prompts the user to pick a backup file.
+  ///
+  /// Returns `Right(path)` when confirmed, `Right(null)` when cancelled, or
+  /// `Left(FilePickerFailure.unavailable)` when the native dialog fails.
+  Future<Either<FilePickerFailure, String?>> pickBackupFile({
+    String? initialDirectory,
+  });
+}
+
 /// Linux GTK3 implementation backed by `MethodChannel('ru.itwk.desks/desktop')`.
 final class MethodChannelDesktopPlatform
-    implements IExternalUrlLauncher, IDirectoryPicker {
+    implements IExternalUrlLauncher, IDirectoryPicker, IBackupFilePicker {
   /// `channel` defaults to [defaultChannel].
   const new({
     this._channel = defaultChannel,
@@ -90,6 +107,34 @@ final class MethodChannelDesktopPlatform
     } on PlatformException catch (error, stackTrace) {
       _logger.warning('Failed to pick directory', error, stackTrace);
       return const Left(DirectoryPickerFailure.unavailable);
+    }
+  }
+
+  @override
+  Future<Either<FilePickerFailure, String?>> pickBackupFile({
+    String? initialDirectory,
+  }) async {
+    try {
+      final trimmed = initialDirectory?.trim();
+      final selected = await _channel.invokeMethod<String>(
+        'pickBackupFile',
+        <String, Object?>{
+          'title': 'Выбор файла резервной копии',
+          if (trimmed != null && trimmed.isNotEmpty)
+            'initialDirectory': trimmed,
+        },
+      );
+      return Right(selected);
+    } on MissingPluginException catch (error, stackTrace) {
+      _logger.warning(
+        'Desktop pickBackupFile channel unavailable',
+        error,
+        stackTrace,
+      );
+      return const Left(FilePickerFailure.unavailable);
+    } on PlatformException catch (error, stackTrace) {
+      _logger.warning('Failed to pick backup file', error, stackTrace);
+      return const Left(FilePickerFailure.unavailable);
     }
   }
 }

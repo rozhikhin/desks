@@ -31,13 +31,13 @@
 * [openspec/specs/kanban/boards.md](openspec/specs/kanban/boards.md) — доски, палитра, диалоги, удаление.
 * [openspec/specs/kanban/lists.md](openspec/specs/kanban/lists.md) — колонки, перестановка, правила владения.
 * [openspec/specs/kanban/cards.md](openspec/specs/kanban/cards.md) — карточки, превью описаний, перетаскивание.
-* [openspec/specs/settings/spec.md](openspec/specs/settings/spec.md) — главное меню, «О программе», ссылка на документацию, экран `/settings` и резервное копирование БД с политикой срока хранения.
+* [openspec/specs/settings/spec.md](openspec/specs/settings/spec.md) — главное меню, «О программе», ссылка на документацию, экран `/settings`, резервное копирование БД с политикой срока хранения и восстановление БД из резервной копии.
 * [openspec/specs/use_cases.md](openspec/specs/use_cases.md) — платформо-независимые контракты команд и запросов, каталог ошибок и HTTP-статусы.
 * [openspec/specs/data_model.md](openspec/specs/data_model.md) — ER-диаграмма, портативный SQL-контракт и сравнение SQLite / PostgreSQL / MySQL.
 * [openspec/fixtures/](openspec/fixtures/) — кросс-стековые JSON-фикстуры для валидации и `ordering`.
 * [openspec/platforms/linux_flutter.md](openspec/platforms/linux_flutter.md) — профиль текущей десктопной платформы (Ubuntu / Flutter / SQLite / GNOME Keyring).
 * [openspec/platforms/web_symfony.md](openspec/platforms/web_symfony.md) — профиль целевой веб-платформы (PHP Symfony / Doctrine / PostgreSQL / Turbo).
-* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–5 (`T-01…T-26`) с командами проверки и шпаргалкой по сложным узлам.
+* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–6 (`T-01…T-31`) с командами проверки и шпаргалкой по сложным узлам.
 * [openspec/changes/](openspec/changes/) — зафиксированные изменения контрактов (change proposals).
 * [openspec/roadmap.md](openspec/roadmap.md) — запланированные Post-MVP инициативы (не действующий контракт).
 * [desks_flutter.md](desks_flutter.md) — архитектура (DDD), контракты слоёв, схема БД, Style Guide, стратегия TDD и поэтапный план реализации (Этапы 0–4).

@@ -145,6 +145,16 @@
 ### `runStartupBackupIfEnabled() -> BackupResult? | BackupFailure`
 * **Действие:** загрузить настройки; если `isEnabled == false` или `backupOnStartup == false` -> вернуть `null` без побочных эффектов. Иначе выполнить тот же конвейер резервного копирования и очистки устаревших копий, что и `runManualBackup`, не прерывая запуск приложения при сбое.
 
+### `restoreFromBackup(backupFilePath: string) -> RestoreResult | BackupFailure`
+* **Валидация (до обращения к файловой системе):**
+  1. `backupFilePath` после `trim`: непустая (иначе `emptyRestoreFilePath`), длина `<= 4096`, начинается с `/`, без `\u0000` (иначе `invalidRestoreFilePath`).
+* **Действие:**
+  1. Если уже выполняется резервное копирование -> `backupAlreadyInProgress`; если уже выполняется восстановление -> `restoreAlreadyInProgress`.
+  2. Проверить, что путь (с учётом канонизации и симлинков) не совпадает с активным `app.db` (иначе `cannotRestoreFromActiveDatabase`).
+  3. Вне главного UI-изолята: проверить существование (`restoreFileNotFound`), тип/доступность (`restoreFileNotAccessible`), непустоту и целостность (`PRAGMA quick_check`), `PRAGMA user_version` (`1..latestSchemaVersion`; выше -> `unsupportedBackupSchemaVersion`), таблицы/колонки Desks и `PRAGMA foreign_key_check` (иначе `invalidBackupFile`), скопировать через SQLite Online Backup API во временный `.tmp` (`0600`).
+  4. При `user_version < latestSchemaVersion` мигрировать `.tmp` до актуальной схемы и повторно верифицировать.
+  5. Сохранить защитную копию текущей `app.db` (`app.db.pre-restore-<UTC>`), выполнить атомарную замену с удалением старых sidecar-файлов и живой перезагрузкой (или откатом из `pre-restore` при ошибке замены -> `restoreFailed`).
+
 ---
 
 ## 5. Каталог ошибок и соответствие HTTP-статусам (для веб-адаптера)
@@ -176,3 +186,12 @@
 | `BackupFailure.backupAlreadyInProgress` | Резервное копирование уже выполняется | `409` |
 | `BackupFailure.backupFailed` | Не удалось создать резервную копию базы данных | `500` |
 | `BackupFailure.databaseFailure` | Не удалось сохранить или прочитать настройки | `500` |
+| `BackupFailure.emptyRestoreFilePath` | Укажите файл резервной копии | `422` |
+| `BackupFailure.invalidRestoreFilePath` | Укажите корректный абсолютный путь к файлу | `422` |
+| `BackupFailure.restoreFileNotFound` | Выбранный файл резервной копии не найден | `404` |
+| `BackupFailure.restoreFileNotAccessible` | Не удалось прочитать выбранный файл резервной копии | `500` |
+| `BackupFailure.cannotRestoreFromActiveDatabase` | Нельзя восстановить базу данных из текущего рабочего файла | `422` |
+| `BackupFailure.invalidBackupFile` | Выбранный файл не является корректной резервной копией Desks | `422` |
+| `BackupFailure.unsupportedBackupSchemaVersion` | Резервная копия создана более новой версией Desks. Обновите приложение. | `422` |
+| `BackupFailure.restoreAlreadyInProgress` | Восстановление базы данных уже выполняется | `409` |
+| `BackupFailure.restoreFailed` | Не удалось восстановить базу данных из резервной копии | `500` |

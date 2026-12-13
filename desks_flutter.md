@@ -18,7 +18,7 @@
 ```text
 openspec/
 ├── project.md                 # Продуктовый устав, границы MVP, правила переносимости
-├── tasks.md                   # Разбивка Этапов 0–4 и последующих задач (T-01…T-21) с командами проверки
+├── tasks.md                   # Разбивка Этапов 0–6 (T-01…T-31) с командами проверки
 ├── roadmap.md                 # Запланированные Post-MVP инициативы (не действующий контракт)
 ├── changes/                   # Предложения об изменении принятых контрактов
 ├── fixtures/                  # Кросс-стековые тест-векторы (validation_vectors.json, ordering_vectors.json)
@@ -36,7 +36,7 @@ openspec/
     │   ├── lists.md           # Колонки, перестановка, правила владения, диалоги
     │   └── cards.md           # Карточки, превью описания, диалоги, перетаскивание
     └── settings/
-        └── spec.md            # Главное меню, «О программе», ссылка на документацию, /settings и бэкап БД
+        └── spec.md            # Главное меню, «О программе», ссылка на документацию, /settings, бэкап и восстановление БД
 ```
 
 Изменения уже принятых контрактов оформляются в `openspec/changes/` до правки кода и затем синхронизируются с `openspec/project.md`, `openspec/specs/` и соответствующим `openspec/platforms/*.md`.
@@ -72,19 +72,19 @@ openspec/
 
 1. **`auth`** — регистрация, вход, выход, восстановление сессии при старте.
 2. **`kanban`** — доски, колонки, карточки, порядок, перетаскивание.
-3. **`settings`** — главное меню приложения, диалог «О программе», переход к документации на GitHub, экран `/settings`, хранение настроек резервного копирования и выполнение ручного/стартового бэкапа SQLite с политикой срока хранения.
-4. **`core`** — `UniqueId`, базовые ошибки, метаданные `AppInfo`, нативный GTK3-канал `ru.itwk.desks/desktop`, bootstrap/база, роутер, тема.
+3. **`settings`** — главное меню приложения, диалог «О программе», переход к документации на GitHub, экран `/settings`, хранение настроек резервного копирования, выполнение ручного/стартового бэкапа SQLite с политикой срока хранения и безопасное восстановление БД из резервной копии (на `/settings` и на `DatabaseFatalErrorApp`).
+4. **`core`** — `UniqueId`, базовые ошибки, метаданные `AppInfo`, нативный GTK3-канал `ru.itwk.desks/desktop` (`openUrl`, `pickDirectory`, `pickBackupFile`), bootstrap/база, `AppReloadController`, роутер, тема.
 
 ### Слои
 
 1. **Domain.** Не зависит от Flutter и SQLite. Допустимы `fpdart` и `freezed`.
-   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath`, `RetentionDays` (`1..3650`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
-   * Сущности и агрегаты: `User`, `Board`, `BoardList`, `KanbanCard`, `BoardDetail` (`Board board`, `List<BoardListWithCards> lists`), `BackupSettings`, `BackupResult`, а также чистая доменная политика `BackupFilenamePolicy`.
-   * Репозитории и порты: `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
+   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath`, `BackupFilePath`, `RetentionDays` (`1..3650`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
+   * Сущности и агрегаты: `User`, `Board`, `BoardList`, `KanbanCard`, `BoardDetail`, `BackupSettings`, `BackupResult`, `RestoreResult`, а также чистая доменная политика `BackupFilenamePolicy`.
+   * Репозитории и порты: `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `IBackupRestorer` (и `UnconfiguredBackupRestorer`), результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
    * Ошибки: `AuthFailure`, `KanbanFailure`, `BackupFailure`.
-2. **Application.** Связные сервисы (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) собирают value objects и вызывают порты/репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся.
-3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
-4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики. Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются.
+2. **Application.** Связные сервисы (`AuthService`, `BoardsService`, `BoardDetailService`, `BackupService`) собирают value objects и вызывают порты/репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся; слой не импортирует `infrastructure/`.
+3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `AppReloadController` (независимый от feature-слоёв, получает колбэки DI из `createAppReloadController` в `injection.dart`), `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK, жёстких ссылок и staging в `Isolate.run`, фоновая миграция `v1 → v2` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго через `readOnly` или побайтово вместе с sidecars, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев. Исключения базы и хранилища переводятся в типизированные `Failure`.
+4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики и побочных эффектов (`SnackBar` и навигация управляются через слушатели и посткадровые колбэки). Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. `FatalRestoreCard` изолирован в `features/settings/presentation/`, чтобы `DatabaseFatalErrorApp` оставался в `core/` без циклических импортов. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются.
 
 ### Контракты Application-слоя и `IKanbanRepository`
 
@@ -121,13 +121,16 @@ openspec/
 * `reorderLists` и `moveCard` принимают `targetIndex` (не предвычисленный `position` из UI): чтение актуальных соседей без переносимого элемента, проверка зазора `< 0.001`, перенумерация (всех элементов контейнера, **кроме переносимого**, с последующим пересчётом позиции переносимого) и запись выполняются в одной SQLite-транзакции (детали — в `openspec/specs/kanban/ordering.md`).
 * Матрица ошибок владения единая во всех операциях: чужая или отсутствующая доска (`boardId`) -> `boardNotFound`; отсутствующая или принадлежащая другой доске колонка (`listId` / `targetListId`) -> `listNotFound`; отсутствующая или не принадлежащая доске карточка (`cardId`) -> `cardNotFound`.
 
-`BackupService` (сериализует операции резервного копирования и публикует `statusStream`):
+`BackupService` (сериализует операции резервного копирования и восстановления и публикует `statusStream`):
 
 * `Stream<BackupRunStatus> get statusStream` / `BackupRunStatus get currentStatus` — состояние последнего запуска (`idle`, `running`, `succeeded`, `failed` с триггером `manual` или `startup`)
+* `bool get isRunning` / `bool get isRestoring` — взаимное исключение операций бэкапа и восстановления
 * `loadSettings()` -> `Future<Either<BackupFailure, BackupSettings>>`
 * `saveSettings({required bool isEnabled, required String directoryPath, required bool backupOnStartup, required String retentionDaysInput})` -> `Future<Either<BackupFailure, BackupSettings>>`
 * `runManualBackup()` -> `Future<Either<BackupFailure, BackupResult>>` (возвращает `backupDisabled`, если главный чекбокс снят)
 * `runStartupBackupIfEnabled()` -> `Future<Either<BackupFailure, Option<BackupResult>>>` (запускается в фоне из `main.dart` только при `isEnabled && backupOnStartup`)
+* `validateRestoreFilePath(String raw)` -> `Either<BackupFailure, BackupFilePath>`
+* `restoreFromBackup(String backupFilePath)` -> `Future<Either<BackupFailure, RestoreResult>>`
 * `dispose()` -> `Future<void>`
 
 ### Структура папок
@@ -135,14 +138,14 @@ openspec/
 ```text
 lib/
 ├── main.dart
-├── app.dart                   # DesksApp (MultiRepositoryProvider, AuthBloc, MaterialApp.router)
+├── app.dart                   # DesksApp (AppReloadHost, MultiRepositoryProvider, AuthBloc, MaterialApp.router)
 ├── core/
 │   ├── config/                # AppInfo (версия из pubspec.yaml, GitHub URL документации)
 │   ├── di/
-│   ├── database/              # DatabaseBootstrap, AppDatabase (Drift v2), таблицы, фатальный экран
+│   ├── database/              # DatabaseBootstrap, AppReloadController, AppDatabase (Drift v2), таблицы, фатальный экран
 │   ├── domain/                # ValueObject, UniqueId, Failure
 │   ├── logging/               # AppLogger (ротация в XDG state и редактирование секретов)
-│   ├── platform/              # IExternalUrlLauncher, IDirectoryPicker, MethodChannelDesktopPlatform
+│   ├── platform/              # IExternalUrlLauncher, IDirectoryPicker, IBackupFilePicker, MethodChannelDesktopPlatform
 │   ├── router/                # GoRouter, редирект по AuthBloc, fallback неизвестных маршрутов
 │   └── theme/
 ├── features/
@@ -157,10 +160,10 @@ lib/
 │   │   ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
 │   │   └── presentation/      # BoardsBloc, BoardDetailBloc (sequential), DialogActionCubit, диалоги, доска
 │   └── settings/
-│       ├── domain/            # BackupDirectoryPath, RetentionDays, BackupSettings, BackupFilenamePolicy, BackupFailure
-│       ├── application/       # BackupService (manual + startup backup, statusStream)
-│       ├── infrastructure/    # SettingsDao, SqliteBackupSettingsRepository, SqliteBackupExecutor (Isolate.run)
-│       └── presentation/      # BackupSettingsCubit, SettingsPage, AppMenuButton, AboutAppDialog, failure mapper
+│       ├── domain/            # BackupDirectoryPath, BackupFilePath, RetentionDays, BackupSettings, BackupResult, RestoreResult, BackupFilenamePolicy, BackupFailure, IBackupRestorer, UnconfiguredBackupRestorer
+│       ├── application/       # BackupService (manual/startup backup + restore, statusStream)
+│       ├── infrastructure/    # SettingsDao, SqliteBackupSettingsRepository, SqliteBackupExecutor, SqliteBackupRestorer
+│       └── presentation/      # BackupSettingsCubit, SettingsPage, RestoreConfirmDialog, FatalRestoreCard, AppMenuButton, AboutAppDialog, failure mapper
 drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json, drift_schema_v2.json) для SchemaVerifier
 test/
 ├── core/
@@ -189,7 +192,7 @@ test/
 | `/register` | регистрация | неавторизованный; email, пароль, повтор пароля |
 | `/boards` | список досок | авторизованный; сетка досок, создание/переименование/удаление досок, «Выйти», меню |
 | `/boards/:boardId` | канбан-доска | авторизованный; переименование/удаление открытой доски в `AppBar`, горизонтальные колонки, CRUD и DnD колонок и карточек, меню |
-| `/settings` | настройки | авторизованный; раздел «Резервное копирование» (включение, каталог, запуск при старте, срок хранения, ручной запуск) |
+| `/settings` | настройки | авторизованный; раздел «Резервное копирование» и раздел «Восстановление из резервной копии» |
 
 Редиректы (включая неизвестные маршруты) и все сценарии Auth заданы в `openspec/specs/auth/spec.md`. Чужая или отсутствующая доска на `/boards/:boardId` (или удаление открытой доски) возвращает пользователя на `/boards`.
 
