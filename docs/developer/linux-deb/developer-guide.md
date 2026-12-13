@@ -1,7 +1,7 @@
 # Desks — Руководство разработчика
 
 **Платформа:** Linux Desktop (`.deb` — Ubuntu 22.04 / 24.04 LTS, `x64`, Flutter Linux)  
-**Актуальная версия приложения:** `1.3.1+7` (схема БД: `schemaVersion = 3`)  
+**Актуальная версия приложения:** `1.4.0+8` (схема БД: `schemaVersion = 4`)  
 **SDK:** Flutter `>=3.50.0 <4.0.0`, Dart `^3.14.0`
 
 ---
@@ -91,7 +91,7 @@ flutter run -d linux
 │   ├── screenshots/linux-deb/  # Реальные скриншоты Flutter UI (Linux .deb)
 │   ├── user/linux-deb/         # Руководство пользователя (.md и .pdf)
 │   └── developer/linux-deb/    # Руководство разработчика (.md и .pdf)
-├── drift_schemas/              # Эталонные снимки схемы БД (drift_schema_v1.json, v2.json, v3.json)
+├── drift_schemas/              # Эталонные снимки схемы БД (drift_schema_v1.json .. v4.json)
 ├── assets/
 │   └── fonts/                  # GolosText-{Regular,Medium,SemiBold,Bold}.ttf (static) + OFL-GolosText.txt
 ├── lib/
@@ -99,7 +99,7 @@ flutter run -d linux
 │   ├── app.dart                # DesksApp (AppReloadHost, Providers, AuthBloc, MaterialApp.router)
 │   ├── core/
 │   │   ├── config/             # AppInfo (версия из pubspec.yaml, GitHub URL документации)
-│   │   ├── database/           # AppDatabase (v3), tables, DatabaseBootstrap, AppReloadController, FatalErrorApp
+│   │   ├── database/           # AppDatabase (v4), tables, DatabaseBootstrap, AppReloadController, FatalErrorApp
 │   │   ├── di/                 # injection.dart (ручная регистрация GetIt)
 │   │   ├── domain/             # UniqueId, ValueObject, Failure, ValueFailure
 │   │   ├── logging/            # AppLogger (ротация и редактирование секретов)
@@ -121,17 +121,17 @@ flutter run -d linux
 
 1. **`domain/` (чистый Dart):** запрещены импорты `package:flutter/...`, `dart:io` и `drift`. Разрешены `fpdart` и `freezed`.
    * **Value Objects:** `UniqueId`, `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath` (абсолютный путь Linux `1..4096`), `BackupFilePath` (`1..4096`), `RetentionDays` (`1..3650`, default `30`).
-   * **Сущности и политики:** `User`, `Board`, `BoardList`, `KanbanCard`, `BoardDetail`, `BackupSettings`, `BackupResult`, `RestoreResult`, `PositionCalculator`, `BackupFilenamePolicy`.
+   * **Сущности и политики:** `User`, `Board`, `BoardList`, `KanbanCard`, `BoardDetail`, `BoardWithLists`, `BackupSettings`, `BackupResult`, `RestoreResult`, `PositionCalculator`, `BackupFilenamePolicy`.
    * **Порты и ошибки:** `IAuthRepository`, `IKanbanRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `IBackupRestorer` (включая `UnconfiguredBackupRestorer`), `AuthFailure`, `KanbanFailure`, `BackupFailure`.
 2. **`application/` (четыре связных сервиса, без импортов `infrastructure/`):**
    * `AuthService` — `register`, `login`, `getCurrentUser`, `logout`, `dispose`, broadcast-поток `sessionChanges`, сериализация операций с сессией.
-   * `BoardsService` — `watchBoards`, `createBoard`, `renameBoard`, `updateBoardColor`, `deleteBoard`.
-   * `BoardDetailService` — `watchBoard`, `createList`, `renameList`, `updateListColor`, `deleteList`, `reorderLists`, `createCard`, `updateCard`, `updateCardColor`, `deleteCard`, `moveCard`.
+   * `BoardsService` — `watchBoards`, `createBoard`, `renameBoard`, `updateBoardColor`, `deleteBoard`, `reorderBoards`.
+   * `BoardDetailService` — `watchBoard`, `listBoardsWithLists`, `createList`, `renameList`, `updateListColor`, `deleteList`, `reorderLists`, `createCard`, `updateCard`, `updateCardColor`, `deleteCard`, `moveCard`, `moveCardToBoard`, `copyCard`.
    * `BackupService` — `loadSettings`, `saveSettings`, `runManualBackup`, `runStartupBackupIfEnabled`, `validateRestoreFilePath`, `restoreFromBackup`, `statusStream` (`BackupRunStatus`), взаимное исключение операций (`isRunning` / `isRestoring`), `dispose`.
-3. **`infrastructure/`:** `AppDatabase`, `DatabaseBootstrap`, `AppReloadController` (независим от feature-модулей: принимает колбэки из `createAppReloadController` в `injection.dart`), `UsersDao`, `KanbanDao`, `SettingsDao`, `PasswordHasher`, `SecureSessionStorage`, `SqliteAuthRepository`, `SqliteKanbanRepository`, `SqliteBackupSettingsRepository`, `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK и жёстких ссылок `dev:inode` в `Isolate.run`, фоновая миграция `v1 / v2 → v3` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго в `readOnly` или побайтово с sidecar-файлами, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`. Все исключения SQLite, ФС и `libsecret` перехватываются и переводятся в типизированные `Failure`.
+3. **`infrastructure/`:** `AppDatabase`, `DatabaseBootstrap`, `AppReloadController` (независим от feature-модулей: принимает колбэки из `createAppReloadController` в `injection.dart`), `UsersDao`, `KanbanDao`, `SettingsDao`, `PasswordHasher`, `SecureSessionStorage`, `SqliteAuthRepository`, `SqliteKanbanRepository`, `SqliteBackupSettingsRepository`, `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK и жёстких ссылок `dev:inode` в `Isolate.run`, фоновая миграция `v1 / v2 / v3 → v4` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго в `readOnly` или побайтово с sidecar-файлами, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`. Все исключения SQLite, ФС и `libsecret` перехватываются и переводятся в типизированные `Failure`.
 4. **`presentation/`:**
    * `AuthBloc`, `LoginFormCubit`, `RegisterFormCubit`.
-   * `BoardsBloc`, `BoardDetailBloc` (`sequential()`), `DialogActionCubit`, `ColorPickerDialog`.
+   * `BoardsBloc` (`sequential()`), `BoardDetailBloc` (`sequential()`), `DialogActionCubit`, `ColorPickerDialog`, `CardTransferDialog`.
    * `BackupSettingsCubit`, `SettingsPage`, `RestoreConfirmDialog`, `FatalRestoreCard`, `AppMenuButton`, `AboutAppDialog`, `DesksApp` (`AppReloadHost`), `DatabaseFatalErrorApp` (с опциональным `restoreSectionBuilder` без циклических импортов).
    * `GoRouter` (`lib/core/router/app_router.dart`): маршруты `/splash`, `/login`, `/register`, `/boards`, `/boards/:boardId`, `/settings` (защищённый) с валидацией UUID `boardId` и fallback неизвестных путей.
    * Мапперы `auth_failure_mapper.dart`, `kanban_failure_mapper.dart` и `backup_failure_mapper.dart`: переводят `Failure` 1-в-1 в русские строки из `openspec/specs/`. UI **никогда** не парсит тексты исключений, не ставит `TextField.maxLength` и не выполняет побочных эффектов в `build()`.
@@ -153,7 +153,7 @@ flutter run -d linux
 
 ## 4. База данных, `DatabaseBootstrap` и миграции
 
-### Логическая и физическая схема (`schemaVersion = 3`)
+### Логическая и физическая схема (`schemaVersion = 4`)
 
 ![ER-диаграмма модели данных Desks](../../assets/diagrams/data-model-er.png)
 
@@ -165,7 +165,8 @@ flutter run -d linux
 * Ограничения `UNIQUE` на `position` намеренно нет — детерминированный порядок гарантирует тай-брейк `id ASC`.
 * Синглтон-таблица `backup_settings` (`CHECK (id = 1)`, `CHECK (retention_days >= 1 AND retention_days <= 3650)`) добавлена транзакционной миграцией `v1 → v2` без изменения пользовательских таблиц.
 * Транзакционная миграция `v2 → v3` добавила опциональную колонку `color_hex TEXT NULL` с `CHECK (color_hex IS NULL OR color_hex IN (...))` в таблицы `board_lists` и `cards` (`ALTER TABLE ... ADD COLUMN`) без потери данных.
-* Единый источник версии схемы — `AppDatabase.latestSchemaVersion` (`3`). Эталонные снимки хранятся в `drift_schemas/drift_schema_v1.json`, `drift_schemas/drift_schema_v2.json` и `drift_schemas/drift_schema_v3.json`.
+* Транзакционная миграция `v3 → v4` добавила колонку `position REAL NOT NULL` (`position > 0`) и индекс `idx_boards_owner_pos ON boards(owner_id, position)` в таблицу `boards`, проставив существующим доскам каждого пользователя позиции `1024.0, 2048.0, ...` в каноническом порядке `created_at DESC, id ASC`, и удалила устаревший индекс `idx_boards_owner_created`.
+* Единый источник версии схемы — `AppDatabase.latestSchemaVersion` (`4`). Эталонные снимки хранятся в `drift_schemas/drift_schema_v1.json`, `drift_schemas/drift_schema_v2.json`, `drift_schemas/drift_schema_v3.json` и `drift_schemas/drift_schema_v4.json`.
 
 ### Жизненный цикл запуска (`buildRootApp` и `DatabaseBootstrap`)
 
@@ -207,7 +208,7 @@ flutter run -d linux
   * В начало → `first / 2.0`.
   * Между соседями → `(left + right) / 2.0`.
 * **Перенумерация:** если кандидат не конечен, `<= 0` или расстояние до левого/правого соседа `< 0.001` (в частности, при вставке в начало, когда `first < 0.002`), в **той же SQLite-транзакции** все элементы контейнера (кроме перемещаемого) перенумеровываются с шагом `1024.0` (`1024.0, 2048.0, 3072.0, ...`) в порядке `position ASC, id ASC`, после чего позиция перемещаемого элемента пересчитывается по новой сетке.
-* **Транзакционность и очередь:** `reorderLists` и `moveCard` принимают целочисленный `targetIndex` (никогда не предвычисленный `position` из UI). В `BoardDetailBloc` события перестановки обрабатываются трансформером `sequential()`, а параллельные обновления `watchBoard` корректно согласуются с оптимистичным состоянием и откатом при ошибке.
+* **Транзакционность и очередь:** `reorderBoards`, `reorderLists` и `moveCard` принимают целочисленный `targetIndex` (никогда не предвычисленный `position` из UI); `moveCardToBoard` и `copyCard` атомарно рассчитывают позицию вставки в конец целевой колонки. В `BoardsBloc` и `BoardDetailBloc` события перестановки обрабатываются трансформером `sequential()`, а параллельные обновления потоков `watchBoards`/`watchBoard` корректно согласуются с оптимистичным состоянием и откатом при ошибке.
 * **Единая матрица владения:** чужая/отсутствующая доска → `boardNotFound`; колонка другой доски → `listNotFound`; карточка другой доски → `cardNotFound`.
 
 ### Аутентификация, криптография и сессии
@@ -223,7 +224,7 @@ flutter run -d linux
 * **Безопасность, права и изоляция:** `SqliteBackupExecutor` выполняется в `Isolate.run(...)`, открывает исходный `app.db` в `OpenMode.readOnly` с `PRAGMA busy_timeout = 5000`, создаёт уникальный временный файл `<target>.<pid>.<nonce>.tmp` (`exclusive: true`) и ограничивает его правами `0600` до записи данных, копирует через `source.backup(dest)`, проверяет `.tmp` через `PRAGMA quick_check == 'ok'` и атомарно переименовывает его в `<prefix>-YYYYMMDDTHHMMSSZ.db` (`desks-backup` в Release, `desks-dev-backup` в Debug/Profile). Вновь создаваемые каталоги резервных копий получают права `0700` (права уже существующих каталогов не меняются); на non-POSIX ФС (FAT32/exFAT/NTFS) сбой `chmod` логируется предупреждением без прерывания бэкапа. Ошибки `FileSystemException` классифицируются по `osError.errorCode` (`EPERM`/`ENOENT`/`EACCES`/`ENOTDIR`/`EROFS` → `directoryNotAccessible`, прочие, например `ENOSPC`, → `backupFailed`).
 * **Политика хранения (`BackupFilenamePolicy`):** удаление устаревших копий (`timestamp < nowUtc - retentionDays`) выполняется строго **после** успешного создания новой копии и затрагивает только файлы своего префикса; при сбое копирования старые копии не трогаются, а `.tmp`-артефакты удаляются.
 * **Синхронизация, главный переключатель и строгий ручной запуск:** в `BackupService` перечисление `_ActiveOperation` (`none` / `backup` / `restore`) выставляется синхронно до первого `await` (и снимается в `finally`), исключая гонку между `runStartupBackupIfEnabled()`, `runManualBackup()` и `restoreFromBackup()`. При `isEnabled == false` поля и кнопка ручного бэкапа отключены в UI, а `BackupService` блокирует и ручной (`BackupFailure.backupDisabled`), и стартовый (`Right(None())`) запуск. Кнопка **«Создать резервную копию сейчас»** работает строго по уже сохранённым настройкам: пока `BackupSettingsState.hasUnsavedChanges == true`, кнопка отключена, а `BackupSettingsCubit.runManualBackup()` не выполняет неявного сохранения. При `isEnabled && backupOnStartup` `main.dart` запускает `unawaited(sl<BackupService>().runStartupBackupIfEnabled())` после успешного открытия БД и регистрации DI.
-* **Восстановление БД (`SqliteBackupRestorer` и `AppReloadController`):** раздел восстановления на `/settings` доступен при любом состоянии главного чекбокса (и дополнительно встроен в `DatabaseFatalErrorApp` через `FatalRestoreCard`, за исключением `DatabaseOpenFailed` при блокировке файла). В `Isolate.run(...)` проверяется канонизированный путь (отклоняется активный `app.db`, симлинки и жёсткие ссылки `dev:inode`), файл открывается в `OpenMode.readOnly` с `PRAGMA query_only = ON`, проверяются `PRAGMA quick_check`, `PRAGMA user_version` (`1..latestSchemaVersion`), структура таблиц/колонок Desks, отсутствие посторонних `TRIGGER` / `VIEW` и `PRAGMA foreign_key_check`, после чего снимок копируется через SQLite Online Backup API в `$dbPath.restore.<pid>.<nonce>.tmp` (`0600`). Копии схем `v1` и `v2` предварительно мигрируют до `v3` на `.tmp`-файле через `NativeDatabase.createInBackground`. Перед подменой текущая `app.db` сохраняется в `app.db.pre-restore-<UTC>` (`0600`): через `OpenMode.readOnly` Online Backup API для валидной БД без горячего журнала или побайтово вместе с sidecar-файлами (`-journal`, `-wal`, `-shm`) для повреждённой/пустой БД или базы с горячим журналом (`readWrite` к повреждённому файлу не применяется). Затем `AppReloadController` размонтирует дерево `DesksApp` с экраном прогресса, вызывает `sl.reset()` (переживая его без `dispose`), берёт `FileLock.exclusive` на существующий `app.db`, удаляет старые sidecars (`-journal`, `-wal`, `-shm`, `migration-in-progress-*`), атомарно переименовывает `.tmp` в `app.db`, запускает `DatabaseBootstrap.prepare` и колбэки регистрации DI и инициирует только `AuthEvent.started()` (строго без `runStartupBackupIfEnabled()`). При сбое автоматически откатывает `app.db` (и sidecars, либо удаляет подменённый файл при отсутствии исходного) и показывает `SnackBar` с ошибкой на перемонтированном UI или переводит в `DatabaseFatalErrorApp` с сохранением `logPath` и `FatalRestoreCard`.
+* **Восстановление БД (`SqliteBackupRestorer` и `AppReloadController`):** раздел восстановления на `/settings` доступен при любом состоянии главного чекбокса (и дополнительно встроен в `DatabaseFatalErrorApp` через `FatalRestoreCard`, за исключением `DatabaseOpenFailed` при блокировке файла). В `Isolate.run(...)` проверяется канонизированный путь (отклоняется активный `app.db`, симлинки и жёсткие ссылки `dev:inode`), файл открывается в `OpenMode.readOnly` с `PRAGMA query_only = ON`, проверяются `PRAGMA quick_check`, `PRAGMA user_version` (`1..latestSchemaVersion`), структура таблиц/колонок Desks (включая `boards.position` при `v >= 4`), отсутствие посторонних `TRIGGER` / `VIEW` и `PRAGMA foreign_key_check`, после чего снимок копируется через SQLite Online Backup API в `$dbPath.restore.<pid>.<nonce>.tmp` (`0600`). Копии схем `v1`, `v2` и `v3` предварительно мигрируют до `v4` на `.tmp`-файле через `NativeDatabase.createInBackground`. Перед подменой текущая `app.db` сохраняется в `app.db.pre-restore-<UTC>` (`0600`): через `OpenMode.readOnly` Online Backup API для валидной БД без горячего журнала или побайтово вместе с sidecar-файлами (`-journal`, `-wal`, `-shm`) для повреждённой/пустой БД или базы с горячим журналом (`readWrite` к повреждённому файлу не применяется). Затем `AppReloadController` размонтирует дерево `DesksApp` с экраном прогресса, вызывает `sl.reset()` (переживая его без `dispose`), берёт `FileLock.exclusive` на существующий `app.db`, удаляет старые sidecars (`-journal`, `-wal`, `-shm`, `migration-in-progress-*`), атомарно переименовывает `.tmp` в `app.db`, запускает `DatabaseBootstrap.prepare` и колбэки регистрации DI и инициирует только `AuthEvent.started()` (строго без `runStartupBackupIfEnabled()`). При сбое автоматически откатывает `app.db` (и sidecars, либо удаляет подменённый файл при отсутствии исходного) и показывает `SnackBar` с ошибкой на перемонтированном UI или переводит в `DatabaseFatalErrorApp` с сохранением `logPath` и `FatalRestoreCard`.
 
 ### Linux GTK Runner, нативный канал и диагностическое логирование
 
@@ -258,7 +259,7 @@ dart run build_runner build --delete-conflicting-outputs
 | Domain & Fixtures | `test/core/`, `test/features/*/domain/` | Value Objects, `PositionCalculator`, кросс-стековые JSON-векторы (`openspec_fixtures_test.dart`) |
 | Application | `test/features/*/application/` | Сервисы (`mocktail`), порядок валидации, сериализация сессии, матрица владения |
 | Infrastructure & DB | `test/core/database/`, `test/features/*/infrastructure/` | Drift DAO (`NativeDatabase.memory()`), `DatabaseBootstrap` на реальных файлах, `SchemaVerifier`, `PasswordHasher`, фейк `ISessionStorage` |
-| Presentation | `test/features/*/presentation/`, `test/app_test.dart` | `bloc_test` для всех BLoC/Cubit, widget-тесты страниц, 7 диалогов, DnD, редиректы `GoRouter` |
+| Presentation | `test/features/*/presentation/`, `test/app_test.dart` | `bloc_test` для всех BLoC/Cubit, widget-тесты страниц, 9 диалогов, DnD досок/колонок/карточек, редиректы `GoRouter` |
 | Integration (E2E) | `integration_test/app_test.dart` | Сквозные сценарии на Linux с реальным `dbus-run-session` |
 
 ### Полный чеклист проверок перед слиянием в `main`
@@ -297,7 +298,7 @@ dbus-run-session -- flutter test -d linux integration_test/
 
 Что делает `tool/build_deb.sh`:
 
-1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.3.1`).
+1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.4.0`).
 2. Запускает `flutter build linux --release --dart-define="DESKS_APP_VERSION=${VERSION}"` (если не передан `--skip-build`) и проверяет наличие `desks` и `lib/libsqlite3.so`.
 3. Автоматически вычисляет минимально требуемую версию `libc6 (>= ...)` через `readelf -V` по ELF-бинарникам.
 4. Генерирует `DEBIAN/control`, `DEBIAN/postinst`, `DEBIAN/postrm`, ярлык `/usr/share/applications/ru.itwk.desks.desktop` и включает иконки `ru.itwk.desks.svg` и `ru.itwk.desks.png`.
@@ -308,19 +309,19 @@ dbus-run-session -- flutter test -d linux integration_test/
 ### Git-workflow и публикация релизов
 
 1. Каждая новая версия разрабатывается в отдельной ветке от `main` (`feat/<name>`, `fix/<name>`, `release/<version>`).
-2. Перед релизом обновите версию в `pubspec.yaml` (например, `1.3.1+7`), заполните секцию в `CHANGELOG.md` (дата, изменения, заметки о `schemaVersion`), обновите всю документацию (`.md`, скриншоты при изменении UI и `.pdf`) и пройдите полный прогон проверок.
+2. Перед релизом обновите версию в `pubspec.yaml` (например, `1.4.0+8`), заполните секцию в `CHANGELOG.md` (дата, изменения, заметки о `schemaVersion`), обновите всю документацию (`.md`, скриншоты при изменении UI и `.pdf`) и пройдите полный прогон проверок.
 3. После слияния в `main` создайте аннотированный git-тег и опубликуйте релиз (готовые `.deb` **никогда не коммитятся в git**):
 
 ```bash
 git checkout main
-git tag -a "v1.3.1" -m "Release 1.3.1"
-git push origin "v1.3.1"
+git tag -a "v1.4.0" -m "Release 1.4.0"
+git push origin "v1.4.0"
 
 ./tool/build_deb.sh
-gh release create "v1.3.1" \
-  build/deb/desks_1.3.1_amd64.deb \
-  build/deb/desks_1.3.1_amd64.deb.sha256 \
-  --title "Desks v1.3.1" \
+gh release create "v1.4.0" \
+  build/deb/desks_1.4.0_amd64.deb \
+  build/deb/desks_1.4.0_amd64.deb.sha256 \
+  --title "Desks v1.4.0" \
   --notes-file RELEASE_NOTES.md
 ```
 
@@ -357,7 +358,7 @@ docs/
 
 | Задача | Команда | Результат |
 | --- | --- | --- |
-| Перегенерировать все 19 реальных скриншотов UI (Linux `.deb`, со встроенным шрифтом `GolosText` через `FontLoader`) | `flutter test tool/capture_screenshots_test.dart` | `docs/screenshots/linux-deb/*.png` |
+| Перегенерировать все 22 реальных скриншота UI (Linux `.deb`, со встроенным шрифтом `GolosText` через `FontLoader`) | `flutter test tool/capture_screenshots_test.dart` | `docs/screenshots/linux-deb/*.png` |
 | Перегенерировать диаграммы архитектуры и БД | `python3 tool/generate_diagrams.py` | `docs/assets/diagrams/*.png` |
 | Пересобрать все `.pdf` из `.md` | `python3 tool/build_docs_pdf.py` | `docs/{user,developer}/<platform>/*.pdf` |
 | Пересобрать диаграммы и все `.pdf` одной командой | `./tool/build_docs.sh` | Диаграммы + все `.pdf` |

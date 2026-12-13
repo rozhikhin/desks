@@ -119,8 +119,8 @@ def generate_architecture_diagram() -> Path:
             "1. Presentation Layer (Flutter UI + BLoC / Cubit)",
             [
                 ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/:boardId,\n/settings"),
-                ("State Management", "AuthBloc, BoardsBloc,\nBoardDetailBloc (sequential),\nBackupSettingsCubit, Dialogs"),
-                ("UI и маппинг ошибок", "Меню (доска/колонка/карточка),\nColorPickerDialog, бэкап,\nRestoreConfirmDialog, RU"),
+                ("State Management", "AuthBloc, BoardsBloc (seq),\nBoardDetailBloc (seq),\nBackupSettingsCubit, Dialogs"),
+                ("UI и маппинг ошибок", "Меню (доска/колонка/карточка),\nColorPicker/CardTransferDialog,\nбэкап, RestoreConfirmDialog"),
             ],
         ),
         (
@@ -132,7 +132,7 @@ def generate_architecture_diagram() -> Path:
             "2. Application Layer (Use-Case Services)",
             [
                 ("AuthService", "register, login, logout,\ngetCurrentUser,\nsessionChanges"),
-                ("Boards & BoardDetail", "watchBoards/watchBoard,\nCRUD, update*Color,\nreorderLists, moveCard"),
+                ("Boards & BoardDetail", "watch*, CRUD, update*Color,\nreorderBoards/Lists, moveCard,\nmoveCardToBoard, copyCard"),
                 ("BackupService", "load/saveSettings,\nrunManual/StartupBackup,\nrestoreFromBackup"),
             ],
         ),
@@ -144,7 +144,7 @@ def generate_architecture_diagram() -> Path:
             "#166534",
             "3. Domain Layer (Pure Dart — без Flutter и SQLite; fpdart + freezed)",
             [
-                ("Entities & Aggregates", "User, Board, List, Card,\nBoardDetail, BackupSettings,\nBackupResult, RestoreResult"),
+                ("Entities & Aggregates", "User, Board, List, Card,\nBoardDetail, BoardWithLists,\nBackupSettings/Result, Restore"),
                 ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, BoardColor, Position,\nPaths, Retention, Policy"),
                 ("Ports & Failures", "IAuth/IKanban/IBackup*,\nIBackupRestorer, AuthFailure,\nKanbanFailure, BackupFailure"),
             ],
@@ -155,9 +155,9 @@ def generate_architecture_diagram() -> Path:
             "#F1F5F9",
             "#475569",
             "#1E293B",
-            "4. Infrastructure & Core Layer (Linux Desktop / Drift v3 / GTK3)",
+            "4. Infrastructure & Core Layer (Linux Desktop / Drift v4 / GTK3)",
             [
-                ("SQLite & Backup/Restore", "AppDatabase (v3), Bootstrap,\nBackupExecutor & Restorer,\nAppReloadController (Isolate)"),
+                ("SQLite & Backup/Restore", "AppDatabase (v4), Bootstrap,\nBackupExecutor & Restorer,\nAppReloadController (Isolate)"),
                 ("Безопасность и сессия", "PasswordHasher (PBKDF2 100k\nв Isolate.run), GNOME Keyring\n(current_user_id / .dev)"),
                 ("Платформа Linux / GTK3", "AppLogger (XDG), GetIt, GTK\nsingle-instance, platform:\nopenUrl, pickDir, pickBackup"),
             ],
@@ -249,7 +249,7 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         30,
         18,
-        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 3)",
+        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 4)",
         width=width - 60,
         font="Noto Sans Bold 17.5",
         color="#0F172A",
@@ -283,9 +283,10 @@ def generate_er_diagram() -> Path:
                 ("FK", "owner_id", "→ users(id) CASCADE"),
                 ("", "title", "TEXT (1..100)"),
                 ("", "color_hex", "TEXT (#RRGGBB)"),
+                ("", "position", "REAL (> 0)"),
                 ("", "created_at", "INTEGER (UTC ms)"),
             ],
-            "IDX: (owner_id,\ncreated_at DESC)",
+            "IDX: (owner_id,\nposition ASC)",
         ),
         (
             "board_lists",
@@ -438,7 +439,7 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         36,
         469,
-        "Канонические сортировки: boards → created_at DESC, id ASC  |  board_lists & cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  миграции v1 → v2 → v3",
+        "Канонические сортировки: boards, board_lists, cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  миграции v1 → v2 → v3 → v4",
         width=width - 72,
         font="Noto Sans 9.4",
         color="#1E3A8A",
