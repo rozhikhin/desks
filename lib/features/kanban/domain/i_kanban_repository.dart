@@ -9,6 +9,7 @@ import 'package:desks/features/kanban/domain/card_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
+import 'package:desks/features/kanban/domain/today_board.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// Persistence for boards, columns, and cards.
@@ -27,10 +28,14 @@ abstract interface class IKanbanRepository {
   Stream<Either<KanbanFailure, List<Board>>> watchBoards(UniqueId ownerId);
 
   /// All boards owned by [ownerId] (`position ASC, id ASC`) and each board's
-  /// columns (`position ASC, id ASC`).
+  /// columns (`position ASC, id ASC`). Never includes the virtual «Сегодня».
   Future<Either<KanbanFailure, List<BoardWithLists>>> listBoardsWithLists(
     UniqueId ownerId,
   );
+
+  /// Reactive projection of all cards in «В работе» columns across real boards
+  /// owned by [ownerId].
+  Stream<Either<KanbanFailure, TodayBoard>> watchTodayBoard(UniqueId ownerId);
 
   /// Creates a board for [ownerId] at the beginning (`targetIndex = 0`).
   Future<Either<KanbanFailure, Board>> createBoard({

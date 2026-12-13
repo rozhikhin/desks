@@ -121,3 +121,19 @@ class BackupSettingsTable extends Table {
     'CHECK (retention_days >= 1 AND retention_days <= 3650)',
   ];
 }
+
+/// Per-user workspace preferences (`user_settings`).
+@DataClassName('UserSettingsRow')
+class UserSettingsTable extends Table {
+  @override
+  String get tableName => 'user_settings';
+
+  TextColumn get userId =>
+      text().references(Users, #id, onDelete: KeyAction.cascade)();
+
+  BoolColumn get showTodayBoard =>
+      boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {userId};
+}

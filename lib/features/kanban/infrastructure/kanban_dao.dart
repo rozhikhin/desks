@@ -22,6 +22,29 @@ final class KanbanBoardSnapshot {
   final List<Card> cards;
 }
 
+/// Consistent read of all boards, columns, and cards owned by a user for the
+/// virtual «Сегодня» board projection.
+final class KanbanTodaySnapshot {
+  /// [boards] and [lists] and [cards] are in canonical `position ASC, id ASC`.
+  const new({required this.boards, required this.lists, required this.cards});
+
+  /// Empty snapshot when the owner has no boards or columns.
+  static const empty = KanbanTodaySnapshot(
+    boards: <Board>[],
+    lists: <BoardList>[],
+    cards: <Card>[],
+  );
+
+  /// All boards of the owner, `position ASC, id ASC`.
+  final List<Board> boards;
+
+  /// All columns of the owner's boards, `position ASC, id ASC`.
+  final List<BoardList> lists;
+
+  /// All cards on the owner's boards, `position ASC, id ASC`.
+  final List<Card> cards;
+}
+
 /// Reads and writes `boards`, `board_lists`, and `cards`.
 @DriftAccessor(tables: [Boards, BoardLists, Cards])
 class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
@@ -185,6 +208,30 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     return query.get();
   }
 
+  /// Cards belonging to any column in [listIds], `position ASC, id ASC`.
+  ///
+  /// Queries in chunks of 500 to stay comfortably under SQLite's bind-parameter
+  /// limit (`SQLITE_MAX_VARIABLE_NUMBER`).
+  Future<List<Card>> findCardsByListIds(List<String> listIds) async {
+    if (listIds.isEmpty) {
+      return const <Card>[];
+    }
+    const chunkSize = 500;
+    final result = <Card>[];
+    for (var start = 0; start < listIds.length; start += chunkSize) {
+      final end = (start + chunkSize).clamp(0, listIds.length);
+      final chunk = listIds.sublist(start, end);
+      final query = select(cards)
+        ..where((row) => row.listId.isIn(chunk))
+        ..orderBy([
+          (row) => OrderingTerm(expression: row.position),
+          (row) => OrderingTerm(expression: row.id),
+        ]);
+      result.addAll(await query.get());
+    }
+    return result;
+  }
+
   /// Cards on [boardId], joined through `board_lists`.
   ///
   /// Order is `cards.position ASC, cards.id ASC`.
@@ -304,6 +351,51 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
       board: board,
       lists: await findListsByBoard(boardId),
       cards: await findCardsByBoard(boardId),
+    );
+  }
+
+  /// Reactive snapshot of boards, matching columns, and their cards for
+  /// [ownerId].
+  ///
+  /// Only cards belonging to lists accepted by [matchesListTitle] are queried
+  /// from `cards`, avoiding loading unrelated cards across all user boards.
+  Stream<KanbanTodaySnapshot> watchTodaySnapshot(
+    String ownerId, {
+    required bool Function(String title) matchesListTitle,
+  }) {
+    return customSelect(
+      'SELECT 1',
+      readsFrom: {boards, boardLists, cards},
+    ).watch().asyncMap((_) {
+      return transaction(
+        () => _readTodaySnapshot(ownerId, matchesListTitle: matchesListTitle),
+      );
+    });
+  }
+
+  Future<KanbanTodaySnapshot> _readTodaySnapshot(
+    String ownerId, {
+    required bool Function(String title) matchesListTitle,
+  }) async {
+    final ownerBoards = await findBoardsByOwner(ownerId);
+    if (ownerBoards.isEmpty) {
+      return KanbanTodaySnapshot.empty;
+    }
+    final ownerLists = await findListsByOwner(ownerId);
+    final activeLists = [
+      for (final list in ownerLists)
+        if (matchesListTitle(list.title)) list,
+    ];
+    if (activeLists.isEmpty) {
+      return KanbanTodaySnapshot.empty;
+    }
+    final activeCards = await findCardsByListIds([
+      for (final list in activeLists) list.id,
+    ]);
+    return KanbanTodaySnapshot(
+      boards: ownerBoards,
+      lists: activeLists,
+      cards: activeCards,
     );
   }
 }

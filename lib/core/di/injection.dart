@@ -14,17 +14,21 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/kanban/application/board_detail_service.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/application/today_board_service.dart';
 import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
 import 'package:desks/features/kanban/infrastructure/kanban_dao.dart';
 import 'package:desks/features/kanban/infrastructure/sqlite_kanban_repository.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/i_backup_executor.dart';
 import 'package:desks/features/settings/domain/i_backup_restorer.dart';
 import 'package:desks/features/settings/domain/i_backup_settings_repository.dart';
+import 'package:desks/features/settings/domain/i_user_preferences_repository.dart';
 import 'package:desks/features/settings/infrastructure/settings_dao.dart';
 import 'package:desks/features/settings/infrastructure/sqlite_backup_executor.dart';
 import 'package:desks/features/settings/infrastructure/sqlite_backup_restorer.dart';
 import 'package:desks/features/settings/infrastructure/sqlite_backup_settings_repository.dart';
+import 'package:desks/features/settings/infrastructure/sqlite_user_preferences_repository.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
@@ -184,7 +188,19 @@ void configureDependencies({
     ..registerSingleton<BoardDetailService>(
       BoardDetailService(sl<IKanbanRepository>()),
     )
+    ..registerSingleton<TodayBoardService>(
+      TodayBoardService(sl<IKanbanRepository>()),
+    )
     ..registerSingleton<SettingsDao>(database.settingsDao)
+    ..registerSingleton<IUserPreferencesRepository>(
+      SqliteUserPreferencesRepository(
+        settingsDao: sl<SettingsDao>(),
+        logger: sl<AppLogger>(),
+      ),
+    )
+    ..registerSingleton<UserPreferencesService>(
+      UserPreferencesService(sl<IUserPreferencesRepository>()),
+    )
     ..registerSingleton<IBackupSettingsRepository>(
       SqliteBackupSettingsRepository(
         settingsDao: sl<SettingsDao>(),

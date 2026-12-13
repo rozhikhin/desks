@@ -33,8 +33,8 @@ typedef StagedDatabaseMigrator = Future<void> Function(String stagedPath);
 
 /// Verifies a SQLite backup file in a background isolate, copies it via the
 /// SQLite Online Backup API into a staged file, migrates older schemas (`v1`,
-/// `v2`, `v3`), creates a safety copy of the existing `app.db`, and atomically
-/// swaps and reloads.
+/// `v2`, `v3`, `v4`), creates a safety copy of the existing `app.db`, and
+/// atomically swaps and reloads.
 final class SqliteBackupRestorer implements IBackupRestorer {
   /// `dbPath` is the active `app.db` path.
   new({
@@ -867,6 +867,7 @@ String? _validateDesksSchema(Database db, int schemaVersion) {
         'backup_on_startup',
         'retention_days',
       },
+    if (schemaVersion >= 5) 'user_settings': {'user_id', 'show_today_board'},
   };
 
   final existingTables = db

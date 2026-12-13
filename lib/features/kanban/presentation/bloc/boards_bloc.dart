@@ -1,26 +1,33 @@
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/streams/paired_streams.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
 import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
+import 'package:desks/features/settings/domain/settings_failure.dart';
+import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart';
 
 /// Board list and DnD ordering coordinator for `/boards`.
 ///
 /// [BoardsStarted] stays on the default concurrent transformer so
-/// `emit.forEach` does not block reorder events. [BoardsReorderRequested] uses
-/// `sequential()`, so each calculation sees the board order left by the
-/// previous one.
+/// `emit.forEach` with [watchPairedStreams] does not block reorder events.
+/// [BoardsReorderRequested] uses `sequential()`, so each calculation sees the
+/// board order left by the previous one.
 final class BoardsBloc extends Bloc<BoardsEvent, BoardsState> {
-  /// The only collaborator is [BoardsService].
-  new(this._service) : super(const BoardsState()) {
+  /// Collaborates with [BoardsService] and [UserPreferencesService].
+  new(this._service, this._preferencesService) : super(const BoardsState()) {
     on<BoardsStarted>(_onStarted);
     on<BoardsReorderRequested>(_onReorderRequested, transformer: sequential());
     on<BoardsReorderFailureCleared>(_onReorderFailureCleared);
   }
 
   final BoardsService _service;
+  final UserPreferencesService _preferencesService;
   UniqueId? _ownerId;
   var _watching = false;
   var _orderDepth = 0;
@@ -34,21 +41,59 @@ final class BoardsBloc extends Bloc<BoardsEvent, BoardsState> {
     }
     _watching = true;
     _ownerId = event.ownerId;
-    return emit.forEach(
-      _service.watchBoards(event.ownerId),
-      onData: (snapshot) => snapshot.match(
-        (failure) => state.copyWith(isLoading: false, loadFailure: failure),
-        (boards) {
-          if (_orderDepth > 0) {
-            _watchedDuringOrder = boards;
-            return state.copyWith(isLoading: false, loadFailure: null);
-          }
-          return state.copyWith(
-            isLoading: false,
-            boards: boards,
-            loadFailure: null,
-          );
-        },
+
+    return emit.forEach<
+      PairedStreamUpdate<
+        Either<KanbanFailure, List<Board>>,
+        Either<SettingsFailure, UserPreferences>
+      >
+    >(
+      watchPairedStreams(
+        _service.watchBoards(event.ownerId),
+        _preferencesService.watchPreferences(event.ownerId),
+      ),
+      onData: (update) => switch (update) {
+        PairedInitial(:final first, :final second) => _applyPreferences(
+          _applyBoards(state, first),
+          second,
+        ),
+        PairedFirstUpdate(:final value) => _applyBoards(state, value),
+        PairedSecondUpdate(:final value) => _applyPreferences(state, value),
+      },
+    );
+  }
+
+  BoardsState _applyBoards(
+    BoardsState current,
+    Either<KanbanFailure, List<Board>> snapshot,
+  ) {
+    return snapshot.match(
+      (failure) => current.copyWith(isLoading: false, loadFailure: failure),
+      (boards) {
+        if (_orderDepth > 0) {
+          _watchedDuringOrder = boards;
+          return current.copyWith(isLoading: false, loadFailure: null);
+        }
+        return current.copyWith(
+          isLoading: false,
+          boards: boards,
+          loadFailure: null,
+        );
+      },
+    );
+  }
+
+  BoardsState _applyPreferences(
+    BoardsState current,
+    Either<SettingsFailure, UserPreferences> either,
+  ) {
+    return either.match(
+      (failure) =>
+          current.copyWith(isLoading: false, preferencesFailure: failure),
+      (prefs) => current.copyWith(
+        isLoading: false,
+        showTodayBoard: prefs.showTodayBoard,
+        preferencesFailure: null,
       ),
     );
   }

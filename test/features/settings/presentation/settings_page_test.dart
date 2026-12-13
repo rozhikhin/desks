@@ -8,11 +8,14 @@ import 'package:desks/features/auth/domain/user.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
 import 'package:desks/features/settings/domain/backup_file_path.dart';
 import 'package:desks/features/settings/domain/backup_result.dart';
 import 'package:desks/features/settings/domain/backup_settings.dart';
 import 'package:desks/features/settings/domain/restore_result.dart';
+import 'package:desks/features/settings/domain/settings_failure.dart';
+import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:desks/features/settings/presentation/pages/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -24,6 +27,9 @@ import 'package:mocktail/mocktail.dart';
 final class _MockAuthService extends Mock implements AuthService;
 
 final class _MockBackupService extends Mock implements BackupService;
+
+final class _MockUserPreferencesService extends Mock
+    implements UserPreferencesService;
 
 final class _MockDirectoryPicker extends Mock implements IDirectoryPicker;
 
@@ -38,23 +44,37 @@ final _user = User(
 );
 
 void main() {
+  setUpAll(() {
+    registerFallbackValue(
+      const UniqueId.fromTrustedString('00000000-0000-4000-8000-000000000000'),
+    );
+  });
+
   group('openspec/specs/settings/spec.md — SettingsPage', () {
     late _MockAuthService authService;
     late _MockBackupService backupService;
+    late _MockUserPreferencesService preferencesService;
     late _MockDirectoryPicker directoryPicker;
     late _MockBackupFilePicker filePicker;
     late _MockUrlLauncher urlLauncher;
     late StreamController<BackupRunStatus> statusController;
+    late StreamController<Either<SettingsFailure, UserPreferences>>
+    prefsController;
     late AuthBloc authBloc;
     late GoRouter router;
 
     setUp(() {
       authService = _MockAuthService();
       backupService = _MockBackupService();
+      preferencesService = _MockUserPreferencesService();
       directoryPicker = _MockDirectoryPicker();
       filePicker = _MockBackupFilePicker();
       urlLauncher = _MockUrlLauncher();
       statusController = StreamController<BackupRunStatus>.broadcast();
+      prefsController =
+          StreamController<
+            Either<SettingsFailure, UserPreferences>
+          >.broadcast();
 
       when(() => authService.sessionChanges)
           .thenAnswer((_) => const Stream<SessionChange>.empty());
@@ -64,6 +84,15 @@ void main() {
           .thenReturn(const BackupRunStatus.idle());
       when(() => backupService.isRunning).thenReturn(false);
       when(() => backupService.isRestoring).thenReturn(false);
+      when(
+        () => preferencesService.watchPreferences(any()),
+      ).thenAnswer((_) => Stream.value(const Right(UserPreferences.defaults)));
+      when(
+        () => preferencesService.setShowTodayBoard(
+          userId: any(named: 'userId'),
+          enabled: any(named: 'enabled'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
 
       authBloc = AuthBloc(authService)..emit(AuthState.authenticated(_user));
       router = GoRouter(
@@ -82,6 +111,7 @@ void main() {
       router.dispose();
       await authBloc.close();
       await statusController.close();
+      await prefsController.close();
     });
 
     Future<void> pumpSettings(WidgetTester tester) async {
@@ -90,6 +120,9 @@ void main() {
           providers: [
             RepositoryProvider<AuthService>.value(value: authService),
             RepositoryProvider<BackupService>.value(value: backupService),
+            RepositoryProvider<UserPreferencesService>.value(
+              value: preferencesService,
+            ),
             RepositoryProvider<IDirectoryPicker>.value(value: directoryPicker),
             RepositoryProvider<IBackupFilePicker>.value(value: filePicker),
             RepositoryProvider<IExternalUrlLauncher>.value(value: urlLauncher),
@@ -193,6 +226,7 @@ void main() {
           isNull,
         );
 
+        await tester.ensureVisible(find.byKey(const Key('backup_save_button')));
         await tester.tap(find.byKey(const Key('backup_save_button')));
         await tester.pumpAndSettle();
 
@@ -247,6 +281,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('/home/alex/my-backups'), findsOneWidget);
 
+        await tester.ensureVisible(
+          find.byKey(const Key('backup_on_startup_checkbox')),
+        );
         await tester.tap(find.byKey(const Key('backup_on_startup_checkbox')));
         await tester.pump();
 
@@ -482,5 +519,52 @@ void main() {
         );
       },
     );
+
+    testWidgets('Scenario: Настройка «Формировать список Сегодня» по умолчанию '
+        'выключена; Scenario: Независимое включение при отключённом бэкапе и '
+        'отображение ошибки БД', (tester) async {
+      when(() => backupService.loadSettings())
+          .thenAnswer((_) async => const Right(BackupSettings.defaults));
+
+      await pumpSettings(tester);
+
+      final switchFinder = find.byKey(const Key('today_board_switch'));
+      expect(switchFinder, findsOneWidget);
+      expect(find.text('Формировать список Сегодня'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+
+      // Make backup section have unsaved invalid state and keep backup off.
+      await tester.tap(find.byKey(const Key('backup_enabled_checkbox')));
+      await tester.pump();
+
+      // Toggling Today board works independently and saves immediately.
+      await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+
+      verify(
+        () => preferencesService.setShowTodayBoard(
+          userId: _user.id,
+          enabled: true,
+        ),
+      ).called(1);
+      expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+
+      // When DB save fails, switch rolls back and shows error text.
+      when(
+        () => preferencesService.setShowTodayBoard(
+          userId: _user.id,
+          enabled: false,
+        ),
+      ).thenAnswer((_) async => const Left(SettingsFailure.databaseFailure()));
+
+      await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+      expect(
+        find.text('Не удалось сохранить или прочитать настройки'),
+        findsOneWidget,
+      );
+    });
   });
 }

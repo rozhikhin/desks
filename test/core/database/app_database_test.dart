@@ -12,12 +12,12 @@ void main() {
       final database = _memory();
 
       expect(database.schemaVersion, AppDatabase.latestSchemaVersion);
-      expect(database.schemaVersion, 4);
+      expect(database.schemaVersion, 5);
 
       final userVersion = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(userVersion.data.values.single, 4);
+      expect(userVersion.data.values.single, 5);
 
       final foreignKeys = await database
           .customSelect('PRAGMA foreign_keys')
@@ -273,6 +273,43 @@ void main() {
       );
     });
   });
+
+  group('openspec/specs/data_model.md — user_settings', () {
+    test('enforces ON DELETE CASCADE, boolean CHECK, and defaults', () async {
+      final database = _memory();
+      final userSettingsSql = await _tableSql(database, 'user_settings');
+      expect(userSettingsSql.toUpperCase(), contains('ON DELETE CASCADE'));
+
+      await database.customStatement(
+        'INSERT INTO users (id, email, password_hash, created_at) '
+        "VALUES ('u1', 'user@example.com', 'hash', 1)",
+      );
+      await database.customStatement(
+        "INSERT INTO user_settings (user_id) VALUES ('u1')",
+      );
+      final inserted = await database.settingsDao.loadUserSettings('u1');
+      expect(inserted, isNotNull);
+      expect(inserted!.userId, 'u1');
+      expect(inserted.showTodayBoard, isFalse);
+
+      await database.settingsDao.saveShowTodayBoard(
+        userId: 'u1',
+        showTodayBoard: true,
+      );
+      final updated = await database.settingsDao.loadUserSettings('u1');
+      expect(updated?.showTodayBoard, isTrue);
+
+      await expectLater(
+        database.customStatement(
+          "INSERT INTO user_settings (user_id) VALUES ('missing-user')",
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+
+      await database.customStatement("DELETE FROM users WHERE id = 'u1'");
+      expect(await _count(database, 'user_settings'), 0);
+    });
+  });
 }
 
 final class _RefusingUpgradeDatabase extends AppDatabase {
@@ -294,6 +331,7 @@ Future<int> _count(AppDatabase database, String table) async {
     'boards' => 'SELECT COUNT(*) AS c FROM boards',
     'board_lists' => 'SELECT COUNT(*) AS c FROM board_lists',
     'cards' => 'SELECT COUNT(*) AS c FROM cards',
+    'user_settings' => 'SELECT COUNT(*) AS c FROM user_settings',
     _ => throw ArgumentError.value(table, 'table'),
   };
   final row = await database.customSelect(sql).getSingle();

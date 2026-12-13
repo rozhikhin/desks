@@ -271,7 +271,7 @@ void main() {
     // 4. Create board dialog with full 8-color palette
     await tester.tap(find.text('Создайте первую доску'));
     await _settleFrames(tester);
-    await tester.enterText(find.byType(TextField).first, 'Релиз v1.3');
+    await tester.enterText(find.byType(TextField).first, 'Релиз v1.5');
     await _settleFrames(tester);
     expect(find.text('Создать доску'), findsOneWidget);
     await _capture(tester, boundaryKey, '04-create-board-dialog.png');
@@ -314,7 +314,7 @@ void main() {
     await pause();
     final b1 = (await boardsService.createBoard(
       ownerId: user.id,
-      title: 'Релиз v1.4',
+      title: 'Релиз v1.5',
       colorHex: '#0079BF',
     )).getOrElse((l) => throw StateError('$l'));
     await pause();
@@ -325,7 +325,7 @@ void main() {
     // 5. Populated boards grid (/boards)
     await _setSurface(tester, width: 1120, height: 640);
     await _settleFrames(tester, 10);
-    expect(find.text('Релиз v1.4'), findsOneWidget);
+    expect(find.text('Релиз v1.5'), findsOneWidget);
     await _capture(tester, boundaryKey, '05-boards-grid.png');
 
     // 6. Empty board (/boards/:boardId)
@@ -439,7 +439,7 @@ void main() {
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listDone.id,
-      title: 'Собрать пакет desks_1.3.1_amd64.deb',
+      title: 'Собрать пакет desks_1.5.0_amd64.deb',
       description:
           'Проверить установку через apt, ярлык в меню приложений и '
           'контрольную сумму .sha256.',
@@ -581,21 +581,36 @@ void main() {
     await tester.tap(find.text('Закрыть'));
     await _settleFrames(tester);
 
-    // 13. Settings screen — backup disabled by default
-    await _setSurface(tester, width: 960, height: 680);
+    // 13. Settings screen — backup and Today disabled by default
+    await _setSurface(tester, width: 960, height: 780);
     sl<GoRouter>().go('/settings');
     await _settleFrames(tester, 10);
     expect(find.text('Резервное копирование'), findsOneWidget);
+    expect(find.text('Формировать список Сегодня'), findsOneWidget);
     await _capture(tester, boundaryKey, '14-settings-backup-disabled.png');
 
-    // 14. Settings screen — backup enabled, configured, saved & manual backup
-    await tester.tap(find.byKey(const Key('backup_enabled_checkbox')));
-    await _settleFrames(tester, 4);
-    await tester.enterText(
-      find.byKey(const Key('backup_directory_field')),
-      '/home/alex/Backups/desks',
+    // 13b. Settings screen — Today enabled independently with backup disabled
+    await tester.tap(find.byKey(const Key('today_board_switch')));
+    await _settleFrames(tester);
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const Key('today_board_switch')))
+          .value,
+      isTrue,
     );
-    await tester.tap(find.byKey(const Key('backup_on_startup_checkbox')));
+    await _capture(tester, boundaryKey, '23-settings-today.png');
+
+    // 14. Settings screen — backup enabled, configured, saved & manual backup
+    final backupCheckbox = find.byKey(const Key('backup_enabled_checkbox'));
+    await tester.ensureVisible(backupCheckbox);
+    await tester.tap(backupCheckbox);
+    await _settleFrames(tester, 4);
+    final dirField = find.byKey(const Key('backup_directory_field'));
+    await tester.ensureVisible(dirField);
+    await tester.enterText(dirField, '/home/alex/Backups/desks');
+    final startupCheckbox = find.byKey(const Key('backup_on_startup_checkbox'));
+    await tester.ensureVisible(startupCheckbox);
+    await tester.tap(startupCheckbox);
     await _settleFrames(tester, 4);
     final saveBtn = find.byKey(const Key('backup_save_button'));
     await tester.ensureVisible(saveBtn);
@@ -627,6 +642,76 @@ void main() {
 
     await tester.tap(find.text('Отмена'));
     await _settleFrames(tester);
+
+    // 16b. Seed «В работе» on 2 more boards so Today shows 3 board columns
+    final b3InProgress = (await detailService.createList(
+      ownerId: user.id,
+      boardId: b3.id,
+      title: 'В работе',
+    )).getOrElse((l) => throw StateError('$l'));
+    await detailService.createCard(
+      ownerId: user.id,
+      boardId: b3.id,
+      listId: b3InProgress.id,
+      title: 'Заказать фильтр для воды',
+      description:
+          'Проверить размер картриджа и заказать комплект с доставкой.',
+    );
+    final mailCard = (await detailService.createCard(
+      ownerId: user.id,
+      boardId: b3.id,
+      listId: b3InProgress.id,
+      title: 'Разобрать почту',
+      description: '',
+    )).getOrElse((l) => throw StateError('$l'));
+    await detailService.updateCardColor(
+      ownerId: user.id,
+      boardId: b3.id,
+      cardId: mailCard.id,
+      colorHex: '#0079BF',
+    );
+
+    final b4InProgress = (await detailService.createList(
+      ownerId: user.id,
+      boardId: b4.id,
+      title: 'в работе',
+    )).getOrElse((l) => throw StateError('$l'));
+    final dddCard = (await detailService.createCard(
+      ownerId: user.id,
+      boardId: b4.id,
+      listId: b4InProgress.id,
+      title: 'Дочитать главу про DDD',
+      description: 'Выписать заметки по доменным событиям и репозиториям.',
+    )).getOrElse((l) => throw StateError('$l'));
+    await detailService.updateCardColor(
+      ownerId: user.id,
+      boardId: b4.id,
+      cardId: dddCard.id,
+      colorHex: '#519839',
+    );
+    await _settleFrames(tester);
+
+    // 16c. Boards screen with red «Сегодня» tile first
+    await _setSurface(tester, width: 1120, height: 640);
+    sl<GoRouter>().go('/boards');
+    await _settleFrames(tester, 10);
+    expect(
+      find.byKey(const ValueKey<String>('today-board-tile')),
+      findsOneWidget,
+    );
+    expect(find.text('Релиз v1.5'), findsOneWidget);
+    await _capture(tester, boundaryKey, '24-boards-with-today.png');
+
+    // 16d. Virtual «Сегодня» board screen (/boards/today)
+    await _setSurface(tester, width: 1180, height: 680);
+    sl<GoRouter>().go('/boards/today');
+    await _settleFrames(tester, 10);
+    expect(find.text('Сегодня'), findsOneWidget);
+    expect(find.text('Релиз v1.5'), findsOneWidget);
+    expect(find.text('Домашние дела'), findsOneWidget);
+    expect(find.text('Книги и обучение'), findsOneWidget);
+    expect(find.byTooltip('Действия с карточкой'), findsNothing);
+    await _capture(tester, boundaryKey, '25-today-board.png');
 
     // 17. Database fatal error diagnostic screen
     await _setSurface(tester, width: 960, height: 340);

@@ -4,8 +4,8 @@ import 'package:drift/drift.dart';
 
 part 'settings_dao.g.dart';
 
-/// Reads and upserts the singleton row (`id = 1`) in `backup_settings`.
-@DriftAccessor(tables: [BackupSettingsTable])
+/// Reads and upserts `backup_settings` (`id = 1`) and `user_settings`.
+@DriftAccessor(tables: [BackupSettingsTable, UserSettingsTable])
 class SettingsDao extends DatabaseAccessor<AppDatabase>
     with _$SettingsDaoMixin {
   /// [attachedDatabase] is the open application database.
@@ -35,6 +35,35 @@ class SettingsDao extends DatabaseAccessor<AppDatabase>
         directoryPath: Value<String>(directoryPath),
         backupOnStartup: Value<bool>(backupOnStartup),
         retentionDays: Value<int>(retentionDays),
+      ),
+    );
+  }
+
+  /// Watches stored workspace preferences for [userId], or `null` before
+  /// first save.
+  Stream<UserSettingsRow?> watchUserSettings(String userId) {
+    final query = select(userSettingsTable)
+      ..where((row) => row.userId.equals(userId));
+    return query.watchSingleOrNull();
+  }
+
+  /// Stored workspace preferences row for [userId], or `null` before first
+  /// save.
+  Future<UserSettingsRow?> loadUserSettings(String userId) {
+    final query = select(userSettingsTable)
+      ..where((row) => row.userId.equals(userId));
+    return query.getSingleOrNull();
+  }
+
+  /// Inserts or replaces workspace preferences for [userId].
+  Future<void> saveShowTodayBoard({
+    required String userId,
+    required bool showTodayBoard,
+  }) async {
+    await into(userSettingsTable).insertOnConflictUpdate(
+      UserSettingsTableCompanion(
+        userId: Value<String>(userId),
+        showTodayBoard: Value<bool>(showTodayBoard),
       ),
     );
   }
