@@ -51,7 +51,8 @@ void main() {
       await backupDb.customStatement(
         'INSERT INTO boards '
         '(id, owner_id, title, color_hex, position, created_at) '
-        "VALUES ('b-bak', 'u-bak', 'Восстановленная доска', '#519839', 1024.0, 200)",
+        "VALUES ('b-bak', 'u-bak', 'Восстановленная доска', '#519839', "
+        '1024.0, 200)',
       );
       await backupDb.close();
       return backupPath;
@@ -124,7 +125,8 @@ void main() {
         ..execute(
           'INSERT INTO cards '
           '(id, list_id, title, description, position, color_hex, created_at) '
-          "VALUES ('c-v3', 'l-v3', 'Карточка v3', 'Текст', 1024.0, '#B04632', 60);",
+          "VALUES ('c-v3', 'l-v3', 'Карточка v3', 'Текст', 1024.0, "
+          "'#B04632', 60);",
         )
         ..close();
       return backupPath;

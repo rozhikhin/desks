@@ -15,66 +15,30 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$BoardsEvent {
 
- UniqueId get ownerId;
-/// Create a copy of BoardsEvent
-/// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$BoardsEventCopyWith<BoardsEvent> get copyWith => _$BoardsEventCopyWithImpl<BoardsEvent>(this as BoardsEvent, _$identity);
+
 
 
 
 @override
 bool operator ==(Object other) {
-  final _this = this as BoardsEvent;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardsEvent&&(identical(other.ownerId, _this.ownerId) || other.ownerId == _this.ownerId));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardsEvent);
 }
 
 
 @override
-int get hashCode {
-  final _this = this as BoardsEvent;
-  return Object.hash(runtimeType,_this.ownerId);
-}
+int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  final _this = this as BoardsEvent;
-  return 'BoardsEvent(ownerId: ${_this.ownerId})';
+    return 'BoardsEvent()';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class $BoardsEventCopyWith<$Res>  {
-  factory $BoardsEventCopyWith(BoardsEvent value, $Res Function(BoardsEvent) _then) = _$BoardsEventCopyWithImpl;
-@useResult
-$Res call({
- UniqueId ownerId
-});
-
-
-
-
-}
-/// @nodoc
-class _$BoardsEventCopyWithImpl<$Res>
-    implements $BoardsEventCopyWith<$Res> {
-  _$BoardsEventCopyWithImpl(this._self, this._then);
-
-  final BoardsEvent _self;
-  final $Res Function(BoardsEvent) _then;
-
-/// Create a copy of BoardsEvent
-/// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? ownerId = null,}) {
-  return _then(BoardsEvent.started(
-null == ownerId ? _self.ownerId : ownerId // ignore: cast_nullable_to_non_nullable
-as UniqueId,
-  ));
-}
-
+class $BoardsEventCopyWith<$Res>  {
+$BoardsEventCopyWith(BoardsEvent _, $Res Function(BoardsEvent) __);
 }
 
 
@@ -92,11 +56,13 @@ extension BoardsEventPatterns on BoardsEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( BoardsStarted value)?  started,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( BoardsStarted value)?  started,TResult Function( BoardsReorderRequested value)?  reorderRequested,TResult Function( BoardsReorderFailureCleared value)?  reorderFailureCleared,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case BoardsStarted() when started != null:
-return started(_that);case _:
+return started(_that);case BoardsReorderRequested() when reorderRequested != null:
+return reorderRequested(_that);case BoardsReorderFailureCleared() when reorderFailureCleared != null:
+return reorderFailureCleared(_that);case _:
   return orElse();
 
 }
@@ -114,11 +80,13 @@ return started(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( BoardsStarted value)  started,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( BoardsStarted value)  started,required TResult Function( BoardsReorderRequested value)  reorderRequested,required TResult Function( BoardsReorderFailureCleared value)  reorderFailureCleared,}){
 final _that = this;
 switch (_that) {
 case BoardsStarted():
-return started(_that);}
+return started(_that);case BoardsReorderRequested():
+return reorderRequested(_that);case BoardsReorderFailureCleared():
+return reorderFailureCleared(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -132,11 +100,13 @@ return started(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( BoardsStarted value)?  started,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( BoardsStarted value)?  started,TResult? Function( BoardsReorderRequested value)?  reorderRequested,TResult? Function( BoardsReorderFailureCleared value)?  reorderFailureCleared,}){
 final _that = this;
 switch (_that) {
 case BoardsStarted() when started != null:
-return started(_that);case _:
+return started(_that);case BoardsReorderRequested() when reorderRequested != null:
+return reorderRequested(_that);case BoardsReorderFailureCleared() when reorderFailureCleared != null:
+return reorderFailureCleared(_that);case _:
   return null;
 
 }
@@ -153,10 +123,12 @@ return started(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UniqueId ownerId)?  started,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( UniqueId ownerId)?  started,TResult Function( UniqueId boardId,  int targetIndex)?  reorderRequested,TResult Function()?  reorderFailureCleared,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case BoardsStarted() when started != null:
-return started(_that.ownerId);case _:
+return started(_that.ownerId);case BoardsReorderRequested() when reorderRequested != null:
+return reorderRequested(_that.boardId,_that.targetIndex);case BoardsReorderFailureCleared() when reorderFailureCleared != null:
+return reorderFailureCleared();case _:
   return orElse();
 
 }
@@ -174,10 +146,12 @@ return started(_that.ownerId);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UniqueId ownerId)  started,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( UniqueId ownerId)  started,required TResult Function( UniqueId boardId,  int targetIndex)  reorderRequested,required TResult Function()  reorderFailureCleared,}) {final _that = this;
 switch (_that) {
 case BoardsStarted():
-return started(_that.ownerId);}
+return started(_that.ownerId);case BoardsReorderRequested():
+return reorderRequested(_that.boardId,_that.targetIndex);case BoardsReorderFailureCleared():
+return reorderFailureCleared();}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -191,10 +165,12 @@ return started(_that.ownerId);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UniqueId ownerId)?  started,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( UniqueId ownerId)?  started,TResult? Function( UniqueId boardId,  int targetIndex)?  reorderRequested,TResult? Function()?  reorderFailureCleared,}) {final _that = this;
 switch (_that) {
 case BoardsStarted() when started != null:
-return started(_that.ownerId);case _:
+return started(_that.ownerId);case BoardsReorderRequested() when reorderRequested != null:
+return reorderRequested(_that.boardId,_that.targetIndex);case BoardsReorderFailureCleared() when reorderFailureCleared != null:
+return reorderFailureCleared();case _:
   return null;
 
 }
@@ -209,11 +185,11 @@ class BoardsStarted implements BoardsEvent {
   const BoardsStarted(this.ownerId);
   
 
-@override final  UniqueId ownerId;
+ final  UniqueId ownerId;
 
 /// Create a copy of BoardsEvent
 /// with the given fields replaced by the non-null parameter values.
-@override @JsonKey(includeFromJson: false, includeToJson: false)
+@JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
 $BoardsStartedCopyWith<BoardsStarted> get copyWith => _$BoardsStartedCopyWithImpl<BoardsStarted>(this, _$identity);
 
@@ -241,7 +217,7 @@ String toString() {
 /// @nodoc
 abstract mixin class $BoardsStartedCopyWith<$Res> implements $BoardsEventCopyWith<$Res> {
   factory $BoardsStartedCopyWith(BoardsStarted value, $Res Function(BoardsStarted) _then) = _$BoardsStartedCopyWithImpl;
-@override @useResult
+@useResult
 $Res call({
  UniqueId ownerId
 });
@@ -260,7 +236,7 @@ class _$BoardsStartedCopyWithImpl<$Res>
 
 /// Create a copy of BoardsEvent
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? ownerId = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? ownerId = null,}) {
   return _then(BoardsStarted(
 null == ownerId ? _self.ownerId : ownerId // ignore: cast_nullable_to_non_nullable
 as UniqueId,
@@ -269,5 +245,107 @@ as UniqueId,
 
 
 }
+
+/// @nodoc
+
+
+class BoardsReorderRequested implements BoardsEvent {
+  const BoardsReorderRequested({required this.boardId, required this.targetIndex});
+  
+
+ final  UniqueId boardId;
+ final  int targetIndex;
+
+/// Create a copy of BoardsEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$BoardsReorderRequestedCopyWith<BoardsReorderRequested> get copyWith => _$BoardsReorderRequestedCopyWithImpl<BoardsReorderRequested>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardsReorderRequested&&(identical(other.boardId, boardId) || other.boardId == boardId)&&(identical(other.targetIndex, targetIndex) || other.targetIndex == targetIndex));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,boardId,targetIndex);
+}
+
+@override
+String toString() {
+    return 'BoardsEvent.reorderRequested(boardId: $boardId, targetIndex: $targetIndex)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $BoardsReorderRequestedCopyWith<$Res> implements $BoardsEventCopyWith<$Res> {
+  factory $BoardsReorderRequestedCopyWith(BoardsReorderRequested value, $Res Function(BoardsReorderRequested) _then) = _$BoardsReorderRequestedCopyWithImpl;
+@useResult
+$Res call({
+ UniqueId boardId, int targetIndex
+});
+
+
+
+
+}
+/// @nodoc
+class _$BoardsReorderRequestedCopyWithImpl<$Res>
+    implements $BoardsReorderRequestedCopyWith<$Res> {
+  _$BoardsReorderRequestedCopyWithImpl(this._self, this._then);
+
+  final BoardsReorderRequested _self;
+  final $Res Function(BoardsReorderRequested) _then;
+
+/// Create a copy of BoardsEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? boardId = null,Object? targetIndex = null,}) {
+  return _then(BoardsReorderRequested(
+boardId: null == boardId ? _self.boardId : boardId // ignore: cast_nullable_to_non_nullable
+as UniqueId,targetIndex: null == targetIndex ? _self.targetIndex : targetIndex // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class BoardsReorderFailureCleared implements BoardsEvent {
+  const BoardsReorderFailureCleared();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardsReorderFailureCleared);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'BoardsEvent.reorderFailureCleared()';
+}
+
+
+}
+
+
+
 
 // dart format on

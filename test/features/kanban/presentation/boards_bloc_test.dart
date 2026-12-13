@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
@@ -103,19 +105,288 @@ void main() {
       ],
     );
   });
+
+  group(
+    'openspec/specs/kanban/boards.md — Requirement: Перестановка досок',
+    () {
+      blocTest<BoardsBloc, BoardsState>(
+        'Scenario: Перенос доски в начало сетки — оптимистично обновляет и '
+        'вызывает reorderBoards',
+        setUp: () {
+          when(() => service.watchBoards(_ownerId)).thenAnswer(
+            (_) => Stream.value(
+              Right([
+                _board('A', id: _boardA, position: 1024),
+                _board('B', id: _boardB, position: 2048),
+                _board('C', id: _boardC, position: 3072),
+              ]),
+            ),
+          );
+          when(
+            () => service.reorderBoards(
+              ownerId: _ownerId,
+              boardId: _boardC,
+              targetIndex: 0,
+            ),
+          ).thenAnswer((_) async => const Right(unit));
+        },
+        build: () => BoardsBloc(service),
+        act: (bloc) async {
+          bloc.add(const BoardsEvent.started(_ownerId));
+          await bloc.stream.first;
+          bloc.add(
+            const BoardsEvent.reorderRequested(
+              boardId: _boardC,
+              targetIndex: 0,
+            ),
+          );
+        },
+        expect: () => [
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+              _board('C', id: _boardC, position: 3072),
+            ],
+          ),
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('C', id: _boardC, position: 3072),
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+            ],
+          ),
+        ],
+        verify: (_) {
+          verify(
+            () => service.reorderBoards(
+              ownerId: _ownerId,
+              boardId: _boardC,
+              targetIndex: 0,
+            ),
+          ).called(1);
+        },
+      );
+
+      blocTest<BoardsBloc, BoardsState>(
+        'sequential(): вторая перестановка ждёт завершения первой и использует '
+        'обновлённый порядок',
+        setUp: () {
+          final firstGate = Completer<Either<KanbanFailure, Unit>>();
+          when(() => service.watchBoards(_ownerId)).thenAnswer(
+            (_) => Stream.value(
+              Right([
+                _board('A', id: _boardA, position: 1024),
+                _board('B', id: _boardB, position: 2048),
+                _board('C', id: _boardC, position: 3072),
+              ]),
+            ),
+          );
+          when(
+            () => service.reorderBoards(
+              ownerId: _ownerId,
+              boardId: _boardC,
+              targetIndex: 0,
+            ),
+          ).thenAnswer((_) => firstGate.future);
+          when(
+            () => service.reorderBoards(
+              ownerId: _ownerId,
+              boardId: _boardB,
+              targetIndex: 0,
+            ),
+          ).thenAnswer((_) async => const Right(unit));
+          Future<void>.delayed(const Duration(milliseconds: 20), () {
+            firstGate.complete(const Right(unit));
+          });
+        },
+        build: () => BoardsBloc(service),
+        act: (bloc) async {
+          bloc.add(const BoardsEvent.started(_ownerId));
+          await bloc.stream.first;
+          bloc
+            ..add(
+              const BoardsEvent.reorderRequested(
+                boardId: _boardC,
+                targetIndex: 0,
+              ),
+            )
+            ..add(
+              const BoardsEvent.reorderRequested(
+                boardId: _boardB,
+                targetIndex: 0,
+              ),
+            );
+          await Future<void>.delayed(const Duration(milliseconds: 60));
+        },
+        expect: () => [
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+              _board('C', id: _boardC, position: 3072),
+            ],
+          ),
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('C', id: _boardC, position: 3072),
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+            ],
+          ),
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('B', id: _boardB, position: 2048),
+              _board('C', id: _boardC, position: 3072),
+              _board('A', id: _boardA, position: 1024),
+            ],
+          ),
+        ],
+      );
+
+      blocTest<BoardsBloc, BoardsState>(
+        'Scenario: Отказ записи при перестановке доски — откатывает порядок и '
+        'ставит databaseFailure, затем очищается через reorderFailureCleared',
+        setUp: () {
+          when(() => service.watchBoards(_ownerId)).thenAnswer(
+            (_) => Stream.value(
+              Right([
+                _board('A', id: _boardA, position: 1024),
+                _board('B', id: _boardB, position: 2048),
+              ]),
+            ),
+          );
+          when(
+            () => service.reorderBoards(
+              ownerId: _ownerId,
+              boardId: _boardB,
+              targetIndex: 0,
+            ),
+          ).thenAnswer(
+            (_) async => const Left(KanbanFailure.databaseFailure()),
+          );
+        },
+        build: () => BoardsBloc(service),
+        act: (bloc) async {
+          bloc.add(const BoardsEvent.started(_ownerId));
+          await bloc.stream.first;
+          bloc.add(
+            const BoardsEvent.reorderRequested(
+              boardId: _boardB,
+              targetIndex: 0,
+            ),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          bloc.add(const BoardsEvent.reorderFailureCleared());
+        },
+        expect: () => [
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+            ],
+          ),
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('B', id: _boardB, position: 2048),
+              _board('A', id: _boardA, position: 1024),
+            ],
+          ),
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+            ],
+            reorderFailure: const KanbanFailure.databaseFailure(),
+          ),
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+            ],
+          ),
+        ],
+      );
+
+      blocTest<BoardsBloc, BoardsState>(
+        'Scenario: Перенос на прежнее место — no-op без вызова reorderBoards',
+        setUp: () {
+          when(() => service.watchBoards(_ownerId)).thenAnswer(
+            (_) => Stream.value(
+              Right([
+                _board('A', id: _boardA, position: 1024),
+                _board('B', id: _boardB, position: 2048),
+              ]),
+            ),
+          );
+        },
+        build: () => BoardsBloc(service),
+        act: (bloc) async {
+          bloc.add(const BoardsEvent.started(_ownerId));
+          await bloc.stream.first;
+          bloc.add(
+            const BoardsEvent.reorderRequested(
+              boardId: _boardA,
+              targetIndex: 0,
+            ),
+          );
+        },
+        expect: () => [
+          BoardsState(
+            isLoading: false,
+            boards: [
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+            ],
+          ),
+        ],
+        verify: (_) {
+          verifyNever(
+            () => service.reorderBoards(
+              ownerId: any(named: 'ownerId'),
+              boardId: any(named: 'boardId'),
+              targetIndex: any(named: 'targetIndex'),
+            ),
+          );
+        },
+      );
+    },
+  );
 }
+
+const _boardA = UniqueId.fromTrustedString(
+  '123e4567-e89b-42d3-a456-426614174010',
+);
+const _boardB = UniqueId.fromTrustedString(
+  '123e4567-e89b-42d3-a456-426614174011',
+);
+const _boardC = UniqueId.fromTrustedString(
+  '123e4567-e89b-42d3-a456-426614174012',
+);
 
 Board _board(
   String title, {
+  UniqueId? id,
   String colorHex = '#0079BF',
   double position = 1024,
 }) {
   return Board(
-    id: UniqueId.fromTrustedString(
-      title == 'Новая'
-          ? '123e4567-e89b-42d3-a456-426614174010'
-          : '123e4567-e89b-42d3-a456-426614174011',
-    ),
+    id:
+        id ??
+        UniqueId.fromTrustedString(
+          title == 'Новая'
+              ? '123e4567-e89b-42d3-a456-426614174010'
+              : '123e4567-e89b-42d3-a456-426614174011',
+        ),
     ownerId: _ownerId,
     title: BoardTitle.fromTrustedString(title),
     color: BoardColor.fromTrustedString(colorHex),

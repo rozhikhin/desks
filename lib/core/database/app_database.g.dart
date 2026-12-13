@@ -374,7 +374,7 @@ class $BoardsTable extends Boards with TableInfo<$BoardsTable, Board> {
     false,
     type: DriftSqlType.double,
     requiredDuringInsert: false,
-    defaultValue: const Constant(1024.0),
+    defaultValue: const Constant<double>(1024),
   );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',

@@ -200,45 +200,48 @@ void main() {
       expect(older.createdAt.isBefore(created.createdAt), isTrue);
     });
 
-    test('вставка новой доски в начало при малом зазоре (< 0.002) перенумеровывает '
-        'доски владельца, не затрагивая чужие доски', () async {
-      await _insertUser(_otherOwnerId);
-      await _insertBoard(
-        id: _boardForeign,
-        ownerId: _otherOwnerId,
-        title: 'Чужая',
-        colorHex: '#B04632',
-        position: 0.0005,
-        createdAt: 100,
-      );
-      await _insertBoard(
-        id: _board1,
-        ownerId: _ownerId,
-        title: 'Первая',
-        colorHex: '#0079BF',
-        position: 0.001,
-        createdAt: 100,
-      );
-      await _insertBoard(
-        id: _board2,
-        ownerId: _ownerId,
-        title: 'Вторая',
-        colorHex: '#519839',
-        position: 2048.0,
-        createdAt: 200,
-      );
+    test(
+      'вставка новой доски в начало при малом зазоре (< 0.002) '
+      'перенумеровывает доски владельца, не затрагивая чужие доски',
+      () async {
+        await _insertUser(_otherOwnerId);
+        await _insertBoard(
+          id: _boardForeign,
+          ownerId: _otherOwnerId,
+          title: 'Чужая',
+          colorHex: '#B04632',
+          position: 0.0005,
+          createdAt: 100,
+        );
+        await _insertBoard(
+          id: _board1,
+          ownerId: _ownerId,
+          title: 'Первая',
+          colorHex: '#0079BF',
+          position: 0.001,
+          createdAt: 100,
+        );
+        await _insertBoard(
+          id: _board2,
+          ownerId: _ownerId,
+          title: 'Вторая',
+          colorHex: '#519839',
+          position: 2048,
+          createdAt: 200,
+        );
 
-      final created = await _createBoard(title: 'Новая');
+        final created = await _createBoard(title: 'Новая');
 
-      expect(created.position.getOrCrash(), 512.0);
-      final boards = await _readBoards();
-      expect(_boardIds(boards), [created.id.getOrCrash(), _board1, _board2]);
-      expect(
-        [for (final b in boards) b.position.getOrCrash()],
-        [512.0, 1024.0, 2048.0],
-      );
-      expect((await _boardRow(_boardForeign)).position, 0.0005);
-    });
+        expect(created.position.getOrCrash(), 512.0);
+        final boards = await _readBoards();
+        expect(_boardIds(boards), [created.id.getOrCrash(), _board1, _board2]);
+        expect(
+          [for (final b in boards) b.position.getOrCrash()],
+          [512.0, 1024.0, 2048.0],
+        );
+        expect((await _boardRow(_boardForeign)).position, 0.0005);
+      },
+    );
 
     test(
       'Scenario: Успешное создание — created_at переводится в UTC',

@@ -13,6 +13,7 @@ import 'package:desks/features/kanban/presentation/bloc/board_detail_state.dart'
 import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/board_columns.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_transfer_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/color_picker_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_card_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_list_dialog.dart';
@@ -24,6 +25,7 @@ import 'package:desks/features/kanban/presentation/widgets/rename_list_dialog.da
 import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart' show unit;
 import 'package:go_router/go_router.dart';
 
 /// Open board for `/boards/:boardId`.
@@ -281,6 +283,18 @@ class _BoardDetailBody extends StatelessWidget {
                     card: card,
                   ),
                   onChangeCardColor: (card) => _openChangeCardColorDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    card: card,
+                  ),
+                  onMoveCardToBoard: (card) => _openMoveCardDialog(
+                    context,
+                    ownerId: ownerId,
+                    boardId: boardId,
+                    card: card,
+                  ),
+                  onCopyCard: (card) => _openCopyCardDialog(
                     context,
                     ownerId: ownerId,
                     boardId: boardId,
@@ -560,6 +574,66 @@ void _openDeleteCardDialog(
         ownerId: ownerId,
         boardId: boardId,
         cardId: card.id,
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
+  );
+}
+
+void _openMoveCardDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required KanbanCard card,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
+  unawaited(
+    showDialog<bool>(
+      context: context,
+      builder: (_) => CardTransferDialog(
+        mode: CardTransferMode.move,
+        currentBoardId: boardId,
+        currentListId: card.listId,
+        loadTargets: () => detailService.listBoardsWithLists(ownerId),
+        onSubmit: ({required targetBoardId, required targetListId}) =>
+            detailService.moveCardToBoard(
+              ownerId: ownerId,
+              sourceBoardId: boardId,
+              cardId: card.id,
+              targetBoardId: targetBoardId,
+              targetListId: targetListId,
+            ),
+      ),
+    ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
+  );
+}
+
+void _openCopyCardDialog(
+  BuildContext context, {
+  required UniqueId ownerId,
+  required UniqueId boardId,
+  required KanbanCard card,
+}) {
+  final bloc = context.read<BoardDetailBloc>();
+  final detailService = context.read<BoardDetailService>();
+  unawaited(
+    showDialog<bool>(
+      context: context,
+      builder: (_) => CardTransferDialog(
+        mode: CardTransferMode.copy,
+        currentBoardId: boardId,
+        currentListId: card.listId,
+        loadTargets: () => detailService.listBoardsWithLists(ownerId),
+        onSubmit: ({required targetBoardId, required targetListId}) async {
+          final result = await detailService.copyCard(
+            ownerId: ownerId,
+            sourceBoardId: boardId,
+            cardId: card.id,
+            targetBoardId: targetBoardId,
+            targetListId: targetListId,
+          );
+          return result.map((_) => unit);
+        },
       ),
     ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );

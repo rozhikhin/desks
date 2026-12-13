@@ -15,7 +15,9 @@ import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/position.dart';
+import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -1100,6 +1102,265 @@ void main() {
       expect(find.text('opened:$_oldBoardId'), findsOneWidget);
       expect(harness.authBloc.state, AuthState.authenticated(_user));
     });
+  });
+
+  group('openspec/specs/kanban/boards.md — Requirement: Перестановка досок', () {
+    testWidgets(
+      'Scenario: Перенос доски в начало сетки — показывает индикатор вставки '
+      'и вызывает reorderBoards',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.reorderBoards(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            targetIndex: 0,
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        await harness.pump(tester);
+        await harness.showBoards(tester, [
+          _board(
+            id: _newBoardId,
+            title: 'Первая',
+            colorHex: '#0079BF',
+            position: 1024,
+            createdAt: DateTime.utc(2026, 12, 5, 12),
+          ),
+          _board(
+            id: _oldBoardId,
+            title: 'Вторая',
+            colorHex: '#519839',
+            position: 2048,
+            createdAt: DateTime.utc(2026, 12, 5, 8),
+          ),
+        ]);
+
+        final from = tester.getCenter(find.byKey(const ValueKey(_oldBoardId)));
+        final to = tester.getCenter(
+          find.byKey(boardDropBeforeKey(_newBoardId)),
+        );
+        final gesture = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gesture.moveTo(to);
+        await tester.pump();
+
+        expect(find.byKey(boardInsertionIndicatorKey), findsOneWidget);
+
+        await gesture.up();
+        await _frames(tester);
+
+        expect(find.byKey(boardInsertionIndicatorKey), findsNothing);
+        verify(
+          () => harness.boardsService.reorderBoards(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            targetIndex: 0,
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'Scenario: Отмена жеста или перенос на прежнее место — no-op без '
+      'вызова reorderBoards',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showBoards(tester, [
+          _board(
+            id: _newBoardId,
+            title: 'Первая',
+            colorHex: '#0079BF',
+            position: 1024,
+            createdAt: DateTime.utc(2026, 12, 5, 12),
+          ),
+          _board(
+            id: _oldBoardId,
+            title: 'Вторая',
+            colorHex: '#519839',
+            position: 2048,
+            createdAt: DateTime.utc(2026, 12, 5, 8),
+          ),
+        ]);
+
+        // Перенос на собственный правый край (прежнее место -> no-op)
+        final from = tester.getCenter(find.byKey(const ValueKey(_newBoardId)));
+        final sameAfter = tester.getCenter(
+          find.byKey(boardDropAfterKey(_newBoardId)),
+        );
+        final g1 = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await g1.moveTo(sameAfter);
+        await tester.pump();
+        expect(find.byKey(boardInsertionIndicatorKey), findsNothing);
+        await g1.up();
+        await _frames(tester);
+
+        // Отпускание вне цели (на AppBar)
+        final g2 = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await g2.moveTo(const Offset(100, 16));
+        await tester.pump();
+        await g2.up();
+        await _frames(tester);
+
+        verifyNever(
+          () => harness.boardsService.reorderBoards(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            targetIndex: any(named: 'targetIndex'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'лёгкий сдвиг мыши на кнопке меню «Действия с доской» открывает меню без '
+      'перетаскивания доски',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        final buttonCenter = tester.getCenter(
+          find.byTooltip('Действия с доской'),
+        );
+        final gesture = await tester.startGesture(
+          buttonCenter,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gesture.moveTo(buttonCenter + const Offset(4, 3));
+        await tester.pump();
+        await gesture.up();
+        await _frames(tester);
+
+        expect(find.text('Переименовать'), findsOneWidget);
+        expect(find.text('Изменить цвет'), findsOneWidget);
+        expect(find.text('Удалить'), findsOneWidget);
+        verifyNever(
+          () => harness.boardsService.reorderBoards(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            targetIndex: any(named: 'targetIndex'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'Scenario: Отказ записи при перестановке доски — откатывает порядок и '
+      'показывает «Не удалось сохранить изменения»',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        when(
+          () => harness.boardsService.reorderBoards(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            targetIndex: 0,
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.databaseFailure()));
+
+        await harness.pump(tester);
+        await harness.showBoards(tester, [
+          _board(
+            id: _newBoardId,
+            title: 'Первая',
+            colorHex: '#0079BF',
+            position: 1024,
+            createdAt: DateTime.utc(2026, 12, 5, 12),
+          ),
+          _board(
+            id: _oldBoardId,
+            title: 'Вторая',
+            colorHex: '#519839',
+            position: 2048,
+            createdAt: DateTime.utc(2026, 12, 5, 8),
+          ),
+        ]);
+
+        final from = tester.getCenter(find.byKey(const ValueKey(_oldBoardId)));
+        final to = tester.getCenter(
+          find.byKey(boardDropBeforeKey(_newBoardId)),
+        );
+        final gesture = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gesture.moveTo(to);
+        await tester.pump();
+        await gesture.up();
+        await _frames(tester);
+
+        expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey(_newBoardId))).dx,
+          lessThan(
+            tester.getTopLeft(find.byKey(const ValueKey(_oldBoardId))).dx,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'автопрокрутка сетки досок у нижнего края сдвигается при переполнении',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(640, 400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        final manyBoards = [
+          for (var i = 0; i < 12; i++)
+            _board(
+              id: '123e4567-e89b-42d3-a456-4266141740${10 + i}',
+              title: 'Доска $i',
+              colorHex: '#0079BF',
+              position: (i + 1) * 1024.0,
+              createdAt: DateTime.utc(2026, 12, 5, 12),
+            ),
+        ];
+        await harness.showBoards(tester, manyBoards);
+
+        final scrollable = find.byType(Scrollable);
+        final controller = tester.widget<Scrollable>(scrollable).controller!;
+        expect(controller.position.maxScrollExtent, greaterThan(50));
+
+        final firstBoardId = manyBoards.first.id.getOrCrash();
+        final from = tester.getCenter(
+          find.byKey(ValueKey<String>(firstBoardId)),
+        );
+        final rect = tester.getRect(scrollable);
+        final gesture = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gesture.moveTo(Offset(rect.center.dx, rect.bottom - 4));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+
+        expect(controller.offset, greaterThan(0));
+        await gesture.cancel();
+        await tester.pump();
+      },
+    );
   });
 }
 

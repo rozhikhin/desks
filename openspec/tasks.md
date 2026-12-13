@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (39 / 42)
+## Прогресс (41 / 42)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -54,8 +54,8 @@
 - [x] `T-37` — Спецификация OpenSpec для DnD досок, переноса карточек между досками и копирования карточек (`v1.4.0`)
 - [x] `T-38` — Схема БД `v4` (`boards.position`, `idx_boards_owner_pos`), миграции `v1/v2/v3 → v4`, `drift_schema_v4.json`, `SchemaVerifier` и `SqliteBackupRestorer`
 - [x] `T-39` — Kanban Domain, Infrastructure и Application (`Board.position`, `BoardWithLists`, `reorderBoards`, `listBoardsWithLists`, `moveCardToBoard`, `copyCard`)
-- [ ] `T-40` — Presentation (`BoardsBloc` `sequential()`, DnD сетки досок на `/boards`, меню карточки из 5 пунктов, `CardTransferDialog`)
-- [ ] `T-41` — Сквозной `integration_test` для DnD досок и переноса/копирования карточек (`v1.4.0`)
+- [x] `T-40` — Presentation (`BoardsBloc` `sequential()`, DnD сетки досок на `/boards`, меню карточки из 5 пунктов, `CardTransferDialog`)
+- [x] `T-41` — Сквозной `integration_test` для DnD досок и переноса/копирования карточек (`v1.4.0`)
 - [ ] `T-42` — Синхронизация руководств, скриншотов, диаграмм, `CHANGELOG.md` и `.pdf` для `v1.4.0`
 
 ---

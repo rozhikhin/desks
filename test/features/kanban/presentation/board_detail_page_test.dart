@@ -1479,6 +1479,8 @@ void main() {
           expect(find.text('Редактировать карточку'), findsNothing);
           expect(find.text('Редактировать'), findsOneWidget);
           expect(find.text('Изменить цвет'), findsOneWidget);
+          expect(find.text('Переместить'), findsOneWidget);
+          expect(find.text('Копировать'), findsOneWidget);
           expect(find.text('Удалить'), findsOneWidget);
 
           await tester.tap(find.text('Редактировать'));
@@ -1609,6 +1611,8 @@ void main() {
 
           expect(find.text('Редактировать'), findsOneWidget);
           expect(find.text('Изменить цвет'), findsOneWidget);
+          expect(find.text('Переместить'), findsOneWidget);
+          expect(find.text('Копировать'), findsOneWidget);
           expect(find.text('Удалить'), findsOneWidget);
           _verifyMoveNever(harness);
         },
@@ -2689,6 +2693,323 @@ void main() {
         expect(lightTitleStyle.fontSize, 19);
         expect(lightTitleStyle.fontWeight, FontWeight.w600);
         expect(lightTitleStyle.letterSpacing, -0.2);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Перенос карточки между досками', () {
+    const targetBoardId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174091',
+    );
+    const emptyBoardId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174092',
+    );
+    const targetBoardListId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174093',
+    );
+
+    List<BoardWithLists> sampleTargets() => [
+      BoardWithLists(
+        board: _detail().board,
+        lists: [_column(id: _listId, title: 'Сделать', position: 1024)],
+      ),
+      BoardWithLists(
+        board: Board(
+          id: targetBoardId,
+          ownerId: _user.id,
+          title: BoardTitle.fromTrustedString('Личное'),
+          color: BoardColor.fromTrustedString('#519839'),
+          position: Position.fromTrustedDouble(2048),
+          createdAt: DateTime.utc(2026, 12, 5, 13),
+        ),
+        lists: [
+          BoardList(
+            id: targetBoardListId,
+            boardId: targetBoardId,
+            title: ListTitle.fromTrustedString('План'),
+            position: Position.fromTrustedDouble(1024),
+          ),
+        ],
+      ),
+      BoardWithLists(
+        board: Board(
+          id: emptyBoardId,
+          ownerId: _user.id,
+          title: BoardTitle.fromTrustedString('Пустая'),
+          color: BoardColor.fromTrustedString('#D29034'),
+          position: Position.fromTrustedDouble(3072),
+          createdAt: DateTime.utc(2026, 12, 5, 14),
+        ),
+        lists: const <BoardList>[],
+      ),
+    ];
+
+    testWidgets(
+      'Scenario: Текущая колонка или доска без колонок при переносе — '
+      'кнопка «Переместить» неактивна, для пустой доски видна подсказка',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(() => harness.detailService.listBoardsWithLists(_user.id))
+            .thenAnswer((_) async => Right(sampleTargets()));
+
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await _openCardMenuAction(tester, _cardId, 'Переместить');
+        expect(find.text('Переместить карточку'), findsOneWidget);
+        expect(_dialogButton(tester).onPressed, isNull);
+
+        await tester.tap(find.byKey(const Key('transfer_board_dropdown')));
+        await _frames(tester);
+        await tester.tap(find.text('Пустая').last);
+        await _frames(tester);
+
+        expect(find.text('На выбранной доске нет колонок'), findsOneWidget);
+        expect(_dialogButton(tester).onPressed, isNull);
+
+        // Escape в покое закрывает диалог без вызова moveCardToBoard
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+        expect(find.text('Переместить карточку'), findsNothing);
+        verifyNever(
+          () => harness.detailService.moveCardToBoard(
+            ownerId: any(named: 'ownerId'),
+            sourceBoardId: any(named: 'sourceBoardId'),
+            cardId: any(named: 'cardId'),
+            targetBoardId: any(named: 'targetBoardId'),
+            targetListId: any(named: 'targetListId'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'Scenario: Перенос карточки на другую доску — блокировка во время '
+      'отправки, PopScope и вызов moveCardToBoard',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        final gate = Completer<Either<KanbanFailure, Unit>>();
+        when(() => harness.detailService.listBoardsWithLists(_user.id))
+            .thenAnswer((_) async => Right(sampleTargets()));
+        when(
+          () => harness.detailService.moveCardToBoard(
+            ownerId: _user.id,
+            sourceBoardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetBoardId: targetBoardId,
+            targetListId: targetBoardListId,
+          ),
+        ).thenAnswer((_) => gate.future);
+
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await _openCardMenuAction(tester, _cardId, 'Переместить');
+        await tester.tap(find.byKey(const Key('transfer_board_dropdown')));
+        await _frames(tester);
+        await tester.tap(find.text('Личное').last);
+        await _frames(tester);
+
+        expect(_dialogButton(tester).onPressed, isNotNull);
+        await tester.tap(_dialogSubmit());
+        await tester.pump();
+
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(_dialogButton(tester).onPressed, isNull);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.text('Переместить карточку'), findsOneWidget);
+
+        gate.complete(const Right(unit));
+        await _frames(tester);
+        expect(find.text('Переместить карточку'), findsNothing);
+        verify(
+          () => harness.detailService.moveCardToBoard(
+            ownerId: _user.id,
+            sourceBoardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetBoardId: targetBoardId,
+            targetListId: targetBoardListId,
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'ошибки moveCardToBoard отображаются 1-в-1 в диалоге переноса',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(() => harness.detailService.listBoardsWithLists(_user.id))
+            .thenAnswer((_) async => Right(sampleTargets()));
+        when(
+          () => harness.detailService.moveCardToBoard(
+            ownerId: _user.id,
+            sourceBoardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetBoardId: targetBoardId,
+            targetListId: targetBoardListId,
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.listNotFound()));
+
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await _openCardMenuAction(tester, _cardId, 'Переместить');
+        await tester.tap(find.byKey(const Key('transfer_board_dropdown')));
+        await _frames(tester);
+        await tester.tap(find.text('Личное').last);
+        await _frames(tester);
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Колонка не найдена'), findsOneWidget);
+        expect(find.text('Переместить карточку'), findsOneWidget);
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Копирование карточки', () {
+    const targetBoardId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174091',
+    );
+    const emptyBoardId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174092',
+    );
+    const targetBoardListId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174093',
+    );
+
+    List<BoardWithLists> sampleTargets() => [
+      BoardWithLists(
+        board: _detail().board,
+        lists: [_column(id: _listId, title: 'Сделать', position: 1024)],
+      ),
+      BoardWithLists(
+        board: Board(
+          id: targetBoardId,
+          ownerId: _user.id,
+          title: BoardTitle.fromTrustedString('Архив'),
+          color: BoardColor.fromTrustedString('#519839'),
+          position: Position.fromTrustedDouble(2048),
+          createdAt: DateTime.utc(2026, 12, 5, 13),
+        ),
+        lists: [
+          BoardList(
+            id: targetBoardListId,
+            boardId: targetBoardId,
+            title: ListTitle.fromTrustedString('Готово'),
+            position: Position.fromTrustedDouble(1024),
+          ),
+        ],
+      ),
+      BoardWithLists(
+        board: Board(
+          id: emptyBoardId,
+          ownerId: _user.id,
+          title: BoardTitle.fromTrustedString('Пустая'),
+          color: BoardColor.fromTrustedString('#D29034'),
+          position: Position.fromTrustedDouble(3072),
+          createdAt: DateTime.utc(2026, 12, 5, 14),
+        ),
+        lists: const <BoardList>[],
+      ),
+    ];
+
+    testWidgets(
+      'Scenario: Копирование карточки в ту же колонку — кнопка «Копировать» '
+      'сразу активна и вызывает copyCard для текущей колонки',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(() => harness.detailService.listBoardsWithLists(_user.id))
+            .thenAnswer((_) async => Right(sampleTargets()));
+        when(
+          () => harness.detailService.copyCard(
+            ownerId: _user.id,
+            sourceBoardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetBoardId: _board(),
+            targetListId: const UniqueId.fromTrustedString(_listId),
+          ),
+        ).thenAnswer((_) async => Right(_card(title: 'Позвонить')));
+
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await _openCardMenuAction(tester, _cardId, 'Копировать');
+        expect(find.text('Копировать карточку'), findsOneWidget);
+        expect(_dialogButton(tester).onPressed, isNotNull);
+
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Копировать карточку'), findsNothing);
+        verify(
+          () => harness.detailService.copyCard(
+            ownerId: _user.id,
+            sourceBoardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetBoardId: _board(),
+            targetListId: const UniqueId.fromTrustedString(_listId),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'Scenario: Копирование карточки на другую доску и блокировка при '
+      'отсутствии колонок',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        when(() => harness.detailService.listBoardsWithLists(_user.id))
+            .thenAnswer((_) async => Right(sampleTargets()));
+        when(
+          () => harness.detailService.copyCard(
+            ownerId: _user.id,
+            sourceBoardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetBoardId: targetBoardId,
+            targetListId: targetBoardListId,
+          ),
+        ).thenAnswer((_) async => Right(_card(title: 'Позвонить')));
+
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+
+        await _openCardMenuAction(tester, _cardId, 'Копировать');
+        await tester.tap(find.byKey(const Key('transfer_board_dropdown')));
+        await _frames(tester);
+        await tester.tap(find.text('Пустая').last);
+        await _frames(tester);
+
+        expect(find.text('На выбранной доске нет колонок'), findsOneWidget);
+        expect(_dialogButton(tester).onPressed, isNull);
+
+        await tester.tap(find.byKey(const Key('transfer_board_dropdown')));
+        await _frames(tester);
+        await tester.tap(find.text('Архив').last);
+        await _frames(tester);
+
+        expect(_dialogButton(tester).onPressed, isNotNull);
+        await tester.tap(_dialogSubmit());
+        await _frames(tester);
+
+        expect(find.text('Копировать карточку'), findsNothing);
+        verify(
+          () => harness.detailService.copyCard(
+            ownerId: _user.id,
+            sourceBoardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            targetBoardId: targetBoardId,
+            targetListId: targetBoardListId,
+          ),
+        ).called(1);
       },
     );
   });
