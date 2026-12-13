@@ -6,6 +6,8 @@ import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
@@ -325,6 +327,82 @@ class BoardDetailService {
       cardId: cardId,
       targetBoardId: targetBoardId,
       targetListId: targetListId,
+    );
+  }
+
+  /// Validates [title], then [IKanbanRepository.addChecklistItem].
+  Future<Either<KanbanFailure, ChecklistItem>> addChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required String title,
+  }) {
+    final itemTitle = ChecklistItemTitle(title);
+    final failure = failureForChecklistItemTitle(itemTitle.value);
+    if (failure != null) {
+      return Future<Either<KanbanFailure, ChecklistItem>>.syncValue(
+        Left(failure),
+      );
+    }
+    return _repository.addChecklistItem(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      title: itemTitle,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.toggleChecklistItem].
+  Future<Either<KanbanFailure, Unit>> toggleChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required bool isCompleted,
+  }) {
+    return _repository.toggleChecklistItem(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      itemId: itemId,
+      isCompleted: isCompleted,
+    );
+  }
+
+  /// Validates [title], then [IKanbanRepository.updateChecklistItemTitle].
+  Future<Either<KanbanFailure, Unit>> updateChecklistItemTitle({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required String title,
+  }) {
+    final itemTitle = ChecklistItemTitle(title);
+    final failure = failureForChecklistItemTitle(itemTitle.value);
+    if (failure != null) {
+      return Future<Either<KanbanFailure, Unit>>.syncValue(Left(failure));
+    }
+    return _repository.updateChecklistItemTitle(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      itemId: itemId,
+      title: itemTitle,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.deleteChecklistItem].
+  Future<Either<KanbanFailure, Unit>> deleteChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+  }) {
+    return _repository.deleteChecklistItem(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      itemId: itemId,
     );
   }
 }

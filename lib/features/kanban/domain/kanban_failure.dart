@@ -5,7 +5,7 @@ part 'kanban_failure.freezed.dart';
 
 /// Why a kanban operation failed.
 ///
-/// The eight variants are the union of the failure tables in
+/// The eleven variants are the union of the failure tables in
 /// `openspec/specs/kanban/boards.md`, `lists.md`, and `cards.md`.
 @freezed
 sealed class KanbanFailure with _$KanbanFailure implements Failure {
@@ -24,6 +24,12 @@ sealed class KanbanFailure with _$KanbanFailure implements Failure {
   const factory listNotFound() = ListNotFound;
 
   const factory cardNotFound() = CardNotFound;
+
+  const factory emptyChecklistItemTitle() = EmptyChecklistItemTitle;
+
+  const factory checklistItemTitleTooLong() = ChecklistItemTitleTooLong;
+
+  const factory checklistItemNotFound() = ChecklistItemNotFound;
 
   const factory databaseFailure() = DatabaseFailure;
 }

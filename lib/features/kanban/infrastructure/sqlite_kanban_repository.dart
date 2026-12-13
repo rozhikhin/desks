@@ -10,6 +10,8 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
@@ -810,6 +812,31 @@ final class SqliteKanbanRepository implements IKanbanRepository {
                   createdAt: createdAt.millisecondsSinceEpoch,
                 ),
               );
+              final sourceChecklist = await _kanbanDao.findChecklistItemsByCard(
+                cardId.getOrCrash(),
+              );
+              final copiedChecklist = <ChecklistItem>[];
+              for (final item in sourceChecklist) {
+                final copiedItemId = UniqueId();
+                await _kanbanDao.insertChecklistItem(
+                  db.CardChecklistItemsCompanion.insert(
+                    id: copiedItemId.getOrCrash(),
+                    cardId: newId.getOrCrash(),
+                    title: item.title,
+                    isCompleted: Value(item.isCompleted),
+                    position: item.position,
+                  ),
+                );
+                copiedChecklist.add(
+                  ChecklistItem(
+                    id: copiedItemId,
+                    cardId: newId,
+                    title: ChecklistItemTitle.fromTrustedString(item.title),
+                    isCompleted: item.isCompleted,
+                    position: Position.fromTrustedDouble(item.position),
+                  ),
+                );
+              }
               final colorHex = value.colorHex;
               return Right(
                 KanbanCard(
@@ -824,12 +851,204 @@ final class SqliteKanbanRepository implements IKanbanRepository {
                   color: colorHex == null
                       ? null
                       : BoardColor.fromTrustedString(colorHex),
+                  checklistItems: copiedChecklist,
                 ),
               );
           }
         },
       );
     });
+  }
+
+  @override
+  Future<Either<KanbanFailure, ChecklistItem>> addChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required ChecklistItemTitle title,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, ChecklistItem>>(
+        () async {
+          final ownershipFailure = await _verifyCardOnOwnedBoard(
+            ownerId: ownerId,
+            boardId: boardId,
+            cardId: cardId,
+          );
+          if (ownershipFailure != null) {
+            return Left(ownershipFailure);
+          }
+
+          final existing = await _kanbanDao.findChecklistItemsByCard(
+            cardId.getOrCrash(),
+          );
+          final placement = _positions.appendPosition([
+            for (final row in existing)
+              Position.fromTrustedDouble(row.position),
+          ]);
+          final renumbered = placement.renumberedNeighborPositions;
+          if (renumbered != null) {
+            for (final (index, row) in existing.indexed) {
+              await _kanbanDao.updateChecklistItemPosition(
+                itemId: row.id,
+                position: renumbered[index].getOrCrash(),
+              );
+            }
+          }
+
+          final id = UniqueId();
+          final position = placement.targetPosition;
+          await _kanbanDao.insertChecklistItem(
+            db.CardChecklistItemsCompanion.insert(
+              id: id.getOrCrash(),
+              cardId: cardId.getOrCrash(),
+              title: title.getOrCrash(),
+              position: position.getOrCrash(),
+            ),
+          );
+          return Right(
+            ChecklistItem(
+              id: id,
+              cardId: cardId,
+              title: title,
+              isCompleted: false,
+              position: position,
+            ),
+          );
+        },
+      );
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> toggleChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required bool isCompleted,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final ownershipFailure = await _verifyChecklistItemOnOwnedBoard(
+          ownerId: ownerId,
+          boardId: boardId,
+          cardId: cardId,
+          itemId: itemId,
+        );
+        if (ownershipFailure != null) {
+          return Left(ownershipFailure);
+        }
+
+        await _kanbanDao.updateChecklistItemCompleted(
+          itemId: itemId.getOrCrash(),
+          isCompleted: isCompleted,
+        );
+        return const Right(unit);
+      });
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> updateChecklistItemTitle({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required ChecklistItemTitle title,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final ownershipFailure = await _verifyChecklistItemOnOwnedBoard(
+          ownerId: ownerId,
+          boardId: boardId,
+          cardId: cardId,
+          itemId: itemId,
+        );
+        if (ownershipFailure != null) {
+          return Left(ownershipFailure);
+        }
+
+        await _kanbanDao.updateChecklistItemTitle(
+          itemId: itemId.getOrCrash(),
+          title: title.getOrCrash(),
+        );
+        return const Right(unit);
+      });
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> deleteChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final ownershipFailure = await _verifyChecklistItemOnOwnedBoard(
+          ownerId: ownerId,
+          boardId: boardId,
+          cardId: cardId,
+          itemId: itemId,
+        );
+        if (ownershipFailure != null) {
+          return Left(ownershipFailure);
+        }
+
+        await _kanbanDao.deleteChecklistItem(itemId.getOrCrash());
+        return const Right(unit);
+      });
+    });
+  }
+
+  Future<KanbanFailure?> _verifyCardOnOwnedBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+  }) async {
+    final owned = await _kanbanDao.findBoardForOwner(
+      ownerId: ownerId.getOrCrash(),
+      boardId: boardId.getOrCrash(),
+    );
+    if (owned == null) {
+      return const KanbanFailure.boardNotFound();
+    }
+
+    final card = await _kanbanDao.findCardOnBoard(
+      boardId: boardId.getOrCrash(),
+      cardId: cardId.getOrCrash(),
+    );
+    if (card == null) {
+      return const KanbanFailure.cardNotFound();
+    }
+    return null;
+  }
+
+  Future<KanbanFailure?> _verifyChecklistItemOnOwnedBoard({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+  }) async {
+    final cardFailure = await _verifyCardOnOwnedBoard(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+    );
+    if (cardFailure != null) {
+      return cardFailure;
+    }
+
+    final item = await _kanbanDao.findChecklistItemOnCard(
+      cardId: cardId.getOrCrash(),
+      itemId: itemId.getOrCrash(),
+    );
+    if (item == null) {
+      return const KanbanFailure.checklistItemNotFound();
+    }
+    return null;
   }
 
   Future<Either<KanbanFailure, db.Card>> _resolveCardTransfer({
@@ -893,12 +1112,33 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     return placement.targetPosition;
   }
 
+  Map<String, List<ChecklistItem>> _groupChecklistItemsByCardId(
+    List<db.CardChecklistItemRow> rows,
+  ) {
+    final byCardId = <String, List<ChecklistItem>>{};
+    for (final row in rows) {
+      byCardId
+          .putIfAbsent(row.cardId, () => <ChecklistItem>[])
+          .add(toDomainChecklistItem(row));
+    }
+    return byCardId;
+  }
+
   BoardDetail _toDetail(KanbanBoardSnapshot snapshot) {
+    final checklistByCardId = _groupChecklistItemsByCardId(
+      snapshot.checklistItems,
+    );
     final cardsByListId = <String, List<KanbanCard>>{};
     for (final row in snapshot.cards) {
       cardsByListId
           .putIfAbsent(row.listId, () => <KanbanCard>[])
-          .add(toDomainKanbanCard(row));
+          .add(
+            toDomainKanbanCard(
+              row,
+              checklistItems:
+                  checklistByCardId[row.id] ?? const <ChecklistItem>[],
+            ),
+          );
     }
 
     return BoardDetail(
@@ -926,6 +1166,9 @@ final class SqliteKanbanRepository implements IKanbanRepository {
       return const TodayBoard(columns: <TodayBoardColumn>[]);
     }
 
+    final checklistByCardId = _groupChecklistItemsByCardId(
+      snapshot.checklistItems,
+    );
     final activeListIds = <String>{
       for (final ids in inProgressListIdsByBoard.values) ...ids,
     };
@@ -934,7 +1177,13 @@ final class SqliteKanbanRepository implements IKanbanRepository {
       if (activeListIds.contains(card.listId)) {
         cardsByListId
             .putIfAbsent(card.listId, () => <KanbanCard>[])
-            .add(toDomainKanbanCard(card));
+            .add(
+              toDomainKanbanCard(
+                card,
+                checklistItems:
+                    checklistByCardId[card.id] ?? const <ChecklistItem>[],
+              ),
+            );
       }
     }
 

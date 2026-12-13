@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (48 / 48)
+## Прогресс (54 / 54)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -63,6 +63,12 @@
 - [x] `T-46` — Presentation (`/settings` переключатель «Сегодня», красная плитка на `/boards`, `/boards/today`, `GoRouter`)
 - [x] `T-47` — Сквозной E2E `integration_test` для виртуальной доски «Сегодня» (`v1.5.0`)
 - [x] `T-48` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.5.0`
+- [x] `T-49` — Change proposal и синхронизация OpenSpec для вложенных чек-листов карточек (`v1.6.0`)
+- [x] `T-50` — Схема БД `v6` (`card_checklist_items`), миграции `v1..v5 → v6`, `drift_schema_v6.json`, `SchemaVerifier` и `SqliteBackupRestorer`
+- [x] `T-51` — Domain, Infrastructure и Application для чек-листов карточек (`ChecklistItemTitle`, `ChecklistItem`, `ChecklistProgress`, `KanbanDao`, `SqliteKanbanRepository`, `BoardDetailService`)
+- [x] `T-52` — Presentation (`CardChecklistBadge`, `CardChecklistCubit`, `EditCardDialog`, `CardPreviewDialog`, `BoardDetailPage`) и widget-тесты
+- [x] `T-53` — Сквозной E2E `integration_test` для вложенных чек-листов (`v1.6.0`)
+- [x] `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
 
 ---
 
@@ -452,4 +458,26 @@
 * **Сделать:** добавить сквозной сценарий в `integration_test/app_test.dart` (настройка в `/settings`, плитка на `/boards`, пустое и заполненное состояние `/boards/today`, отсутствие меню карточки и доски «Сегодня» в переносе/копировании, реактивность, перезапуск, отключение).
 
 ### `T-48` — Синхронизация документации, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.5.0`
+* **Сделать:** обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` и выполнить `./tool/build_docs.sh --with-screenshots`.
+
+---
+
+## Этап 10. Вложенные чек-листы для карточек (`v1.6.0`)
+
+### `T-49` — Change proposal и синхронизация OpenSpec для вложенных чек-листов карточек (`v1.6.0`)
+* **Сделать:** оформить `openspec/changes/card-checklists.md` и синхронизировать `openspec/project.md`, `openspec/specs/{data_model,use_cases}.md`, `openspec/specs/kanban/{cards,boards,ordering}.md`, `openspec/specs/settings/spec.md`, `openspec/fixtures/validation_vectors.json`, `openspec/platforms/{linux_flutter,web_symfony}.md`.
+
+### `T-50` — Схема БД `v6` (`card_checklist_items`), миграции `v1..v5 → v6`, `drift_schema_v6.json`, `SchemaVerifier` и `SqliteBackupRestorer`
+* **Сделать:** поднять версию `pubspec.yaml` (`1.6.0+10`) и `AppInfo` (`1.6.0`), добавить `CardChecklistItems`, поднять `AppDatabase.latestSchemaVersion = 6`, реализовать `onUpgrade (from < 6 && to >= 6)`, обновить `_validateDesksSchema` в `SqliteBackupRestorer`, снять `drift_schema_v6.json` и покрыть `SchemaVerifier` (`v1..v5 → v6`), `app_database_test.dart`, `sqlite_backup_restorer_test.dart`.
+
+### `T-51` — Domain, Infrastructure и Application для чек-листов карточек
+* **Сделать:** реализовать `ChecklistItemTitle`, `ChecklistItem`, `ChecklistProgress`, расширение `KanbanCard` / `KanbanFailure` / `IKanbanRepository`, `KanbanDao` (включив `card_checklist_items` в `readsFrom` для `watchBoardSnapshot` и `watchTodaySnapshot`), `SqliteKanbanRepository` (включая `copyCard` и защиту от IDOR) и `BoardDetailService` по TDD.
+
+### `T-52` — Presentation (`CardChecklistBadge`, `CardChecklistCubit`, `EditCardDialog`, `CardPreviewDialog`) и widget-тесты
+* **Сделать:** реализовать `CardChecklistBadge` на `/boards/:boardId` и `/boards/today`, `CardChecklistCubit`, интерактивный чек-лист с зачёркиванием и мгновенным пересчётом прогресса в `EditCardDialog`, read-only чек-лист в `CardPreviewDialog`, обновить маппер ошибок и `BoardDetailBloc`, покрыть BLoC- и widget-тестами.
+
+### `T-53` — Сквозной E2E `integration_test` для вложенных чек-листов (`v1.6.0`)
+* **Сделать:** добавить сквозной сценарий в `integration_test/app_test.dart` (создание карточки, добавление/отметка/снятие/редактирование/удаление пунктов, проверка `TextDecoration.lineThrough` и прогресса на плитке и в диалоге на лету, `/boards/today` и read-only превью, копирование и перенос карточки, перезапуск приложения).
+
+### `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
 * **Сделать:** обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` и выполнить `./tool/build_docs.sh --with-screenshots`.

@@ -4,13 +4,21 @@ import 'package:drift/drift.dart';
 
 part 'kanban_dao.g.dart';
 
-/// One consistent read of a board, its columns, and its cards.
+/// One consistent read of a board, its columns, cards, and checklist items.
 ///
 /// [lists] are `position ASC, id ASC`. [cards] are `position ASC, id ASC`
-/// across the board; callers group them by [Card.listId].
+/// across the board; callers group them by [Card.listId]. [checklistItems]
+/// are `position ASC, id ASC`; callers group them by
+/// [CardChecklistItemRow.cardId].
 final class KanbanBoardSnapshot {
-  /// [board] is the owned row. [lists] and [cards] belong to it.
-  const new({required this.board, required this.lists, required this.cards});
+  /// [board] is the owned row. [lists], [cards], and [checklistItems] belong
+  /// to it.
+  const new({
+    required this.board,
+    required this.lists,
+    required this.cards,
+    required this.checklistItems,
+  });
 
   /// Owned board row.
   final Board board;
@@ -20,19 +28,29 @@ final class KanbanBoardSnapshot {
 
   /// Cards on those columns, `position ASC, id ASC`.
   final List<Card> cards;
+
+  /// Checklist items on those cards, `position ASC, id ASC`.
+  final List<CardChecklistItemRow> checklistItems;
 }
 
-/// Consistent read of all boards, columns, and cards owned by a user for the
-/// virtual «Сегодня» board projection.
+/// Consistent read of all boards, columns, cards, and checklist items owned by
+/// a user for the virtual «Сегодня» board projection.
 final class KanbanTodaySnapshot {
-  /// [boards] and [lists] and [cards] are in canonical `position ASC, id ASC`.
-  const new({required this.boards, required this.lists, required this.cards});
+  /// [boards], [lists], [cards], and [checklistItems] are in canonical
+  /// `position ASC, id ASC`.
+  const new({
+    required this.boards,
+    required this.lists,
+    required this.cards,
+    required this.checklistItems,
+  });
 
   /// Empty snapshot when the owner has no boards or columns.
   static const empty = KanbanTodaySnapshot(
     boards: <Board>[],
     lists: <BoardList>[],
     cards: <Card>[],
+    checklistItems: <CardChecklistItemRow>[],
   );
 
   /// All boards of the owner, `position ASC, id ASC`.
@@ -43,10 +61,14 @@ final class KanbanTodaySnapshot {
 
   /// All cards on the owner's boards, `position ASC, id ASC`.
   final List<Card> cards;
+
+  /// Checklist items for [cards], `position ASC, id ASC`.
+  final List<CardChecklistItemRow> checklistItems;
 }
 
-/// Reads and writes `boards`, `board_lists`, and `cards`.
-@DriftAccessor(tables: [Boards, BoardLists, Cards])
+/// Reads and writes `boards`, `board_lists`, `cards`, and
+/// `card_checklist_items`.
+@DriftAccessor(tables: [Boards, BoardLists, Cards, CardChecklistItems])
 class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
   /// [attachedDatabase] is the open application database.
   new(super.attachedDatabase);
@@ -318,19 +340,124 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     await (delete(cards)..where((row) => row.id.equals(cardId))).go();
   }
 
-  /// Board, columns, and cards for [ownerId] and [boardId].
+  /// Checklist items of [cardId], `position ASC, id ASC`.
+  Future<List<CardChecklistItemRow>> findChecklistItemsByCard(String cardId) {
+    final query = select(cardChecklistItems)
+      ..where((row) => row.cardId.equals(cardId))
+      ..orderBy([
+        (row) => OrderingTerm(expression: row.position),
+        (row) => OrderingTerm(expression: row.id),
+      ]);
+    return query.get();
+  }
+
+  /// Checklist items on [boardId], joined through `cards` and `board_lists`.
+  ///
+  /// Order is `card_checklist_items.position ASC,
+  /// card_checklist_items.id ASC`.
+  Future<List<CardChecklistItemRow>> findChecklistItemsByBoard(String boardId) {
+    final query =
+        select(cardChecklistItems).join([
+            innerJoin(cards, cards.id.equalsExp(cardChecklistItems.cardId)),
+            innerJoin(boardLists, boardLists.id.equalsExp(cards.listId)),
+          ])
+          ..where(boardLists.boardId.equals(boardId))
+          ..orderBy([
+            OrderingTerm(expression: cardChecklistItems.position),
+            OrderingTerm(expression: cardChecklistItems.id),
+          ]);
+    return query.map((row) => row.readTable(cardChecklistItems)).get();
+  }
+
+  /// Checklist items belonging to any card in [cardIds],
+  /// ordered `position ASC, id ASC`.
+  ///
+  /// Queries in chunks of 500 to stay comfortably under SQLite's bind-parameter
+  /// limit (`SQLITE_MAX_VARIABLE_NUMBER`).
+  Future<List<CardChecklistItemRow>> findChecklistItemsByCardIds(
+    List<String> cardIds,
+  ) async {
+    if (cardIds.isEmpty) {
+      return const <CardChecklistItemRow>[];
+    }
+    const chunkSize = 500;
+    final result = <CardChecklistItemRow>[];
+    for (var start = 0; start < cardIds.length; start += chunkSize) {
+      final end = (start + chunkSize).clamp(0, cardIds.length);
+      final chunk = cardIds.sublist(start, end);
+      final query = select(cardChecklistItems)
+        ..where((row) => row.cardId.isIn(chunk))
+        ..orderBy([
+          (row) => OrderingTerm(expression: row.position),
+          (row) => OrderingTerm(expression: row.id),
+        ]);
+      result.addAll(await query.get());
+    }
+    return result;
+  }
+
+  /// Checklist item [itemId] on [cardId], if that row exists.
+  Future<CardChecklistItemRow?> findChecklistItemOnCard({
+    required String cardId,
+    required String itemId,
+  }) {
+    final query = select(cardChecklistItems)
+      ..where((row) => row.id.equals(itemId) & row.cardId.equals(cardId));
+    return query.getSingleOrNull();
+  }
+
+  /// Inserts [entry] into `card_checklist_items`.
+  Future<void> insertChecklistItem(CardChecklistItemsCompanion entry) async {
+    await into(cardChecklistItems).insert(entry);
+  }
+
+  /// Sets `position` of checklist item [itemId].
+  Future<void> updateChecklistItemPosition({
+    required String itemId,
+    required double position,
+  }) async {
+    await (update(cardChecklistItems)..where((row) => row.id.equals(itemId)))
+        .write(CardChecklistItemsCompanion(position: Value(position)));
+  }
+
+  /// Sets `is_completed` of checklist item [itemId].
+  Future<void> updateChecklistItemCompleted({
+    required String itemId,
+    required bool isCompleted,
+  }) async {
+    await (update(cardChecklistItems)..where((row) => row.id.equals(itemId)))
+        .write(CardChecklistItemsCompanion(isCompleted: Value(isCompleted)));
+  }
+
+  /// Sets `title` of checklist item [itemId].
+  Future<void> updateChecklistItemTitle({
+    required String itemId,
+    required String title,
+  }) async {
+    await (update(cardChecklistItems)..where((row) => row.id.equals(itemId)))
+        .write(CardChecklistItemsCompanion(title: Value(title)));
+  }
+
+  /// Deletes checklist item [itemId]. Neighbor positions are not recalculated.
+  Future<void> deleteChecklistItem(String itemId) async {
+    await (delete(
+      cardChecklistItems,
+    )..where((row) => row.id.equals(itemId))).go();
+  }
+
+  /// Board, columns, cards, and checklist items for [ownerId] and [boardId].
   ///
   /// Emits `null` when that owner has no such board, including after the
-  /// open board is deleted. A change to `boards`, `board_lists`, or `cards`
-  /// reads all three again in one transaction. `SELECT 1` only wakes the
-  /// stream; it is not the snapshot.
+  /// open board is deleted. A change to `boards`, `board_lists`, `cards`, or
+  /// `card_checklist_items` reads all four again in one transaction.
+  /// `SELECT 1` only wakes the stream; it is not the snapshot.
   Stream<KanbanBoardSnapshot?> watchBoardSnapshot({
     required String ownerId,
     required String boardId,
   }) {
     return customSelect(
       'SELECT 1',
-      readsFrom: {boards, boardLists, cards},
+      readsFrom: {boards, boardLists, cards, cardChecklistItems},
     ).watch().asyncMap((_) {
       return transaction(
         () => _readBoardSnapshot(ownerId: ownerId, boardId: boardId),
@@ -351,21 +478,23 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
       board: board,
       lists: await findListsByBoard(boardId),
       cards: await findCardsByBoard(boardId),
+      checklistItems: await findChecklistItemsByBoard(boardId),
     );
   }
 
-  /// Reactive snapshot of boards, matching columns, and their cards for
-  /// [ownerId].
+  /// Reactive snapshot of boards, matching columns, their cards, and checklist
+  /// items for [ownerId].
   ///
-  /// Only cards belonging to lists accepted by [matchesListTitle] are queried
-  /// from `cards`, avoiding loading unrelated cards across all user boards.
+  /// Only cards belonging to lists accepted by [matchesListTitle] (and their
+  /// checklist items) are queried, avoiding loading unrelated rows across all
+  /// user boards.
   Stream<KanbanTodaySnapshot> watchTodaySnapshot(
     String ownerId, {
     required bool Function(String title) matchesListTitle,
   }) {
     return customSelect(
       'SELECT 1',
-      readsFrom: {boards, boardLists, cards},
+      readsFrom: {boards, boardLists, cards, cardChecklistItems},
     ).watch().asyncMap((_) {
       return transaction(
         () => _readTodaySnapshot(ownerId, matchesListTitle: matchesListTitle),
@@ -392,10 +521,14 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     final activeCards = await findCardsByListIds([
       for (final list in activeLists) list.id,
     ]);
+    final checklistItems = await findChecklistItemsByCardIds([
+      for (final card in activeCards) card.id,
+    ]);
     return KanbanTodaySnapshot(
       boards: ownerBoards,
       lists: activeLists,
       cards: activeCards,
+      checklistItems: checklistItems,
     );
   }
 }

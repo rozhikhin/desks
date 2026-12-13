@@ -13,6 +13,10 @@ String mapKanbanFailureToMessage(KanbanFailure failure) {
     BoardNotFound() => 'Доска не найдена',
     ListNotFound() => 'Колонка не найдена',
     CardNotFound() => 'Карточка не найдена',
+    EmptyChecklistItemTitle() => 'Текст пункта чек-листа не может быть пустым',
+    ChecklistItemTitleTooLong() =>
+      'Текст пункта чек-листа не может быть длиннее 200 символов',
+    ChecklistItemNotFound() => 'Пункт чек-листа не найден',
     DatabaseFailure() => 'Не удалось сохранить изменения',
   };
 }

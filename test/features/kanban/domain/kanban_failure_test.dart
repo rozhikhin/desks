@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('openspec/specs/kanban/boards.md, lists.md, cards.md — '
       'Requirement: Тексты ошибок', () {
-    test('Scenario: 8 вариантов KanbanFailure', () {
+    test('Scenario: 11 вариантов KanbanFailure', () {
       const failures = <KanbanFailure>[
         KanbanFailure.emptyTitle(),
         KanbanFailure.titleTooLong(),
@@ -14,10 +14,13 @@ void main() {
         KanbanFailure.boardNotFound(),
         KanbanFailure.listNotFound(),
         KanbanFailure.cardNotFound(),
+        KanbanFailure.emptyChecklistItemTitle(),
+        KanbanFailure.checklistItemTitleTooLong(),
+        KanbanFailure.checklistItemNotFound(),
         KanbanFailure.databaseFailure(),
       ];
 
-      expect(failures, hasLength(8));
+      expect(failures, hasLength(11));
       for (final failure in failures) {
         expect(failure, isA<Failure>());
       }

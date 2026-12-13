@@ -6,6 +6,7 @@ import 'package:desks/core/database/app_database.dart';
 import 'package:desks/core/database/database_bootstrap_failure.dart';
 import 'package:desks/core/database/database_fatal_error_app.dart';
 import 'package:desks/core/di/injection.dart';
+import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/infrastructure/session_storage.dart';
@@ -271,7 +272,7 @@ void main() {
     // 4. Create board dialog with full 8-color palette
     await tester.tap(find.text('Создайте первую доску'));
     await _settleFrames(tester);
-    await tester.enterText(find.byType(TextField).first, 'Релиз v1.5');
+    await tester.enterText(find.byType(TextField).first, 'Релиз v1.6');
     await _settleFrames(tester);
     expect(find.text('Создать доску'), findsOneWidget);
     await _capture(tester, boundaryKey, '04-create-board-dialog.png');
@@ -314,7 +315,7 @@ void main() {
     await pause();
     final b1 = (await boardsService.createBoard(
       ownerId: user.id,
-      title: 'Релиз v1.5',
+      title: 'Релиз v1.6',
       colorHex: '#0079BF',
     )).getOrElse((l) => throw StateError('$l'));
     await pause();
@@ -325,7 +326,7 @@ void main() {
     // 5. Populated boards grid (/boards)
     await _setSurface(tester, width: 1120, height: 640);
     await _settleFrames(tester, 10);
-    expect(find.text('Релиз v1.5'), findsOneWidget);
+    expect(find.text('Релиз v1.6'), findsOneWidget);
     await _capture(tester, boundaryKey, '05-boards-grid.png');
 
     // 6. Empty board (/boards/:boardId)
@@ -425,6 +426,51 @@ void main() {
       cardId: c4.id,
       colorHex: '#89609E',
     );
+    Future<void> seedChecklistItem(
+      UniqueId boardId,
+      UniqueId cardId,
+      String title, {
+      bool isCompleted = false,
+    }) async {
+      final item = (await detailService.addChecklistItem(
+        ownerId: user.id,
+        boardId: boardId,
+        cardId: cardId,
+        title: title,
+      )).getOrElse((l) => throw StateError('$l'));
+      if (isCompleted) {
+        (await detailService.toggleChecklistItem(
+          ownerId: user.id,
+          boardId: boardId,
+          cardId: cardId,
+          itemId: item.id,
+          isCompleted: true,
+        )).getOrElse((l) => throw StateError('$l'));
+      }
+    }
+
+    await seedChecklistItem(
+      primaryBoard.id,
+      c4.id,
+      'Описать установку .deb-пакета',
+      isCompleted: true,
+    );
+    await seedChecklistItem(
+      primaryBoard.id,
+      c4.id,
+      'Обновить раздел про чек-листы',
+      isCompleted: true,
+    );
+    await seedChecklistItem(
+      primaryBoard.id,
+      c4.id,
+      'Перегенерировать 26 скриншотов',
+    );
+    await seedChecklistItem(
+      primaryBoard.id,
+      c4.id,
+      'Собрать PDF-версии руководств',
+    );
     await detailService.createCard(
       ownerId: user.id,
       boardId: primaryBoard.id,
@@ -439,7 +485,7 @@ void main() {
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listDone.id,
-      title: 'Собрать пакет desks_1.5.0_amd64.deb',
+      title: 'Собрать пакет desks_1.6.0_amd64.deb',
       description:
           'Проверить установку через apt, ярлык в меню приложений и '
           'контрольную сумму .sha256.',
@@ -449,6 +495,24 @@ void main() {
       boardId: primaryBoard.id,
       cardId: c6.id,
       colorHex: '#4BBF6B',
+    );
+    await seedChecklistItem(
+      primaryBoard.id,
+      c6.id,
+      'Собрать релизный бандл Flutter',
+      isCompleted: true,
+    );
+    await seedChecklistItem(
+      primaryBoard.id,
+      c6.id,
+      'Проверить установку через apt',
+      isCompleted: true,
+    );
+    await seedChecklistItem(
+      primaryBoard.id,
+      c6.id,
+      'Рассчитать контрольную сумму .sha256',
+      isCompleted: true,
     );
     await detailService.createCard(
       ownerId: user.id,
@@ -486,12 +550,15 @@ void main() {
     await _settleFrames(tester);
 
     // 9. Edit card dialog
+    await _setSurface(tester, width: 1180, height: 780);
     await tester.tap(find.text('Подготовить руководство пользователя'));
     await _settleFrames(tester);
     expect(find.text('Редактировать карточку'), findsOneWidget);
+    expect(find.byKey(const Key('dialog-checklist-progress')), findsOneWidget);
     await _capture(tester, boundaryKey, '09-edit-card-dialog.png');
 
     await tester.tap(find.text('Отмена'));
+    await _setSurface(tester, width: 1180, height: 680);
     await _settleFrames(tester);
 
     // 10. Delete confirmation dialog (column delete)
@@ -689,6 +756,13 @@ void main() {
       cardId: dddCard.id,
       colorHex: '#519839',
     );
+    await seedChecklistItem(
+      b4.id,
+      dddCard.id,
+      'Прочитать главу о репозиториях',
+      isCompleted: true,
+    );
+    await seedChecklistItem(b4.id, dddCard.id, 'Выписать примеры агрегатов');
     await _settleFrames(tester);
 
     // 16c. Boards screen with red «Сегодня» tile first
@@ -699,7 +773,7 @@ void main() {
       find.byKey(const ValueKey<String>('today-board-tile')),
       findsOneWidget,
     );
-    expect(find.text('Релиз v1.5'), findsOneWidget);
+    expect(find.text('Релиз v1.6'), findsOneWidget);
     await _capture(tester, boundaryKey, '24-boards-with-today.png');
 
     // 16d. Virtual «Сегодня» board screen (/boards/today)
@@ -707,11 +781,19 @@ void main() {
     sl<GoRouter>().go('/boards/today');
     await _settleFrames(tester, 10);
     expect(find.text('Сегодня'), findsOneWidget);
-    expect(find.text('Релиз v1.5'), findsOneWidget);
+    expect(find.text('Релиз v1.6'), findsOneWidget);
     expect(find.text('Домашние дела'), findsOneWidget);
     expect(find.text('Книги и обучение'), findsOneWidget);
     expect(find.byTooltip('Действия с карточкой'), findsNothing);
     await _capture(tester, boundaryKey, '25-today-board.png');
+
+    // 16e. Read-only CardPreviewDialog with checklist on /boards/today
+    await tester.tap(find.text('Подготовить руководство пользователя'));
+    await _settleFrames(tester, 8);
+    expect(find.byKey(const Key('preview-checklist-progress')), findsOneWidget);
+    await _capture(tester, boundaryKey, '26-today-card-preview-dialog.png');
+    await tester.tap(find.text('Закрыть'));
+    await _settleFrames(tester);
 
     // 17. Database fatal error diagnostic screen
     await _setSurface(tester, width: 960, height: 340);

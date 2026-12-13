@@ -6,6 +6,8 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
@@ -22,7 +24,8 @@ import 'package:fpdart/fpdart.dart';
 /// Ownership: a missing or foreign board is [KanbanFailure.boardNotFound];
 /// a missing column or a column from another board is
 /// [KanbanFailure.listNotFound]; a missing card or a card from another
-/// board is [KanbanFailure.cardNotFound].
+/// board is [KanbanFailure.cardNotFound]; a missing checklist item or an item
+/// from another card is [KanbanFailure.checklistItemNotFound].
 abstract interface class IKanbanRepository {
   /// Boards of [ownerId], ordered by `position ASC, id ASC`.
   Stream<Either<KanbanFailure, List<Board>>> watchBoards(UniqueId ownerId);
@@ -170,12 +173,47 @@ abstract interface class IKanbanRepository {
   });
 
   /// Copies [cardId] from [sourceBoardId] to the end of [targetListId] on
-  /// [targetBoardId] owned by [ownerId], generating a new id and timestamp.
+  /// [targetBoardId] owned by [ownerId], generating a new id and timestamp
+  /// and cloning all checklist items.
   Future<Either<KanbanFailure, KanbanCard>> copyCard({
     required UniqueId ownerId,
     required UniqueId sourceBoardId,
     required UniqueId cardId,
     required UniqueId targetBoardId,
     required UniqueId targetListId,
+  });
+
+  /// Appends a checklist item to [cardId] on [boardId] owned by [ownerId].
+  Future<Either<KanbanFailure, ChecklistItem>> addChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required ChecklistItemTitle title,
+  });
+
+  /// Sets [isCompleted] on checklist item [itemId] of [cardId] on [boardId].
+  Future<Either<KanbanFailure, Unit>> toggleChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required bool isCompleted,
+  });
+
+  /// Updates only [title] on checklist item [itemId] of [cardId] on [boardId].
+  Future<Either<KanbanFailure, Unit>> updateChecklistItemTitle({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required ChecklistItemTitle title,
+  });
+
+  /// Deletes checklist item [itemId] of [cardId] on [boardId].
+  Future<Either<KanbanFailure, Unit>> deleteChecklistItem({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
   });
 }

@@ -12,12 +12,12 @@ void main() {
       final database = _memory();
 
       expect(database.schemaVersion, AppDatabase.latestSchemaVersion);
-      expect(database.schemaVersion, 5);
+      expect(database.schemaVersion, 6);
 
       final userVersion = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(userVersion.data.values.single, 5);
+      expect(userVersion.data.values.single, 6);
 
       final foreignKeys = await database
           .customSelect('PRAGMA foreign_keys')
@@ -60,6 +60,7 @@ void main() {
             'idx_boards_owner_pos',
             'idx_lists_board_pos',
             'idx_cards_list_pos',
+            'idx_checklist_items_card_pos',
           ]),
         );
         expect(byName.keys, isNot(contains('idx_boards_owner_created')));
@@ -75,6 +76,24 @@ void main() {
           byName['idx_cards_list_pos']!.toUpperCase(),
           contains('LIST_ID'),
         );
+        final checklistIndexSql = byName['idx_checklist_items_card_pos']!
+            .toUpperCase();
+        expect(checklistIndexSql, contains('CARD_ID'));
+        expect(checklistIndexSql, contains('POSITION'));
+        expect(checklistIndexSql, contains('ID'));
+
+        final checklistPlan = await database
+            .customSelect(
+              'EXPLAIN QUERY PLAN SELECT id FROM card_checklist_items '
+              "WHERE card_id = 'c1' ORDER BY position ASC, id ASC",
+            )
+            .get();
+        final checklistPlanDetails = [
+          for (final row in checklistPlan)
+            row.read<String>('detail').toUpperCase(),
+        ].join(' | ');
+        expect(checklistPlanDetails, contains('IDX_CHECKLIST_ITEMS_CARD_POS'));
+        expect(checklistPlanDetails, isNot(contains('TEMP B-TREE')));
 
         final plan = await database
             .customSelect(
@@ -310,6 +329,68 @@ void main() {
       expect(await _count(database, 'user_settings'), 0);
     });
   });
+
+  group('openspec/specs/data_model.md — card_checklist_items', () {
+    test(
+      'enforces ON DELETE CASCADE, boolean CHECK, and position > 0',
+      () async {
+        final database = _memory();
+        final checklistSql = await _tableSql(database, 'card_checklist_items');
+        expect(checklistSql.toUpperCase(), contains('ON DELETE CASCADE'));
+
+        await database.customStatement(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u1', 'user@example.com', 'hash', 1)",
+        );
+        await database.customStatement(
+          'INSERT INTO boards (id, owner_id, title, color_hex, created_at) '
+          "VALUES ('b1', 'u1', 'Доска', '#0079BF', 2)",
+        );
+        await database.customStatement(
+          'INSERT INTO board_lists (id, board_id, title, position) '
+          "VALUES ('l1', 'b1', 'Колонка', 1024.0)",
+        );
+        await database.customStatement(
+          'INSERT INTO cards (id, list_id, title, position, created_at) '
+          "VALUES ('c1', 'l1', 'Карточка', 1024.0, 3)",
+        );
+        await database.customStatement(
+          'INSERT INTO card_checklist_items (id, card_id, title, position) '
+          "VALUES ('i1', 'c1', 'Пункт 1', 1024.0)",
+        );
+
+        final items = await database.kanbanDao.findChecklistItemsByCard('c1');
+        expect(items, hasLength(1));
+        expect(items.single.isCompleted, isFalse);
+
+        await expectLater(
+          database.customStatement(
+            'INSERT INTO card_checklist_items (id, card_id, title, position) '
+            "VALUES ('i-pos0', 'c1', 'Плохая позиция', 0.0)",
+          ),
+          throwsA(isA<SqliteException>()),
+        );
+        await expectLater(
+          database.customStatement(
+            'INSERT INTO card_checklist_items '
+            '(id, card_id, title, is_completed, position) '
+            "VALUES ('i-bool2', 'c1', 'Плохой bool', 2, 1024.0)",
+          ),
+          throwsA(isA<SqliteException>()),
+        );
+        await expectLater(
+          database.customStatement(
+            'INSERT INTO card_checklist_items (id, card_id, title, position) '
+            "VALUES ('i-fk', 'missing-card', 'Сирота', 1024.0)",
+          ),
+          throwsA(isA<SqliteException>()),
+        );
+
+        await database.customStatement("DELETE FROM users WHERE id = 'u1'");
+        expect(await _count(database, 'card_checklist_items'), 0);
+      },
+    );
+  });
 }
 
 final class _RefusingUpgradeDatabase extends AppDatabase {
@@ -332,6 +413,7 @@ Future<int> _count(AppDatabase database, String table) async {
     'board_lists' => 'SELECT COUNT(*) AS c FROM board_lists',
     'cards' => 'SELECT COUNT(*) AS c FROM cards',
     'user_settings' => 'SELECT COUNT(*) AS c FROM user_settings',
+    'card_checklist_items' => 'SELECT COUNT(*) AS c FROM card_checklist_items',
     _ => throw ArgumentError.value(table, 'table'),
   };
   final row = await database.customSelect(sql).getSingle();

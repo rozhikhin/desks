@@ -44,3 +44,19 @@ KanbanFailure? failureForColor(Either<ValueFailure, String> value) {
     };
   }, (_) => null);
 }
+
+/// Maps a validated checklist item title's failure to [KanbanFailure].
+KanbanFailure? failureForChecklistItemTitle(
+  Either<ValueFailure, String> value,
+) {
+  return value.match((failure) {
+    return switch (failure) {
+      EmptyValue() => const KanbanFailure.emptyChecklistItemTitle(),
+      ExceedingLength() => const KanbanFailure.checklistItemTitleTooLong(),
+      InvalidUniqueId() ||
+      TooShort() ||
+      InvalidFormat() ||
+      InvalidValue() => throw UnexpectedValueError<String>(failure),
+    };
+  }, (_) => null);
+}

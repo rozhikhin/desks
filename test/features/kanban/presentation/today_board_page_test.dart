@@ -13,6 +13,8 @@ import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/position.dart';
@@ -20,6 +22,7 @@ import 'package:desks/features/kanban/domain/today_board.dart';
 import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/today_board_page.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_checklist_badge.dart';
 import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/settings_failure.dart';
 import 'package:desks/features/settings/domain/user_preferences.dart';
@@ -275,7 +278,163 @@ void main() {
         expect(find.text('boards_root'), findsNothing);
       },
     );
+
+    testWidgets('бейдж прогресса чек-листа на плитках и read-only чек-лист с '
+        'зачёркиванием в CardPreviewDialog + реактивное обновление', (
+      tester,
+    ) async {
+      final harness = _TodayHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+
+      final work = _board(
+        id: _boardWorkId,
+        title: 'Работа',
+        colorHex: '#0079BF',
+        position: 1024,
+      );
+      const c1Id = '123e4567-e89b-42d3-a456-426614174031';
+      const c2Id = '123e4567-e89b-42d3-a456-426614174032';
+      const c3Id = '123e4567-e89b-42d3-a456-426614174033';
+
+      final noChecklist = _card(
+        id: c1Id,
+        listId: _listWorkId,
+        title: 'Без чек-листа',
+        description: '',
+      );
+      final partialChecklist = _card(
+        id: c2Id,
+        listId: _listWorkId,
+        title: 'Релиз',
+        description: 'Описание релиза',
+        checklistItems: [
+          _checklistItem(
+            '123e4567-e89b-42d3-a456-426614174101',
+            c2Id,
+            'Сборка',
+            isCompleted: true,
+            position: 1024,
+          ),
+          _checklistItem(
+            '123e4567-e89b-42d3-a456-426614174102',
+            c2Id,
+            'Тесты',
+            isCompleted: false,
+            position: 2048,
+          ),
+        ],
+      );
+      final doneChecklist = _card(
+        id: c3Id,
+        listId: _listWorkId,
+        title: 'Готовая',
+        description: '',
+        checklistItems: [
+          _checklistItem(
+            '123e4567-e89b-42d3-a456-426614174103',
+            c3Id,
+            'Проверено',
+            isCompleted: true,
+            position: 1024,
+          ),
+        ],
+      );
+
+      await harness.showToday(
+        tester,
+        TodayBoard(
+          columns: [
+            TodayBoardColumn(
+              board: work,
+              cards: [noChecklist, partialChecklist, doneChecklist],
+            ),
+          ],
+        ),
+      );
+
+      expect(find.byKey(cardChecklistBadgeKey(c1Id)), findsNothing);
+      expect(find.byKey(cardChecklistBadgeKey(c2Id)), findsOneWidget);
+      expect(find.text('1/2'), findsOneWidget);
+      expect(find.byKey(cardChecklistBadgeKey(c3Id)), findsOneWidget);
+      expect(find.text('1/1'), findsOneWidget);
+      final doneBadge = tester.widget<DecoratedBox>(
+        find.byKey(cardChecklistBadgeKey(c3Id)),
+      );
+      expect(
+        (doneBadge.decoration as BoxDecoration).color,
+        completedChecklistColor,
+      );
+
+      // Open read-only preview dialog for 'Релиз'.
+      await tester.tap(find.text('Релиз'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Чек-лист'), findsOneWidget);
+      expect(
+        find.byKey(const Key('preview-checklist-progress')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('preview-checklist-progress-bar')),
+        findsOneWidget,
+      );
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(
+        tester.widget<Text>(find.text('Сборка')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      expect(
+        tester.widget<Text>(find.text('Тесты')).style?.decoration,
+        isNot(TextDecoration.lineThrough),
+      );
+
+      await tester.tap(find.text('Закрыть'));
+      await tester.pumpAndSettle();
+
+      // Reactive update from TodayBoardService updates badge to 2/2.
+      await harness.showToday(
+        tester,
+        TodayBoard(
+          columns: [
+            TodayBoardColumn(
+              board: work,
+              cards: [
+                noChecklist,
+                partialChecklist.copyWith(
+                  checklistItems: [
+                    partialChecklist.checklistItems[0],
+                    partialChecklist.checklistItems[1].copyWith(
+                      isCompleted: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2/2'), findsOneWidget);
+    });
   });
+}
+
+ChecklistItem _checklistItem(
+  String id,
+  String cardId,
+  String title, {
+  required bool isCompleted,
+  required double position,
+}) {
+  return ChecklistItem(
+    id: UniqueId.fromTrustedString(id),
+    cardId: UniqueId.fromTrustedString(cardId),
+    title: ChecklistItemTitle.fromTrustedString(title),
+    isCompleted: isCompleted,
+    position: Position.fromTrustedDouble(position),
+  );
 }
 
 Board _board({
@@ -300,6 +459,7 @@ KanbanCard _card({
   required String title,
   required String description,
   String? colorHex,
+  List<ChecklistItem> checklistItems = const <ChecklistItem>[],
 }) {
   return KanbanCard(
     id: UniqueId.fromTrustedString(id),
@@ -309,6 +469,7 @@ KanbanCard _card({
     position: Position.fromTrustedDouble(1024),
     createdAt: DateTime.utc(2026, 12, 13),
     color: colorHex == null ? null : BoardColor.fromTrustedString(colorHex),
+    checklistItems: checklistItems,
   );
 }
 

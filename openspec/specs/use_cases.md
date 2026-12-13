@@ -53,9 +53,9 @@
 
 ### `watchTodayBoard(ownerId: UUID) -> Stream<TodayBoard | KanbanFailure>` *(в вебе — запрос `getTodayBoard(ownerId)`)*
 * **Действие (одна ACID-транзакция чтения на каждое обновление):**
-  1. Прочитать все реальные доски `boards.owner_id = ownerId` (`ORDER BY position ASC, id ASC`), колонки этих досок (`ORDER BY position ASC, id ASC`) и карточки этих колонок (`ORDER BY position ASC, id ASC`).
+  1. Прочитать все реальные доски `boards.owner_id = ownerId` (`ORDER BY position ASC, id ASC`), колонки этих досок (`ORDER BY position ASC, id ASC`), карточки этих колонок (`ORDER BY position ASC, id ASC`) и пункты чек-листов отобранных карточек (`ORDER BY position ASC, id ASC`).
   2. Отобрать колонки, где `title.trim().toLowerCase() == 'в работе'`.
-  3. Для каждой доски пользователя объединить карточки всех её колонок «В работе» (в порядке колонок `position ASC, id ASC`, затем карточек `position ASC, id ASC`).
+  3. Для каждой доски пользователя объединить карточки всех её колонок «В работе» (в порядке колонок `position ASC, id ASC`, затем карточек `position ASC, id ASC`), прикрепив к каждой карточке её пункты чек-листа.
   4. Исключить доски, у которых нет колонки «В работе» или суммарно 0 карточек в ней. Вернуть `TodayBoard(columns: [...])`. При ошибке БД -> `databaseFailure`.
 
 ### `createBoard(ownerId: UUID, title: string, colorHex: string) -> Board | KanbanFailure`
@@ -92,9 +92,10 @@
 1. Если `boardId` отсутствует или `board.owner_id != ownerId` -> `boardNotFound`.
 2. Если указана колонка (`listId` или `targetListId`), и она отсутствует или её `board_id != boardId` -> `listNotFound`.
 3. Если указана карточка (`cardId`), и она отсутствует или не лежит ни в одной колонке доски `boardId` -> `cardNotFound`.
+4. Если указан пункт чек-листа (`itemId`), и он отсутствует или его `card_id != cardId` -> `checklistItemNotFound`.
 
 ### `getBoardDetail(ownerId: UUID, boardId: UUID) -> BoardDetail | KanbanFailure` *(на клиенте с подпиской — поток `watchBoard`)*
-* **Действие:** если доска не найдена / чужая -> `boardNotFound`. Иначе вернуть доску, все её колонки (`ORDER BY position ASC, id ASC`) и карточки каждой колонки (`ORDER BY position ASC, id ASC`).
+* **Действие:** если доска не найдена / чужая -> `boardNotFound`. Иначе вернуть доску, все её колонки (`ORDER BY position ASC, id ASC`), карточки каждой колонки (`ORDER BY position ASC, id ASC`) и пункты чек-листа каждой карточки (`ORDER BY position ASC, id ASC`).
 
 ### `createList(ownerId: UUID, boardId: UUID, title: string) -> BoardList | KanbanFailure`
 * **Валидация:** `title` -> `emptyTitle` / `titleTooLong`.
@@ -147,20 +148,44 @@
   1. Проверить владение `boardId` (`boardNotFound`), принадлежность `targetListId` к `boardId` (`listNotFound`) и принадлежность `cardId` к `boardId` (`cardNotFound`). Перенос между досками выполняется отдельной операцией `moveCardToBoard`.
   2. Прочитать актуальные карточки `targetListId` (`ORDER BY position ASC, id ASC`), исключить `cardId` (если перенос внутри той же колонки) и проверить `0 <= targetIndex <= neighbors.length`.
   3. Вычислить новую позицию (и при зазоре `< 0.001` — перенумерацию соседей целевой колонки с шагом `1024.0`, затем пересчёт новой позиции). Позиции исходной колонки (при переносе в другую колонку) не меняются.
-  4. Записать новый `list_id` и `position` переносимой карточки (и новые позиции соседей целевой колонки при перенумерации).
+  4. Записать новый `list_id` и `position` переносимой карточки (и новые позиции соседей целевой колонки при перенумерации). `cards.id` сохраняется, поэтому все пункты чек-листа остаются привязанными к карточке.
 
 ### `moveCardToBoard(ownerId: UUID, sourceBoardId: UUID, cardId: UUID, targetBoardId: UUID, targetListId: UUID) -> Unit | KanbanFailure`
 * **Действие (одна ACID-транзакция):**
   1. Проверить владение `sourceBoardId` (`boardNotFound`), владение `targetBoardId` (`boardNotFound`), принадлежность `targetListId` к `targetBoardId` (`listNotFound`) и принадлежность `cardId` к `sourceBoardId` (`cardNotFound`).
   2. Если `card.list_id == targetListId` -> вернуть `Unit` без записи в БД (no-op).
   3. Прочитать актуальные карточки `targetListId` (`ORDER BY position ASC, id ASC`) и вычислить позицию `append` по [ordering.md](kanban/ordering.md) (с перенумерацией при зазоре `< 0.001`).
-  4. Обновить только `list_id` и `position` карточки (`id`, `title`, `description`, `color_hex`, `created_at` сохраняются; позиции исходной колонки не пересчитываются).
+  4. Обновить только `list_id` и `position` карточки (`id`, `title`, `description`, `color_hex`, `created_at` и пункты чек-листа сохраняются; позиции исходной колонки не пересчитываются).
 
 ### `copyCard(ownerId: UUID, sourceBoardId: UUID, cardId: UUID, targetBoardId: UUID, targetListId: UUID) -> KanbanCard | KanbanFailure`
 * **Действие (одна ACID-транзакция):**
   1. Проверить владение `sourceBoardId` (`boardNotFound`), владение `targetBoardId` (`boardNotFound`), принадлежность `targetListId` к `targetBoardId` (`listNotFound`) и принадлежность `cardId` к `sourceBoardId` (`cardNotFound`).
   2. Прочитать актуальные карточки `targetListId` (`ORDER BY position ASC, id ASC`) и вычислить позицию `append` по [ordering.md](kanban/ordering.md) (с перенумерацией при зазоре `< 0.001`).
-  3. Вставить новую строку `cards` (`id`: новый UUID v4, `list_id: targetListId`, `title`, `description`, `color_hex` от исходной карточки, `position`, `created_at`: текущее время UTC в мс). Исходная карточка не изменяется.
+  3. Вставить новую строку `cards` (`id`: новый UUID v4, `list_id: targetListId`, `title`, `description`, `color_hex` от исходной карточки, `position`, `created_at`: текущее время UTC в мс).
+  4. В той же транзакции клонировать все пункты `card_checklist_items` исходной карточки (`ORDER BY position ASC, id ASC`) на новый `card_id`: для каждого пункта генерируется новый UUID v4 `id` и сохраняются `title`, `position` и `is_completed`. Исходная карточка и её чек-лист не изменяются.
+
+### `addChecklistItem(ownerId: UUID, boardId: UUID, cardId: UUID, title: string) -> ChecklistItem | KanbanFailure`
+* **Валидация (до обращения к хранилищу):** `title` после `trim` длиной `1..200` (`empty` -> `emptyChecklistItemTitle`, `> 200` -> `checklistItemTitleTooLong`).
+* **Действие (одна ACID-транзакция):**
+  1. Проверить владение `boardId` (`boardNotFound`) и принадлежность `cardId` к доске `boardId` (`cardNotFound`).
+  2. Прочитать актуальные пункты `card_checklist_items` для `cardId` (`ORDER BY position ASC, id ASC`) и вычислить позицию `append` по [ordering.md](kanban/ordering.md) (с перенумерацией при зазоре `< 0.001`).
+  3. Вставить строку `card_checklist_items` (`id`: UUID v4, `card_id: cardId`, нормализованный `title`, `is_completed: false`, `position`).
+
+### `toggleChecklistItem(ownerId: UUID, boardId: UUID, cardId: UUID, itemId: UUID, isCompleted: bool) -> Unit | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Проверить `boardId` (`boardNotFound`), `cardId` на доске (`cardNotFound`) и `itemId` на карточке (`checklistItemNotFound`).
+  2. Обновить только `is_completed` пункта `itemId`. `title` и `position` сохраняются.
+
+### `updateChecklistItemTitle(ownerId: UUID, boardId: UUID, cardId: UUID, itemId: UUID, title: string) -> Unit | KanbanFailure`
+* **Валидация (до обращения к хранилищу):** `title` после `trim` длиной `1..200` (`empty` -> `emptyChecklistItemTitle`, `> 200` -> `checklistItemTitleTooLong`).
+* **Действие (одна ACID-транзакция):**
+  1. Проверить `boardId` (`boardNotFound`), `cardId` на доске (`cardNotFound`) и `itemId` на карточке (`checklistItemNotFound`).
+  2. Обновить только `title` пункта `itemId`. `is_completed` и `position` сохраняются.
+
+### `deleteChecklistItem(ownerId: UUID, boardId: UUID, cardId: UUID, itemId: UUID) -> Unit | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Проверить `boardId` (`boardNotFound`), `cardId` на доске (`cardNotFound`) и `itemId` на карточке (`checklistItemNotFound`).
+  2. Физически удалить пункт `itemId`. Позиции оставшихся пунктов чек-листа не пересчитываются.
 
 ---
 
@@ -227,6 +252,9 @@
 | `KanbanFailure.boardNotFound` | Доска не найдена | `404` |
 | `KanbanFailure.listNotFound` | Колонка не найдена | `404` |
 | `KanbanFailure.cardNotFound` | Карточка не найдена | `404` |
+| `KanbanFailure.emptyChecklistItemTitle` | Текст пункта чек-листа не может быть пустым | `422` |
+| `KanbanFailure.checklistItemTitleTooLong` | Текст пункта чек-листа не может быть длиннее 200 символов | `422` |
+| `KanbanFailure.checklistItemNotFound` | Пункт чек-листа не найден | `404` |
 | `KanbanFailure.databaseFailure` | Не удалось сохранить изменения | `500` |
 | `BackupFailure.backupDisabled` | Резервное копирование отключено | `409` |
 | `BackupFailure.emptyDirectoryPath` | Укажите каталог для резервных копий | `422` |

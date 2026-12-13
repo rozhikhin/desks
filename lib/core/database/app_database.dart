@@ -6,7 +6,7 @@ import 'package:drift/drift.dart';
 
 part 'app_database.g.dart';
 
-/// SQLite schema version 5. Open with a [QueryExecutor].
+/// SQLite schema version 6. Open with a [QueryExecutor].
 ///
 /// Production passes `NativeDatabase(File(dbPath))`. Tests pass
 /// `NativeDatabase.memory()`. Migrations never delete user tables.
@@ -18,6 +18,7 @@ part 'app_database.g.dart';
     Cards,
     BackupSettingsTable,
     UserSettingsTable,
+    CardChecklistItems,
   ],
   daos: [UsersDao, KanbanDao, SettingsDao],
 )
@@ -26,7 +27,7 @@ class AppDatabase extends _$AppDatabase {
   new(super.e);
 
   /// Single source of truth for the current database schema version.
-  static const int latestSchemaVersion = 5;
+  static const int latestSchemaVersion = 6;
 
   @override
   int get schemaVersion => latestSchemaVersion;
@@ -75,6 +76,10 @@ class AppDatabase extends _$AppDatabase {
         }
         if (from < 5 && to >= 5) {
           await migrator.createTable(userSettingsTable);
+        }
+        if (from < 6 && to >= 6) {
+          await migrator.createTable(cardChecklistItems);
+          await migrator.createIndex(idxChecklistItemsCardPos);
         }
       },
       beforeOpen: (_) async {

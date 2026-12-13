@@ -7,6 +7,8 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
@@ -1561,6 +1563,158 @@ void main() {
         );
         expect(err, Left<KanbanFailure, KanbanCard>(failure));
       }
+    });
+  });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Чек-лист подзадач и прогресс', () {
+    const itemId = UniqueId.fromTrustedString(
+      '123e4567-e89b-42d3-a456-426614174099',
+    );
+    final item = ChecklistItem(
+      id: itemId,
+      cardId: _cardId,
+      title: ChecklistItemTitle.fromTrustedString('Сборка'),
+      isCompleted: false,
+      position: Position.fromTrustedDouble(1024),
+    );
+
+    test('addChecklistItem — валидация пустого и слишком длинного текста '
+        'до обращения к репозиторию и форвардинг валидного', () async {
+      for (final raw in const ['', '   \n\t']) {
+        final emptyRes = await service.addChecklistItem(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: raw,
+        );
+        expect(
+          emptyRes,
+          const Left<KanbanFailure, ChecklistItem>(
+            KanbanFailure.emptyChecklistItemTitle(),
+          ),
+        );
+      }
+
+      final longRes = await service.addChecklistItem(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: ' ${'а' * 201} ',
+      );
+      expect(
+        longRes,
+        const Left<KanbanFailure, ChecklistItem>(
+          KanbanFailure.checklistItemTitleTooLong(),
+        ),
+      );
+      verifyZeroInteractions(repository);
+
+      when(
+        () => repository.addChecklistItem(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          title: ChecklistItemTitle('Сборка'),
+        ),
+      ).thenAnswer((_) async => Right(item));
+
+      final ok = await service.addChecklistItem(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        cardId: _cardId,
+        title: '  Сборка  ',
+      );
+      expect(ok, Right<KanbanFailure, ChecklistItem>(item));
+    });
+
+    test('toggleChecklistItem и deleteChecklistItem форвардят вызов', () async {
+      when(
+        () => repository.toggleChecklistItem(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          isCompleted: true,
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+      when(
+        () => repository.deleteChecklistItem(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      expect(
+        await service.toggleChecklistItem(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          isCompleted: true,
+        ),
+        const Right<KanbanFailure, Unit>(unit),
+      );
+      expect(
+        await service.deleteChecklistItem(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+        ),
+        const Right<KanbanFailure, Unit>(unit),
+      );
+    });
+
+    test('updateChecklistItemTitle валидирует текст до репозитория', () async {
+      expect(
+        await service.updateChecklistItemTitle(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          title: '   ',
+        ),
+        const Left<KanbanFailure, Unit>(
+          KanbanFailure.emptyChecklistItemTitle(),
+        ),
+      );
+      expect(
+        await service.updateChecklistItemTitle(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          title: 'б' * 201,
+        ),
+        const Left<KanbanFailure, Unit>(
+          KanbanFailure.checklistItemTitleTooLong(),
+        ),
+      );
+      verifyZeroInteractions(repository);
+
+      when(
+        () => repository.updateChecklistItemTitle(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          title: ChecklistItemTitle('Обновить PDF'),
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      expect(
+        await service.updateChecklistItemTitle(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          title: ' Обновить PDF ',
+        ),
+        const Right<KanbanFailure, Unit>(unit),
+      );
     });
   });
 }

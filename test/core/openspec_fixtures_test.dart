@@ -9,6 +9,7 @@ import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
 import 'package:desks/features/kanban/domain/position.dart';
 import 'package:desks/features/kanban/domain/position_calculator.dart';
@@ -97,6 +98,42 @@ void main() {
             }
           }, (_) => fail('Expected failure for $reason'));
         }
+      }
+    });
+
+    test('checklist_item_title vectors match ChecklistItemTitle rules', () {
+      final itemTitle = _section(validation, 'checklist_item_title');
+      expect(itemTitle['min_trimmed_length'], 1);
+      expect(itemTitle['max_trimmed_length'], ChecklistItemTitle.maxLength);
+
+      for (final item in _maps(itemTitle, 'valid')) {
+        final input = item['input']! as String;
+        final expected = item['normalized']! as String;
+        final reason = item['name'] as String?;
+
+        expect(
+          ChecklistItemTitle(input).getOrCrash(),
+          expected,
+          reason: reason,
+        );
+      }
+
+      for (final item in _maps(itemTitle, 'invalid')) {
+        final input = item['input']! as String;
+        final error = item['error']! as String;
+        final reason = item['name'] as String?;
+        final result = ChecklistItemTitle(input).value;
+
+        expect(result.isLeft(), isTrue, reason: reason);
+        result.match((failure) {
+          if (error == 'emptyChecklistItemTitle') {
+            expect(failure, isA<EmptyValue>(), reason: reason);
+          } else if (error == 'checklistItemTitleTooLong') {
+            expect(failure, isA<ExceedingLength>(), reason: reason);
+          } else {
+            fail('Unknown fixture error: $error');
+          }
+        }, (_) => fail('Expected failure for $reason'));
       }
     });
 

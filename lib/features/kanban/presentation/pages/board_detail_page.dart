@@ -4,6 +4,7 @@ import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/kanban/application/board_detail_service.dart';
+import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
@@ -502,6 +503,20 @@ void _openCreateCardDialog(
   );
 }
 
+KanbanCard? _findCardInDetail(BoardDetail? detail, UniqueId cardId) {
+  if (detail == null) {
+    return null;
+  }
+  for (final column in detail.lists) {
+    for (final item in column.cards) {
+      if (item.id == cardId) {
+        return item;
+      }
+    }
+  }
+  return null;
+}
+
 void _openEditCardDialog(
   BuildContext context, {
   required UniqueId ownerId,
@@ -510,11 +525,16 @@ void _openEditCardDialog(
 }) {
   final bloc = context.read<BoardDetailBloc>();
   final detailService = context.read<BoardDetailService>();
+  final liveCard = _findCardInDetail(bloc.state.detail, card.id) ?? card;
+  final cardStream = bloc.stream.map(
+    (state) => _findCardInDetail(state.detail, card.id),
+  );
   unawaited(
     showDialog<bool>(
       context: context,
       builder: (_) => EditCardDialog(
-        card: card,
+        card: liveCard,
+        cardStream: cardStream,
         onUpdate: ({required title, required description}) =>
             detailService.updateCard(
               ownerId: ownerId,
@@ -528,6 +548,48 @@ void _openEditCardDialog(
           boardId: boardId,
           cardId: card.id,
         ),
+        onAddChecklistItem: (title) async {
+          final res = await detailService.addChecklistItem(
+            ownerId: ownerId,
+            boardId: boardId,
+            cardId: card.id,
+            title: title,
+          );
+          _clearMoveFailureOnSuccess(bloc, res.isRight());
+          return res;
+        },
+        onToggleChecklistItem: ({required itemId, required isCompleted}) async {
+          final res = await detailService.toggleChecklistItem(
+            ownerId: ownerId,
+            boardId: boardId,
+            cardId: card.id,
+            itemId: itemId,
+            isCompleted: isCompleted,
+          );
+          _clearMoveFailureOnSuccess(bloc, res.isRight());
+          return res;
+        },
+        onUpdateChecklistItemTitle: ({required itemId, required title}) async {
+          final res = await detailService.updateChecklistItemTitle(
+            ownerId: ownerId,
+            boardId: boardId,
+            cardId: card.id,
+            itemId: itemId,
+            title: title,
+          );
+          _clearMoveFailureOnSuccess(bloc, res.isRight());
+          return res;
+        },
+        onDeleteChecklistItem: (itemId) async {
+          final res = await detailService.deleteChecklistItem(
+            ownerId: ownerId,
+            boardId: boardId,
+            cardId: card.id,
+            itemId: itemId,
+          );
+          _clearMoveFailureOnSuccess(bloc, res.isRight());
+          return res;
+        },
       ),
     ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );

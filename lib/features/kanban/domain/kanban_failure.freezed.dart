@@ -56,7 +56,7 @@ extension KanbanFailurePatterns on KanbanFailure {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( EmptyTitle value)?  emptyTitle,TResult Function( TitleTooLong value)?  titleTooLong,TResult Function( DescriptionTooLong value)?  descriptionTooLong,TResult Function( InvalidColor value)?  invalidColor,TResult Function( BoardNotFound value)?  boardNotFound,TResult Function( ListNotFound value)?  listNotFound,TResult Function( CardNotFound value)?  cardNotFound,TResult Function( DatabaseFailure value)?  databaseFailure,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( EmptyTitle value)?  emptyTitle,TResult Function( TitleTooLong value)?  titleTooLong,TResult Function( DescriptionTooLong value)?  descriptionTooLong,TResult Function( InvalidColor value)?  invalidColor,TResult Function( BoardNotFound value)?  boardNotFound,TResult Function( ListNotFound value)?  listNotFound,TResult Function( CardNotFound value)?  cardNotFound,TResult Function( EmptyChecklistItemTitle value)?  emptyChecklistItemTitle,TResult Function( ChecklistItemTitleTooLong value)?  checklistItemTitleTooLong,TResult Function( ChecklistItemNotFound value)?  checklistItemNotFound,TResult Function( DatabaseFailure value)?  databaseFailure,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case EmptyTitle() when emptyTitle != null:
@@ -66,7 +66,10 @@ return descriptionTooLong(_that);case InvalidColor() when invalidColor != null:
 return invalidColor(_that);case BoardNotFound() when boardNotFound != null:
 return boardNotFound(_that);case ListNotFound() when listNotFound != null:
 return listNotFound(_that);case CardNotFound() when cardNotFound != null:
-return cardNotFound(_that);case DatabaseFailure() when databaseFailure != null:
+return cardNotFound(_that);case EmptyChecklistItemTitle() when emptyChecklistItemTitle != null:
+return emptyChecklistItemTitle(_that);case ChecklistItemTitleTooLong() when checklistItemTitleTooLong != null:
+return checklistItemTitleTooLong(_that);case ChecklistItemNotFound() when checklistItemNotFound != null:
+return checklistItemNotFound(_that);case DatabaseFailure() when databaseFailure != null:
 return databaseFailure(_that);case _:
   return orElse();
 
@@ -85,7 +88,7 @@ return databaseFailure(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( EmptyTitle value)  emptyTitle,required TResult Function( TitleTooLong value)  titleTooLong,required TResult Function( DescriptionTooLong value)  descriptionTooLong,required TResult Function( InvalidColor value)  invalidColor,required TResult Function( BoardNotFound value)  boardNotFound,required TResult Function( ListNotFound value)  listNotFound,required TResult Function( CardNotFound value)  cardNotFound,required TResult Function( DatabaseFailure value)  databaseFailure,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( EmptyTitle value)  emptyTitle,required TResult Function( TitleTooLong value)  titleTooLong,required TResult Function( DescriptionTooLong value)  descriptionTooLong,required TResult Function( InvalidColor value)  invalidColor,required TResult Function( BoardNotFound value)  boardNotFound,required TResult Function( ListNotFound value)  listNotFound,required TResult Function( CardNotFound value)  cardNotFound,required TResult Function( EmptyChecklistItemTitle value)  emptyChecklistItemTitle,required TResult Function( ChecklistItemTitleTooLong value)  checklistItemTitleTooLong,required TResult Function( ChecklistItemNotFound value)  checklistItemNotFound,required TResult Function( DatabaseFailure value)  databaseFailure,}){
 final _that = this;
 switch (_that) {
 case EmptyTitle():
@@ -95,7 +98,10 @@ return descriptionTooLong(_that);case InvalidColor():
 return invalidColor(_that);case BoardNotFound():
 return boardNotFound(_that);case ListNotFound():
 return listNotFound(_that);case CardNotFound():
-return cardNotFound(_that);case DatabaseFailure():
+return cardNotFound(_that);case EmptyChecklistItemTitle():
+return emptyChecklistItemTitle(_that);case ChecklistItemTitleTooLong():
+return checklistItemTitleTooLong(_that);case ChecklistItemNotFound():
+return checklistItemNotFound(_that);case DatabaseFailure():
 return databaseFailure(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
@@ -110,7 +116,7 @@ return databaseFailure(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( EmptyTitle value)?  emptyTitle,TResult? Function( TitleTooLong value)?  titleTooLong,TResult? Function( DescriptionTooLong value)?  descriptionTooLong,TResult? Function( InvalidColor value)?  invalidColor,TResult? Function( BoardNotFound value)?  boardNotFound,TResult? Function( ListNotFound value)?  listNotFound,TResult? Function( CardNotFound value)?  cardNotFound,TResult? Function( DatabaseFailure value)?  databaseFailure,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( EmptyTitle value)?  emptyTitle,TResult? Function( TitleTooLong value)?  titleTooLong,TResult? Function( DescriptionTooLong value)?  descriptionTooLong,TResult? Function( InvalidColor value)?  invalidColor,TResult? Function( BoardNotFound value)?  boardNotFound,TResult? Function( ListNotFound value)?  listNotFound,TResult? Function( CardNotFound value)?  cardNotFound,TResult? Function( EmptyChecklistItemTitle value)?  emptyChecklistItemTitle,TResult? Function( ChecklistItemTitleTooLong value)?  checklistItemTitleTooLong,TResult? Function( ChecklistItemNotFound value)?  checklistItemNotFound,TResult? Function( DatabaseFailure value)?  databaseFailure,}){
 final _that = this;
 switch (_that) {
 case EmptyTitle() when emptyTitle != null:
@@ -120,7 +126,10 @@ return descriptionTooLong(_that);case InvalidColor() when invalidColor != null:
 return invalidColor(_that);case BoardNotFound() when boardNotFound != null:
 return boardNotFound(_that);case ListNotFound() when listNotFound != null:
 return listNotFound(_that);case CardNotFound() when cardNotFound != null:
-return cardNotFound(_that);case DatabaseFailure() when databaseFailure != null:
+return cardNotFound(_that);case EmptyChecklistItemTitle() when emptyChecklistItemTitle != null:
+return emptyChecklistItemTitle(_that);case ChecklistItemTitleTooLong() when checklistItemTitleTooLong != null:
+return checklistItemTitleTooLong(_that);case ChecklistItemNotFound() when checklistItemNotFound != null:
+return checklistItemNotFound(_that);case DatabaseFailure() when databaseFailure != null:
 return databaseFailure(_that);case _:
   return null;
 
@@ -138,7 +147,7 @@ return databaseFailure(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  emptyTitle,TResult Function()?  titleTooLong,TResult Function()?  descriptionTooLong,TResult Function()?  invalidColor,TResult Function()?  boardNotFound,TResult Function()?  listNotFound,TResult Function()?  cardNotFound,TResult Function()?  databaseFailure,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  emptyTitle,TResult Function()?  titleTooLong,TResult Function()?  descriptionTooLong,TResult Function()?  invalidColor,TResult Function()?  boardNotFound,TResult Function()?  listNotFound,TResult Function()?  cardNotFound,TResult Function()?  emptyChecklistItemTitle,TResult Function()?  checklistItemTitleTooLong,TResult Function()?  checklistItemNotFound,TResult Function()?  databaseFailure,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case EmptyTitle() when emptyTitle != null:
 return emptyTitle();case TitleTooLong() when titleTooLong != null:
@@ -147,7 +156,10 @@ return descriptionTooLong();case InvalidColor() when invalidColor != null:
 return invalidColor();case BoardNotFound() when boardNotFound != null:
 return boardNotFound();case ListNotFound() when listNotFound != null:
 return listNotFound();case CardNotFound() when cardNotFound != null:
-return cardNotFound();case DatabaseFailure() when databaseFailure != null:
+return cardNotFound();case EmptyChecklistItemTitle() when emptyChecklistItemTitle != null:
+return emptyChecklistItemTitle();case ChecklistItemTitleTooLong() when checklistItemTitleTooLong != null:
+return checklistItemTitleTooLong();case ChecklistItemNotFound() when checklistItemNotFound != null:
+return checklistItemNotFound();case DatabaseFailure() when databaseFailure != null:
 return databaseFailure();case _:
   return orElse();
 
@@ -166,7 +178,7 @@ return databaseFailure();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  emptyTitle,required TResult Function()  titleTooLong,required TResult Function()  descriptionTooLong,required TResult Function()  invalidColor,required TResult Function()  boardNotFound,required TResult Function()  listNotFound,required TResult Function()  cardNotFound,required TResult Function()  databaseFailure,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  emptyTitle,required TResult Function()  titleTooLong,required TResult Function()  descriptionTooLong,required TResult Function()  invalidColor,required TResult Function()  boardNotFound,required TResult Function()  listNotFound,required TResult Function()  cardNotFound,required TResult Function()  emptyChecklistItemTitle,required TResult Function()  checklistItemTitleTooLong,required TResult Function()  checklistItemNotFound,required TResult Function()  databaseFailure,}) {final _that = this;
 switch (_that) {
 case EmptyTitle():
 return emptyTitle();case TitleTooLong():
@@ -175,7 +187,10 @@ return descriptionTooLong();case InvalidColor():
 return invalidColor();case BoardNotFound():
 return boardNotFound();case ListNotFound():
 return listNotFound();case CardNotFound():
-return cardNotFound();case DatabaseFailure():
+return cardNotFound();case EmptyChecklistItemTitle():
+return emptyChecklistItemTitle();case ChecklistItemTitleTooLong():
+return checklistItemTitleTooLong();case ChecklistItemNotFound():
+return checklistItemNotFound();case DatabaseFailure():
 return databaseFailure();}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -190,7 +205,7 @@ return databaseFailure();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  emptyTitle,TResult? Function()?  titleTooLong,TResult? Function()?  descriptionTooLong,TResult? Function()?  invalidColor,TResult? Function()?  boardNotFound,TResult? Function()?  listNotFound,TResult? Function()?  cardNotFound,TResult? Function()?  databaseFailure,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  emptyTitle,TResult? Function()?  titleTooLong,TResult? Function()?  descriptionTooLong,TResult? Function()?  invalidColor,TResult? Function()?  boardNotFound,TResult? Function()?  listNotFound,TResult? Function()?  cardNotFound,TResult? Function()?  emptyChecklistItemTitle,TResult? Function()?  checklistItemTitleTooLong,TResult? Function()?  checklistItemNotFound,TResult? Function()?  databaseFailure,}) {final _that = this;
 switch (_that) {
 case EmptyTitle() when emptyTitle != null:
 return emptyTitle();case TitleTooLong() when titleTooLong != null:
@@ -199,7 +214,10 @@ return descriptionTooLong();case InvalidColor() when invalidColor != null:
 return invalidColor();case BoardNotFound() when boardNotFound != null:
 return boardNotFound();case ListNotFound() when listNotFound != null:
 return listNotFound();case CardNotFound() when cardNotFound != null:
-return cardNotFound();case DatabaseFailure() when databaseFailure != null:
+return cardNotFound();case EmptyChecklistItemTitle() when emptyChecklistItemTitle != null:
+return emptyChecklistItemTitle();case ChecklistItemTitleTooLong() when checklistItemTitleTooLong != null:
+return checklistItemTitleTooLong();case ChecklistItemNotFound() when checklistItemNotFound != null:
+return checklistItemNotFound();case DatabaseFailure() when databaseFailure != null:
 return databaseFailure();case _:
   return null;
 
@@ -424,6 +442,102 @@ int get hashCode => runtimeType.hashCode;
 @override
 String toString() {
     return 'KanbanFailure.cardNotFound()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class EmptyChecklistItemTitle extends KanbanFailure {
+  const EmptyChecklistItemTitle(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is EmptyChecklistItemTitle);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'KanbanFailure.emptyChecklistItemTitle()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class ChecklistItemTitleTooLong extends KanbanFailure {
+  const ChecklistItemTitleTooLong(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ChecklistItemTitleTooLong);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'KanbanFailure.checklistItemTitleTooLong()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class ChecklistItemNotFound extends KanbanFailure {
+  const ChecklistItemNotFound(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ChecklistItemNotFound);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'KanbanFailure.checklistItemNotFound()';
 }
 
 

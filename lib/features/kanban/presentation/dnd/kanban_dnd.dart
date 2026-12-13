@@ -101,6 +101,11 @@ ValueKey<String> cardColorStripKey(String cardId) {
   return ValueKey<String>('card-color-strip-$cardId');
 }
 
+/// Checklist progress pill shown at the bottom of a card tile.
+ValueKey<String> cardChecklistBadgeKey(String cardId) {
+  return ValueKey<String>('card-checklist-badge-$cardId');
+}
+
 /// Insertion index in the container that does not include the dragged item.
 ///
 /// For the same container, a slot after the source shifts left by one because

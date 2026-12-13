@@ -1,6 +1,7 @@
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/presentation/board_palette.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_checklist_badge.dart';
 import 'package:flutter/material.dart';
 
 /// Read-only card preview dialog opened from the virtual «Сегодня» board.
@@ -28,6 +29,7 @@ class CardPreviewDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final description = card.description.getOrCrash();
+    final progress = card.checklistProgress;
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final boardColor = colorFromBoardHex(sourceBoard.color.getOrCrash());
@@ -35,7 +37,7 @@ class CardPreviewDialog extends StatelessWidget {
     return AlertDialog(
       title: Text(card.title.getOrCrash()),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 360),
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 460),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -73,6 +75,50 @@ class CardPreviewDialog extends StatelessWidget {
                 )
               else
                 SelectableText(description, style: textTheme.bodyLarge),
+              if (card.checklistItems.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Divider(height: 1),
+                const SizedBox(height: 12),
+                ChecklistProgressHeader(
+                  progress: progress,
+                  progressKey: const Key('preview-checklist-progress'),
+                  progressBarKey: const Key('preview-checklist-progress-bar'),
+                ),
+                const SizedBox(height: 8),
+                for (final item in card.checklistItems)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(
+                            item.isCompleted
+                                ? Icons.check_box
+                                : Icons.check_box_outline_blank,
+                            size: 18,
+                            color: item.isCompleted
+                                ? completedChecklistColor
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            item.title.getOrCrash(),
+                            style: item.isCompleted
+                                ? textTheme.bodyMedium?.copyWith(
+                                    decoration: TextDecoration.lineThrough,
+                                    color: colorScheme.onSurfaceVariant,
+                                  )
+                                : textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ],
           ),
         ),

@@ -2150,6 +2150,375 @@ class UserSettingsTableCompanion extends UpdateCompanion<UserSettingsRow> {
   }
 }
 
+class $CardChecklistItemsTable extends CardChecklistItems
+    with TableInfo<$CardChecklistItemsTable, CardChecklistItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CardChecklistItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<String> cardId = GeneratedColumn<String>(
+    'card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES cards (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isCompletedMeta = const VerificationMeta(
+    'isCompleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isCompleted = GeneratedColumn<bool>(
+    'is_completed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_completed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<double> position = GeneratedColumn<double>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    cardId,
+    title,
+    isCompleted,
+    position,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'card_checklist_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CardChecklistItemRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cardIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('is_completed')) {
+      context.handle(
+        _isCompletedMeta,
+        isCompleted.isAcceptableOrUnknown(
+          data['is_completed']!,
+          _isCompletedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CardChecklistItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CardChecklistItemRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      isCompleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_completed'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}position'],
+      )!,
+    );
+  }
+
+  @override
+  $CardChecklistItemsTable createAlias(String alias) {
+    return $CardChecklistItemsTable(attachedDatabase, alias);
+  }
+}
+
+class CardChecklistItemRow extends DataClass
+    implements Insertable<CardChecklistItemRow> {
+  final String id;
+  final String cardId;
+  final String title;
+  final bool isCompleted;
+  final double position;
+  const CardChecklistItemRow({
+    required this.id,
+    required this.cardId,
+    required this.title,
+    required this.isCompleted,
+    required this.position,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['card_id'] = Variable<String>(cardId);
+    map['title'] = Variable<String>(title);
+    map['is_completed'] = Variable<bool>(isCompleted);
+    map['position'] = Variable<double>(position);
+    return map;
+  }
+
+  CardChecklistItemsCompanion toCompanion(bool nullToAbsent) {
+    return CardChecklistItemsCompanion(
+      id: Value(id),
+      cardId: Value(cardId),
+      title: Value(title),
+      isCompleted: Value(isCompleted),
+      position: Value(position),
+    );
+  }
+
+  factory CardChecklistItemRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CardChecklistItemRow(
+      id: serializer.fromJson<String>(json['id']),
+      cardId: serializer.fromJson<String>(json['cardId']),
+      title: serializer.fromJson<String>(json['title']),
+      isCompleted: serializer.fromJson<bool>(json['isCompleted']),
+      position: serializer.fromJson<double>(json['position']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'cardId': serializer.toJson<String>(cardId),
+      'title': serializer.toJson<String>(title),
+      'isCompleted': serializer.toJson<bool>(isCompleted),
+      'position': serializer.toJson<double>(position),
+    };
+  }
+
+  CardChecklistItemRow copyWith({
+    String? id,
+    String? cardId,
+    String? title,
+    bool? isCompleted,
+    double? position,
+  }) => CardChecklistItemRow(
+    id: id ?? this.id,
+    cardId: cardId ?? this.cardId,
+    title: title ?? this.title,
+    isCompleted: isCompleted ?? this.isCompleted,
+    position: position ?? this.position,
+  );
+  CardChecklistItemRow copyWithCompanion(CardChecklistItemsCompanion data) {
+    return CardChecklistItemRow(
+      id: data.id.present ? data.id.value : this.id,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      title: data.title.present ? data.title.value : this.title,
+      isCompleted: data.isCompleted.present
+          ? data.isCompleted.value
+          : this.isCompleted,
+      position: data.position.present ? data.position.value : this.position,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CardChecklistItemRow(')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('title: $title, ')
+          ..write('isCompleted: $isCompleted, ')
+          ..write('position: $position')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, cardId, title, isCompleted, position);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CardChecklistItemRow &&
+          other.id == this.id &&
+          other.cardId == this.cardId &&
+          other.title == this.title &&
+          other.isCompleted == this.isCompleted &&
+          other.position == this.position);
+}
+
+class CardChecklistItemsCompanion
+    extends UpdateCompanion<CardChecklistItemRow> {
+  final Value<String> id;
+  final Value<String> cardId;
+  final Value<String> title;
+  final Value<bool> isCompleted;
+  final Value<double> position;
+  final Value<int> rowid;
+  const CardChecklistItemsCompanion({
+    this.id = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.isCompleted = const Value.absent(),
+    this.position = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CardChecklistItemsCompanion.insert({
+    required String id,
+    required String cardId,
+    required String title,
+    this.isCompleted = const Value.absent(),
+    required double position,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       cardId = Value(cardId),
+       title = Value(title),
+       position = Value(position);
+  static Insertable<CardChecklistItemRow> custom({
+    Expression<String>? id,
+    Expression<String>? cardId,
+    Expression<String>? title,
+    Expression<bool>? isCompleted,
+    Expression<double>? position,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (cardId != null) 'card_id': cardId,
+      if (title != null) 'title': title,
+      if (isCompleted != null) 'is_completed': isCompleted,
+      if (position != null) 'position': position,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CardChecklistItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? cardId,
+    Value<String>? title,
+    Value<bool>? isCompleted,
+    Value<double>? position,
+    Value<int>? rowid,
+  }) {
+    return CardChecklistItemsCompanion(
+      id: id ?? this.id,
+      cardId: cardId ?? this.cardId,
+      title: title ?? this.title,
+      isCompleted: isCompleted ?? this.isCompleted,
+      position: position ?? this.position,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<String>(cardId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (isCompleted.present) {
+      map['is_completed'] = Variable<bool>(isCompleted.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<double>(position.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CardChecklistItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('title: $title, ')
+          ..write('isCompleted: $isCompleted, ')
+          ..write('position: $position, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2161,6 +2530,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $BackupSettingsTableTable(this);
   late final $UserSettingsTableTable userSettingsTable =
       $UserSettingsTableTable(this);
+  late final $CardChecklistItemsTable cardChecklistItems =
+      $CardChecklistItemsTable(this);
   late final Index idxBoardsOwnerPos = Index(
     'idx_boards_owner_pos',
     'CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position, id)',
@@ -2172,6 +2543,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index idxCardsListPos = Index(
     'idx_cards_list_pos',
     'CREATE INDEX idx_cards_list_pos ON cards (list_id, position)',
+  );
+  late final Index idxChecklistItemsCardPos = Index(
+    'idx_checklist_items_card_pos',
+    'CREATE INDEX idx_checklist_items_card_pos ON card_checklist_items (card_id, position, id)',
   );
   late final UsersDao usersDao = UsersDao(this as AppDatabase);
   late final KanbanDao kanbanDao = KanbanDao(this as AppDatabase);
@@ -2187,9 +2562,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     cards,
     backupSettingsTable,
     userSettingsTable,
+    cardChecklistItems,
     idxBoardsOwnerPos,
     idxListsBoardPos,
     idxCardsListPos,
+    idxChecklistItemsCardPos,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -2220,6 +2597,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('user_settings', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'cards',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('card_checklist_items', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -3457,6 +3841,30 @@ final class $$CardsTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<
+    $CardChecklistItemsTable,
+    List<CardChecklistItemRow>
+  >
+  _cardChecklistItemsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.cardChecklistItems,
+        aliasName: 'cards__id__card_checklist_items__card_id',
+      );
+
+  $$CardChecklistItemsTableProcessedTableManager get cardChecklistItemsRefs {
+    final manager = $$CardChecklistItemsTableTableManager(
+      $_db,
+      $_db.cardChecklistItems,
+    ).filter((f) => f.cardId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _cardChecklistItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$CardsTableFilterComposer extends Composer<_$AppDatabase, $CardsTable> {
@@ -3518,6 +3926,31 @@ class $$CardsTableFilterComposer extends Composer<_$AppDatabase, $CardsTable> {
           ),
     );
     return composer;
+  }
+
+  Expression<bool> cardChecklistItemsRefs(
+    Expression<bool> Function($$CardChecklistItemsTableFilterComposer f) f,
+  ) {
+    final $$CardChecklistItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cardChecklistItems,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardChecklistItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.cardChecklistItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -3635,6 +4068,32 @@ class $$CardsTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> cardChecklistItemsRefs<T extends Object>(
+    Expression<T> Function($$CardChecklistItemsTableAnnotationComposer a) f,
+  ) {
+    final $$CardChecklistItemsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.cardChecklistItems,
+          getReferencedColumn: (t) => t.cardId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$CardChecklistItemsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.cardChecklistItems,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CardsTableTableManager
@@ -3650,7 +4109,7 @@ class $$CardsTableTableManager
           $$CardsTableUpdateCompanionBuilder,
           (Card, $$CardsTableReferences),
           Card,
-          PrefetchHooks Function({bool listId})
+          PrefetchHooks Function({bool listId, bool cardChecklistItemsRefs})
         > {
   $$CardsTableTableManager(_$AppDatabase db, $CardsTable table)
     : super(
@@ -3711,46 +4170,69 @@ class $$CardsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({listId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (listId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.listId,
-                        referencedTable: $$CardsTableReferences._listIdTable(
-                          db,
-                        ),
-                        referencedColumn: $$CardsTableReferences
-                            ._listIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({listId = false, cardChecklistItemsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (cardChecklistItemsRefs) db.cardChecklistItems,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (listId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.listId,
+                            referencedTable: $$CardsTableReferences
+                                ._listIdTable(db),
+                            referencedColumn: $$CardsTableReferences
+                                ._listIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (cardChecklistItemsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Card,
+                          $CardsTable,
+                          CardChecklistItemRow,
+                          $CardChecklistItemsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CardsTableReferences
+                              ._cardChecklistItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CardsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).cardChecklistItemsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'card_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -3767,7 +4249,7 @@ typedef $$CardsTableProcessedTableManager =
       $$CardsTableUpdateCompanionBuilder,
       (Card, $$CardsTableReferences),
       Card,
-      PrefetchHooks Function({bool listId})
+      PrefetchHooks Function({bool listId, bool cardChecklistItemsRefs})
     >;
 typedef $$BackupSettingsTableTableCreateCompanionBuilder =
     BackupSettingsTableCompanion Function({
@@ -4270,6 +4752,339 @@ typedef $$UserSettingsTableTableProcessedTableManager =
       UserSettingsRow,
       PrefetchHooks Function({bool userId})
     >;
+typedef $$CardChecklistItemsTableCreateCompanionBuilder =
+    CardChecklistItemsCompanion Function({
+      required String id,
+      required String cardId,
+      required String title,
+      Value<bool> isCompleted,
+      required double position,
+      Value<int> rowid,
+    });
+typedef $$CardChecklistItemsTableUpdateCompanionBuilder =
+    CardChecklistItemsCompanion Function({
+      Value<String> id,
+      Value<String> cardId,
+      Value<String> title,
+      Value<bool> isCompleted,
+      Value<double> position,
+      Value<int> rowid,
+    });
+
+final class $$CardChecklistItemsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $CardChecklistItemsTable,
+          CardChecklistItemRow
+        > {
+  $$CardChecklistItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CardsTable _cardIdTable(_$AppDatabase db) =>
+      db.cards.createAlias('card_checklist_items__card_id__cards__id');
+
+  $$CardsTableProcessedTableManager get cardId {
+    final $_column = $_itemColumn<String>('card_id')!;
+
+    final manager = $$CardsTableTableManager(
+      $_db,
+      $_db.cards,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_cardIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CardChecklistItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $CardChecklistItemsTable> {
+  $$CardChecklistItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isCompleted => $composableBuilder(
+    column: $table.isCompleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CardsTableFilterComposer get cardId {
+    final $$CardsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.cards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardsTableFilterComposer(
+            $db: $db,
+            $table: $db.cards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CardChecklistItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CardChecklistItemsTable> {
+  $$CardChecklistItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isCompleted => $composableBuilder(
+    column: $table.isCompleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CardsTableOrderingComposer get cardId {
+    final $$CardsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.cards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardsTableOrderingComposer(
+            $db: $db,
+            $table: $db.cards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CardChecklistItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CardChecklistItemsTable> {
+  $$CardChecklistItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<bool> get isCompleted => $composableBuilder(
+    column: $table.isCompleted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  $$CardsTableAnnotationComposer get cardId {
+    final $$CardsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.cards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CardChecklistItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CardChecklistItemsTable,
+          CardChecklistItemRow,
+          $$CardChecklistItemsTableFilterComposer,
+          $$CardChecklistItemsTableOrderingComposer,
+          $$CardChecklistItemsTableAnnotationComposer,
+          $$CardChecklistItemsTableCreateCompanionBuilder,
+          $$CardChecklistItemsTableUpdateCompanionBuilder,
+          (CardChecklistItemRow, $$CardChecklistItemsTableReferences),
+          CardChecklistItemRow,
+          PrefetchHooks Function({bool cardId})
+        > {
+  $$CardChecklistItemsTableTableManager(
+    _$AppDatabase db,
+    $CardChecklistItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CardChecklistItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CardChecklistItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CardChecklistItemsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> cardId = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<bool> isCompleted = const Value.absent(),
+                Value<double> position = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CardChecklistItemsCompanion(
+                id: id,
+                cardId: cardId,
+                title: title,
+                isCompleted: isCompleted,
+                position: position,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String cardId,
+                required String title,
+                Value<bool> isCompleted = const Value.absent(),
+                required double position,
+                Value<int> rowid = const Value.absent(),
+              }) => CardChecklistItemsCompanion.insert(
+                id: id,
+                cardId: cardId,
+                title: title,
+                isCompleted: isCompleted,
+                position: position,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CardChecklistItemsTable, CardChecklistItemRow>(
+                    table,
+                  ),
+                  $$CardChecklistItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({cardId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (cardId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.cardId,
+                        referencedTable: $$CardChecklistItemsTableReferences
+                            ._cardIdTable(db),
+                        referencedColumn: $$CardChecklistItemsTableReferences
+                            ._cardIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CardChecklistItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CardChecklistItemsTable,
+      CardChecklistItemRow,
+      $$CardChecklistItemsTableFilterComposer,
+      $$CardChecklistItemsTableOrderingComposer,
+      $$CardChecklistItemsTableAnnotationComposer,
+      $$CardChecklistItemsTableCreateCompanionBuilder,
+      $$CardChecklistItemsTableUpdateCompanionBuilder,
+      (CardChecklistItemRow, $$CardChecklistItemsTableReferences),
+      CardChecklistItemRow,
+      PrefetchHooks Function({bool cardId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4286,4 +5101,6 @@ class $AppDatabaseManager {
       $$BackupSettingsTableTableTableManager(_db, _db.backupSettingsTable);
   $$UserSettingsTableTableTableManager get userSettingsTable =>
       $$UserSettingsTableTableTableManager(_db, _db.userSettingsTable);
+  $$CardChecklistItemsTableTableManager get cardChecklistItems =>
+      $$CardChecklistItemsTableTableManager(_db, _db.cardChecklistItems);
 }

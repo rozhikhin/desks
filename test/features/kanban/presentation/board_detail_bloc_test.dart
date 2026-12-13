@@ -10,6 +10,8 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
@@ -1122,6 +1124,69 @@ void main() {
           isLoading: false,
           detail: _splitBoard(),
           moveFailure: const KanbanFailure.listNotFound(),
+        ),
+      ],
+    );
+  });
+
+  group('openspec/specs/kanban/cards.md — чек-листы в BoardDetailBloc', () {
+    blocTest<BoardDetailBloc, BoardDetailState>(
+      'обновление чек-листа из watchBoard сразу обновляет state.detail',
+      setUp: () {
+        final initial = _splitBoard();
+        final cardWithChecklist = initial.lists.first.cards.single.copyWith(
+          checklistItems: [
+            ChecklistItem(
+              id: _missingId,
+              cardId: _cardA,
+              title: ChecklistItemTitle.fromTrustedString('Пункт'),
+              isCompleted: true,
+              position: Position.fromTrustedDouble(1024),
+            ),
+          ],
+        );
+        final updated = initial.copyWith(
+          lists: [
+            initial.lists.first.copyWith(cards: [cardWithChecklist]),
+            initial.lists[1],
+          ],
+        );
+        when(() => _service.watchBoard(ownerId: _ownerId, boardId: _boardId))
+            .thenAnswer(
+              (_) => Stream<Either<KanbanFailure, BoardDetail>>.fromIterable([
+                Right(initial),
+                Right(updated),
+              ]),
+            );
+      },
+      build: () => BoardDetailBloc(_service),
+      act: (bloc) => bloc.add(
+        const BoardDetailEvent.started(ownerId: _ownerId, boardId: _boardId),
+      ),
+      expect: () => [
+        BoardDetailState(isLoading: false, detail: _splitBoard()),
+        BoardDetailState(
+          isLoading: false,
+          detail: _splitBoard().copyWith(
+            lists: [
+              _splitBoard().lists.first.copyWith(
+                cards: [
+                  _splitBoard().lists.first.cards.single.copyWith(
+                    checklistItems: [
+                      ChecklistItem(
+                        id: _missingId,
+                        cardId: _cardA,
+                        title: ChecklistItemTitle.fromTrustedString('Пункт'),
+                        isCompleted: true,
+                        position: Position.fromTrustedDouble(1024),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              _splitBoard().lists[1],
+            ],
+          ),
         ),
       ],
     );
