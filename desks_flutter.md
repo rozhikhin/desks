@@ -72,20 +72,20 @@ openspec/
 ### Контексты
 
 1. **`auth`** — регистрация, вход, выход, восстановление сессии при старте.
-2. **`kanban`** — доски, колонки, карточки, порядок, перетаскивание, перенос/копирование, виртуальная доска «Сегодня».
+2. **`kanban`** — доски, колонки, карточки, вложенные чек-листы подзадач и прогресс, порядок, перетаскивание, перенос/копирование, виртуальная доска «Сегодня».
 3. **`settings`** — главное меню приложения, диалог «О программе», переход к документации на GitHub, экран `/settings`, персональные настройки рабочего пространства (`user_settings`), хранение настроек резервного копирования, выполнение ручного/стартового бэкапа SQLite с политикой срока хранения и безопасное восстановление БД из резервной копии (на `/settings` и на `DatabaseFatalErrorApp`).
 4. **`core`** — `UniqueId`, базовые ошибки, метаданные `AppInfo`, нативный GTK3-канал `ru.itwk.desks/desktop` (`openUrl`, `pickDirectory`, `pickBackupFile`), bootstrap/база, `AppReloadController`, роутер, тема.
 
 ### Слои
 
 1. **Domain.** Не зависит от Flutter и SQLite. Допустимы `fpdart` и `freezed`.
-   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath`, `BackupFilePath`, `RetentionDays` (`1..3650`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
-   * Сущности и агрегаты: `User`, `Board` (с `position`), `BoardList`, `KanbanCard`, `BoardDetail`, `BoardWithLists`, `TodayBoard`, `TodayBoardColumn`, `UserPreferences`, `BackupSettings`, `BackupResult`, `RestoreResult`, а также чистые доменные политики `TodayBoardRules` и `BackupFilenamePolicy`.
+   * Value Objects: `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `ChecklistItemTitle` (`trim`, `1..200`), `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath`, `BackupFilePath`, `RetentionDays` (`1..3650`). Длины строк считаются по `String.length`. `UniqueId.fromUniqueString` возвращает `Either<ValueFailure, UniqueId>`, остальные Value Objects наследуют `ValueObject<T>` и инкапсулируют результат валидации в поле `Either<ValueFailure, T> value` (`Password` маскирует `failedValue: '***'` и `toString()`).
+   * Сущности и агрегаты: `User`, `Board` (с `position`), `BoardList`, `KanbanCard` (со списком `checklistItems` и производным `checklistProgress`), `ChecklistItem`, `ChecklistProgress`, `BoardDetail`, `BoardWithLists`, `TodayBoard`, `TodayBoardColumn`, `UserPreferences`, `BackupSettings`, `BackupResult`, `RestoreResult`, а также чистые доменные политики `TodayBoardRules` и `BackupFilenamePolicy`.
    * Репозитории и порты: `IAuthRepository`, `IKanbanRepository`, `IUserPreferencesRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `IBackupRestorer` (и `UnconfiguredBackupRestorer`), результат `Either<Failure, T>` и потоки `Stream<Either<Failure, T>>`.
-   * Ошибки: `AuthFailure`, `KanbanFailure`, `SettingsFailure`, `BackupFailure`.
+   * Ошибки: `AuthFailure`, `KanbanFailure` (включая `emptyChecklistItemTitle`, `checklistItemTitleTooLong`, `checklistItemNotFound`), `SettingsFailure`, `BackupFailure`.
 2. **Application.** Связные сервисы (`AuthService`, `BoardsService`, `BoardDetailService`, `TodayBoardService`, `UserPreferencesService`, `BackupService`) собирают value objects и вызывают порты/репозитории. Метод соответствует одному сценарию; отдельный класс на каждый метод не создаётся; слой не импортирует `infrastructure/`.
-3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `AppReloadController` (независимый от feature-слоёв, получает колбэки DI из `createAppReloadController` в `injection.dart`), `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK, жёстких ссылок и staging в `Isolate.run`, фоновая миграция `v1..v4 → v5` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго через `readOnly` или побайтово вместе с sidecars, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев (`SqliteAuthRepository`, `SqliteKanbanRepository`, `SqliteUserPreferencesRepository`, `SqliteBackupSettingsRepository`). Исключения базы и хранилища переводятся в типизированные `Failure`.
-4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики и побочных эффектов (`SnackBar` и навигация управляются через слушатели и посткадровые колбэки). Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. `FatalRestoreCard` изолирован в `features/settings/presentation/`, чтобы `DatabaseFatalErrorApp` оставался в `core/` без циклических импортов. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются. Для переноса и копирования карточек используется `CardTransferDialog`, для read-only просмотра на «Сегодня» — `CardPreviewDialog`.
+3. **Infrastructure.** Drift DAOs (`UsersDao`, `KanbanDao`, `SettingsDao`), `DatabaseBootstrap`, `AppReloadController` (независимый от feature-слоёв, получает колбэки DI из `createAppReloadController` в `injection.dart`), `FlutterSecureStorage`, `PasswordHasher` (через `Isolate.run`), `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK, жёстких ссылок и staging в `Isolate.run`, фоновая миграция `v1..v5 → v6` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго через `readOnly` или побайтово вместе с sidecars, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`, мапперы, реализации репозиториев (`SqliteAuthRepository`, `SqliteKanbanRepository`, `SqliteUserPreferencesRepository`, `SqliteBackupSettingsRepository`). Исключения базы и хранилища переводятся в типизированные `Failure`.
+4. **Presentation.** BLoC / Cubit вызывают только application-сервисы. В `build()` нет бизнес-логики и побочных эффектов (`SnackBar` и навигация управляются через слушатели и посткадровые колбэки). Presentation отображает типизированный `Failure` 1-в-1 русской строкой из `openspec/specs/` без парсинга текстов исключений. `FatalRestoreCard` изолирован в `features/settings/presentation/`, чтобы `DatabaseFatalErrorApp` оставался в `core/` без циклических импортов. В `TextField` не используется `maxLength`; во время async-операций кнопки отправки блокируются. Для мгновенного автосохранения чек-листов в открытой карточке используется `CardChecklistCubit`, для переноса и копирования карточек — `CardTransferDialog`, для read-only просмотра на «Сегодня» — `CardPreviewDialog`, для бейджа прогресса на плитках — `CardChecklistBadge`.
 
 ### Контракты Application-слоя и `IKanbanRepository`
 
@@ -131,12 +131,17 @@ openspec/
 * `deleteCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId})` -> `Future<Either<KanbanFailure, Unit>>`
 * `moveCard({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required UniqueId targetListId, required int targetIndex})` -> `Future<Either<KanbanFailure, Unit>>`
 * `moveCardToBoard({required UniqueId ownerId, required UniqueId sourceBoardId, required UniqueId cardId, required UniqueId targetBoardId, required UniqueId targetListId})` -> `Future<Either<KanbanFailure, Unit>>`
-* `copyCard({required UniqueId ownerId, required UniqueId sourceBoardId, required UniqueId cardId, required UniqueId targetBoardId, required UniqueId targetListId})` -> `Future<Either<KanbanFailure, KanbanCard>>`
+* `copyCard({required UniqueId ownerId, required UniqueId sourceBoardId, required UniqueId cardId, required UniqueId targetBoardId, required UniqueId targetListId})` -> `Future<Either<KanbanFailure, KanbanCard>>` (копирует карточку и все пункты её чек-листа в одной SQLite-транзакции)
+* `addChecklistItem({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required String title})` -> `Future<Either<KanbanFailure, ChecklistItem>>`
+* `toggleChecklistItem({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required UniqueId itemId, required bool isCompleted})` -> `Future<Either<KanbanFailure, Unit>>`
+* `updateChecklistItemTitle({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required UniqueId itemId, required String title})` -> `Future<Either<KanbanFailure, Unit>>`
+* `deleteChecklistItem({required UniqueId ownerId, required UniqueId boardId, required UniqueId cardId, required UniqueId itemId})` -> `Future<Either<KanbanFailure, Unit>>`
 
 Инварианты `IKanbanRepository`:
 
-* `reorderBoards`, `reorderLists` и `moveCard` принимают `targetIndex` (не предвычисленный `position` из UI): чтение актуальных соседей без переносимого элемента, проверка зазора `< 0.001`, перенумерация (всех элементов контейнера, **кроме переносимого**, с последующим пересчётом позиции переносимого) и запись выполняются в одной SQLite-транзакции (детали — в `openspec/specs/kanban/ordering.md`). `createBoard`, `moveCardToBoard` и `copyCard` используют тот же `PositionCalculator` внутри SQLite-транзакции.
-* Матрица ошибок владения единая во всех операциях: чужая или отсутствующая доска (`boardId`) -> `boardNotFound`; отсутствующая или принадлежащая другой доске колонка (`listId` / `targetListId`) -> `listNotFound`; отсутствующая или не принадлежащая доске карточка (`cardId`) -> `cardNotFound`.
+* `reorderBoards`, `reorderLists` и `moveCard` принимают `targetIndex` (не предвычисленный `position` из UI): чтение актуальных соседей без переносимого элемента, проверка зазора `< 0.001`, перенумерация (всех элементов контейнера, **кроме переносимого**, с последующим пересчётом позиции переносимого) и запись выполняются в одной SQLite-транзакции (детали — в `openspec/specs/kanban/ordering.md`). `createBoard`, `moveCardToBoard`, `copyCard` и `addChecklistItem` используют тот же `PositionCalculator` внутри SQLite-транзакции.
+* Матрица ошибок владения единая во всех операциях: чужая или отсутствующая доска (`boardId`) -> `boardNotFound`; отсутствующая или принадлежащая другой доске колонка (`listId` / `targetListId`) -> `listNotFound`; отсутствующая или не принадлежащая доске карточка (`cardId`) -> `cardNotFound`; отсутствующий или не принадлежащий карточке пункт (`itemId`) -> `checklistItemNotFound`.
+* `KanbanDao.watchBoardSnapshot` и `KanbanDao.watchTodaySnapshot` включают `cardChecklistItems` в `readsFrom` и пакетно догружают пункты через `findChecklistItemsByCardIds` (включая чанки по 500 UUID).
 
 `BackupService` (сериализует операции резервного копирования и восстановления и публикует `statusStream`):
 
@@ -161,7 +166,7 @@ lib/
 ├── core/
 │   ├── config/                # AppInfo (версия из pubspec.yaml, GitHub URL документации)
 │   ├── di/
-│   ├── database/              # DatabaseBootstrap, AppReloadController, AppDatabase (Drift v5), таблицы, фатальный экран
+│   ├── database/              # DatabaseBootstrap, AppReloadController, AppDatabase (Drift v6), таблицы, фатальный экран
 │   ├── domain/                # ValueObject, UniqueId, Failure
 │   ├── logging/               # AppLogger (ротация в XDG state и редактирование секретов)
 │   ├── platform/              # IExternalUrlLauncher, IDirectoryPicker, IBackupFilePicker, MethodChannelDesktopPlatform
@@ -175,16 +180,16 @@ lib/
 │   │   ├── infrastructure/    # UsersDao, PasswordHasher (Isolate.run), SqliteAuthRepository
 │   │   └── presentation/      # AuthBloc, LoginFormCubit, RegisterFormCubit, pages
 │   ├── kanban/
-│   │   ├── domain/            # Board, BoardList, KanbanCard, BoardDetail, BoardWithLists, TodayBoard, TodayBoardRules, IKanbanRepository
+│   │   ├── domain/            # Board, BoardList, KanbanCard, ChecklistItemTitle, ChecklistItem, ChecklistProgress, BoardDetail, BoardWithLists, TodayBoard, TodayBoardRules, IKanbanRepository
 │   │   ├── application/       # BoardsService, BoardDetailService, TodayBoardService
 │   │   ├── infrastructure/    # KanbanDao, мапперы, SqliteKanbanRepository
-│   │   └── presentation/      # BoardsBloc (sequential), BoardDetailBloc (sequential), TodayBoardBloc, TodayBoardPage, CardPreviewDialog, DialogActionCubit, ColorPickerDialog, CardTransferDialog
+│   │   └── presentation/      # BoardsBloc (sequential), BoardDetailBloc (sequential), CardChecklistCubit, TodayBoardBloc, TodayBoardPage, CardChecklistBadge, ChecklistProgressHeader, EditCardDialog, CardPreviewDialog, DialogActionCubit, ColorPickerDialog, CardTransferDialog
 │   └── settings/
 │       ├── domain/            # UserPreferences, SettingsFailure, IUserPreferencesRepository, BackupDirectoryPath, BackupFilePath, RetentionDays, BackupSettings, BackupResult, RestoreResult, BackupFilenamePolicy, BackupFailure, IBackupRestorer
 │       ├── application/       # BackupService (manual/startup backup + restore, statusStream), UserPreferencesService
 │       ├── infrastructure/    # SettingsDao, SqliteUserPreferencesRepository, SqliteBackupSettingsRepository, SqliteBackupExecutor, SqliteBackupRestorer
 │       └── presentation/      # UserPreferencesCubit, BackupSettingsCubit, SettingsPage, RestoreConfirmDialog, FatalRestoreCard, AppMenuButton, AboutAppDialog, failure mappers
-drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json .. v5.json) для SchemaVerifier
+drift_schemas/                 # Снимки схемы Drift (drift_schema_v1.json .. v6.json) для SchemaVerifier
 test/
 ├── core/
 └── features/
@@ -261,9 +266,20 @@ CREATE TABLE cards (
     FOREIGN KEY (list_id) REFERENCES board_lists(id) ON DELETE CASCADE
 );
 
+CREATE TABLE card_checklist_items (
+    id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    is_completed INTEGER NOT NULL DEFAULT 0 CHECK (is_completed IN (0, 1)),
+    position REAL NOT NULL CHECK (position > 0),
+    FOREIGN KEY (card_id) REFERENCES cards(id) ON DELETE CASCADE
+);
+
 CREATE INDEX idx_boards_owner_pos ON boards(owner_id, position, id);
 CREATE INDEX idx_lists_board_pos ON board_lists(board_id, position);
 CREATE INDEX idx_cards_list_pos ON cards(list_id, position);
+CREATE INDEX idx_checklist_items_card_pos
+    ON card_checklist_items(card_id, position, id);
 
 CREATE TABLE backup_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -279,7 +295,7 @@ CREATE TABLE user_settings (
 );
 ```
 
-Сортировки: доски, списки и карточки — `ORDER BY position ASC, id ASC`. Ограничения `UNIQUE` на `position` нет.
+Сортировки: доски, списки, карточки и пункты чек-листов — `ORDER BY position ASC, id ASC`. Ограничения `UNIQUE` на `position` нет.
 
 ### Bootstrap-фаза `AppDatabase` (до монтирования `GoRouter`)
 

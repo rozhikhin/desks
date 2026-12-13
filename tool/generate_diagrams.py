@@ -119,8 +119,8 @@ def generate_architecture_diagram() -> Path:
             "1. Presentation Layer (Flutter UI + BLoC / Cubit)",
             [
                 ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/today,\n/boards/:boardId, /settings"),
-                ("State Management", "AuthBloc, BoardsBloc (seq),\nBoardDetailBloc, TodayBoard-\nBloc, UserPrefs/BackupCubit"),
-                ("UI и маппинг ошибок", "Меню, ColorPickerDialog,\nCardTransfer/PreviewDialog,\nбэкап, RestoreConfirmDialog"),
+                ("State Management", "AuthBloc, BoardsBloc (seq),\nBoardDetailBloc, CardCheck-\nlistCubit, TodayBoardBloc"),
+                ("UI и маппинг ошибок", "Меню, EditCard (чек-лист),\nCardChecklistBadge, Card-\nTransfer/PreviewDialog"),
             ],
         ),
         (
@@ -132,7 +132,7 @@ def generate_architecture_diagram() -> Path:
             "2. Application Layer (Use-Case Services)",
             [
                 ("AuthService", "register, login, logout,\ngetCurrentUser,\nsessionChanges"),
-                ("Kanban Services", "BoardsService, BoardDetail-,\nTodayBoardService (watch-\nTodayBoard, CRUD, DnD, copy)"),
+                ("Kanban Services", "BoardsService, BoardDetail-\nService (+чеклисты, copy),\nTodayBoardService"),
                 ("Settings Services", "BackupService (manual/start/\nrestore), UserPreferences-\nService (watch, setToday)"),
             ],
         ),
@@ -144,8 +144,8 @@ def generate_architecture_diagram() -> Path:
             "#166534",
             "3. Domain Layer (Pure Dart — без Flutter и SQLite; fpdart + freezed)",
             [
-                ("Entities & Aggregates", "User, Board, List, Card,\nBoardDetail, TodayBoard,\nBackupSettings, UserPrefs"),
-                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles, BoardColor, Position,\nTodayBoardRules, Retention"),
+                ("Entities & Aggregates", "User, Board, List, Card,\nChecklistItem/Progress,\nTodayBoard, Backup/Prefs"),
+                ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles (+ChecklistItem),\nPosition, TodayBoardRules"),
                 ("Ports & Failures", "IAuth/IKanban/IUserPrefs/\nIBackup*, Auth/Kanban/\nBackup/SettingsFailure"),
             ],
         ),
@@ -155,10 +155,10 @@ def generate_architecture_diagram() -> Path:
             "#F1F5F9",
             "#475569",
             "#1E293B",
-            "4. Infrastructure & Core Layer (Linux Desktop / Drift v5 / GTK3)",
+            "4. Infrastructure & Core Layer (Linux Desktop / Drift v6 / GTK3)",
             [
-                ("SQLite & Backup/Restore", "AppDatabase (v5), Bootstrap,\nBackupExecutor, Restorer\n(v1..v5), AppReloadCtrl"),
-                ("DAOs & Keyring", "UsersDao, KanbanDao, Settings-\nDao, PasswordHasher (Iso-\nlate), GNOME Keyring (.dev)"),
+                ("SQLite & Backup/Restore", "AppDatabase (v6), Bootstrap,\nBackupExecutor, Restorer\n(v1..v6), AppReloadCtrl"),
+                ("DAOs & Keyring", "UsersDao, KanbanDao (+reads\nFrom checklists), Settings,\nGNOME Keyring (.dev)"),
                 ("Платформа Linux / GTK3", "AppLogger (XDG), GetIt, GTK\nsingle-instance, platform:\nopenUrl, pickDir, pickBackup"),
             ],
         ),
@@ -335,7 +335,7 @@ def _draw_table_box(
 
 
 def generate_er_diagram() -> Path:
-    width, height = 1220, 748
+    width, height = 1220, 796
     canvas = Canvas.png(width, height, scale=2.0)
 
     canvas.rect(0, 0, width, height, fill="#F8FAFC")
@@ -343,7 +343,7 @@ def generate_er_diagram() -> Path:
     canvas.draw_text(
         30,
         18,
-        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 5)",
+        "Логическая и физическая модель данных Desks (SQLite / Drift, schemaVersion = 6)",
         width=width - 60,
         font="Noto Sans Bold 17.5",
         color="#0F172A",
@@ -437,45 +437,60 @@ def generate_er_diagram() -> Path:
             align=PANGO_ALIGN_CENTER,
         )
 
-    ty2 = 462
-    th2 = 218
+    ty2 = 466
+    th2 = 264
     bottom_boxes = [
         (
             margin_x,
-            340,
+            255,
             "user_settings",
             "#BE123C",
             [
-                ("PK", "user_id", "TEXT FK → users(id) CASCADE"),
+                ("PK", "user_id", "TEXT FK → users CASCADE"),
                 ("", "show_today_board", "INT CHECK (0, 1), def 0"),
             ],
-            "Настройки пользователя (миграция v4 → v5;\nотсутствие строки = FALSE)",
+            "Настройки пользователя (v4 → v5;\nотсутствие строки = FALSE)",
             False,
         ),
         (
-            margin_x + 372,
-            384,
+            margin_x + 275,
+            300,
             "backup_settings",
             "#0369A1",
             [
                 ("PK", "id", "INTEGER CHECK (id = 1)"),
-                ("", "is_enabled / backup_on_startup", "BOOL (DEFAULT 0)"),
-                ("", "directory_path / retention_days", "TEXT ('') / INT (1..3650)"),
+                ("", "is_enabled / on_startup", "BOOL (DEFAULT 0)"),
+                ("", "directory_path / days", "TEXT ('') / INT (1..3650)"),
             ],
             "Синглтон резервного копирования\n(добавлен в миграции v1 → v2)",
             False,
         ),
         (
-            margin_x + 788,
-            width - 2 * margin_x - 788,
+            margin_x + 595,
+            270,
             "«Сегодня» (проекция)",
             "#B04632",
             [
-                ("", "Источник", "boards + board_lists + cards (owner_id)"),
-                ("", "Фильтр", "trim(lower(list.title)) == 'в работе'"),
+                ("", "Источник", "boards + lists + cards"),
+                ("", "Фильтр", "lower(trim(title))=='в работе'"),
             ],
-            "Виртуальная доска без таблицы в SQLite;\nколонки скрываются при 0 карточек",
+            "Виртуальная доска без таблицы;\nподтягивает пункты чек-листа",
             True,
+        ),
+        (
+            margin_x + 885,
+            width - 2 * margin_x - 885,
+            "card_checklist_items",
+            "#0D9488",
+            [
+                ("PK", "id", "TEXT (UUID v4)"),
+                ("FK", "card_id", "→ cards(id) CASCADE"),
+                ("", "title", "TEXT (1..200)"),
+                ("", "is_completed", "INT CHECK (0, 1), def 0"),
+                ("", "position", "REAL (> 0, finite)"),
+            ],
+            "IDX: (card_id, position, id)\n(миграция v5 → v6)",
+            False,
         ),
     ]
 
@@ -498,16 +513,28 @@ def generate_er_diagram() -> Path:
     canvas.arrow(ux, ty + th + 2, ux, ty2 - 2, color="#BE123C", width=2.0)
     canvas.draw_text(
         ux + 8,
-        ty + th + 11,
+        ty + th + 13,
         "1:0..1 (CASCADE)",
         width=140,
         font="Noto Sans Bold 8.5",
         color="#9F1239",
     )
 
+    # 1:N arrow from cards -> card_checklist_items
+    cx = top_positions[3][0] + top_positions[3][2] / 2.0
+    canvas.arrow(cx, ty + th + 2, cx, ty2 - 2, color="#0D9488", width=2.0)
+    canvas.draw_text(
+        cx + 8,
+        ty + th + 13,
+        "1:N (CASCADE)",
+        width=130,
+        font="Noto Sans Bold 8.5",
+        color="#0F766E",
+    )
+
     canvas.rect(
         30,
-        698,
+        746,
         width - 60,
         34,
         fill="#EFF6FF",
@@ -517,10 +544,10 @@ def generate_er_diagram() -> Path:
     )
     canvas.draw_text(
         42,
-        707,
-        "Канонические сортировки: boards, board_lists, cards → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  миграции v1 → v2 → v3 → v4 → v5",
+        755,
+        "Сортировки: boards, board_lists, cards, card_checklist_items → position ASC, id ASC  (шаг 1024.0, порог < 0.001)  |  миграции v1 → v2 → v3 → v4 → v5 → v6",
         width=width - 84,
-        font="Noto Sans 9.4",
+        font="Noto Sans 9.2",
         color="#1E3A8A",
     )
 

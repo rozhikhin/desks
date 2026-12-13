@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (53 / 54)
+## Прогресс (54 / 54)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -68,7 +68,7 @@
 - [x] `T-51` — Domain, Infrastructure и Application для чек-листов карточек (`ChecklistItemTitle`, `ChecklistItem`, `ChecklistProgress`, `KanbanDao`, `SqliteKanbanRepository`, `BoardDetailService`)
 - [x] `T-52` — Presentation (`CardChecklistBadge`, `CardChecklistCubit`, `EditCardDialog`, `CardPreviewDialog`, `BoardDetailPage`) и widget-тесты
 - [x] `T-53` — Сквозной E2E `integration_test` для вложенных чек-листов (`v1.6.0`)
-- [ ] `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
+- [x] `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
 
 ---
 
@@ -462,7 +462,7 @@
 
 ---
 
-## Этап 9. Вложенные чек-листы для карточек (`v1.6.0`)
+## Этап 10. Вложенные чек-листы для карточек (`v1.6.0`)
 
 ### `T-49` — Change proposal и синхронизация OpenSpec для вложенных чек-листов карточек (`v1.6.0`)
 * **Сделать:** оформить `openspec/changes/card-checklists.md` и синхронизировать `openspec/project.md`, `openspec/specs/{data_model,use_cases}.md`, `openspec/specs/kanban/{cards,boards,ordering}.md`, `openspec/specs/settings/spec.md`, `openspec/fixtures/validation_vectors.json`, `openspec/platforms/{linux_flutter,web_symfony}.md`.

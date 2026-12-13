@@ -5,6 +5,31 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 проект придерживается [семантического версионирования](https://semver.org/lang/ru/).
 
+## [1.6.0] - 2026-12-13
+
+Функциональный релиз: **вложенные чек-листы подзадач для карточек** с мгновенным сохранением, зачёркиванием выполненных пунктов, живым пересчётом прогресса (на плитках и в открытой карточке), поддержкой виртуальной доски «Сегодня» и копирования карточек.
+
+Схема БД: `schemaVersion = 6` (транзакционная миграция `v5 → v6` создаёт таблицу `card_checklist_items(id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE, title TEXT NOT NULL, is_completed INTEGER NOT NULL DEFAULT 0 CHECK (is_completed IN (0, 1)), position REAL NOT NULL CHECK (position > 0))` и покрывающий индекс `idx_checklist_items_card_pos(card_id, position, id)` без изменения существующих таблиц; перед миграцией `DatabaseBootstrap` автоматически создаёт и проверяет резервную копию `app.db.pre-migration-v5`).
+
+### Добавлено
+
+- **Домен и валидация чек-листов (`ChecklistItemTitle`, `ChecklistItem`, `ChecklistProgress`, `KanbanCard`, `KanbanFailure`):**
+  - Введён Value Object `ChecklistItemTitle` (`trim`, `1..200` UTF-16 code units), сущность `ChecklistItem` и расчётная сводка `ChecklistProgress` (`completed`, `total`, `isEmpty`, `isCompleted`, `ratio`, `label`).
+  - Расширены `KanbanCard` (поле `checklistItems` по умолчанию `const <ChecklistItem>[]` и геттер `checklistProgress`), `openspec/fixtures/validation_vectors.json` (секция `checklist_item_title`) и `KanbanFailure` (3 новых отказа: `emptyChecklistItemTitle`, `checklistItemTitleTooLong`, `checklistItemNotFound`).
+- **Инфраструктура, целостность и защита от IDOR (`CardChecklistItems`, `KanbanDao`, `SqliteKanbanRepository`, `BoardDetailService`):**
+  - Добавлена таблица `card_checklist_items` (`schemaVersion = 6`, `ON DELETE CASCADE`) и методы `addChecklistItem`, `toggleChecklistItem`, `updateChecklistItemTitle`, `deleteChecklistItem` с проверкой владения `ownerId → boardId → cardId` (и `itemId`) внутри одной SQLite-транзакции.
+  - Позиции новых пунктов вычисляются через `PositionCalculator.appendPosition` (с перенумерацией при зазоре `< 0.001`), сортировка стабильная: `position ASC, id ASC`.
+  - Включена таблица `cardChecklistItems` в `readsFrom` реактивных подписок `KanbanDao.watchBoardSnapshot` и `KanbanDao.watchTodaySnapshot`, а пакетная загрузка `findChecklistItemsByCardIds` (с чанками ≤ 500 UUID) встроена в оба стрима.
+  - Расширен `copyCard`: в той же SQLite-транзакции клонирует все пункты чек-листа целевой карточки с новыми UUID v4 `id`, сохраняя `title`, `position` и `is_completed`; при `moveCard` и `moveCardToBoard` пункты автоматически следуют за карточкой по её `cards.id`.
+- **UI чек-листов, индикаторы прогресса и read-only превью на «Сегодня» (`CardChecklistBadge`, `ChecklistProgressHeader`, `CardChecklistCubit`, `EditCardDialog`, `CardPreviewDialog`):**
+  - На плитках карточек на `/boards/:boardId` и `/boards/today` при `total > 0` отображается компактный бейдж прогресса (`2/5`), который при `completed == total` подсвечивается зелёным цветом (`#519839`); для карточек без пунктов бейдж скрыт.
+  - В диалоге открытой карточки (`EditCardDialog`) реализован блок «Чек-лист» (счётчик, `LinearProgressIndicator`, добавление, переключение чекбоксов с зачёркиванием `TextDecoration.lineThrough`, инлайн-редактирование с `Escape` без закрытия диалога, удаление) на базе `CardChecklistCubit` с мгновенным сохранением в SQLite и живым пересчётом прогресса на лету.
+  - В `CardPreviewDialog` на `/boards/today` добавлен read-only блок чек-листа (прогресс, полоса прогресса и список пунктов с зачёркиванием выполненных).
+  - Добавлен сквозной E2E-сценарий в `integration_test/app_test.dart`, обновлены диаграммы, 26 скриншотов (включая `26-today-card-preview-dialog.png`), руководства `.md` и `.pdf`.
+- **Миграция схемы БД `v5 → v6` и восстановление из бэкапа:**
+  - Эталонный снимок `drift_schemas/drift_schema_v6.json` и тесты `SchemaVerifier` миграций `v1 → v6`, `v2 → v6`, `v3 → v6`, `v4 → v6` и `v5 → v6`.
+  - `SqliteBackupRestorer` проверяет наличие `card_checklist_items` для копий `v6` и автоматически мигрирует копии `v1`–`v5` до `v6` на временном файле.
+
 ## [1.5.0] - 2026-12-13
 
 Функциональный релиз: виртуальная системная доска **«Сегодня»** (реактивная read-only проекция всех карточек текущего пользователя в статусе «В работе» со всех его досок) и независимая пользовательская настройка **«Формировать список Сегодня»** в `/settings`.

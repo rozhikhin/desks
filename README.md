@@ -27,17 +27,17 @@
 
 * [openspec/project.md](openspec/project.md) — продуктовый устав, границы MVP, структура 3-слойной спецификации и правила переносимости.
 * [openspec/specs/auth/spec.md](openspec/specs/auth/spec.md) — регистрация, вход, автологин, выход, редиректы и тексты ошибок.
-* [openspec/specs/kanban/ordering.md](openspec/specs/kanban/ordering.md) — расчёт `REAL`-позиций и перенумерация (доски, колонки, карточки).
+* [openspec/specs/kanban/ordering.md](openspec/specs/kanban/ordering.md) — расчёт `REAL`-позиций и перенумерация (доски, колонки, карточки, пункты чек-листа).
 * [openspec/specs/kanban/boards.md](openspec/specs/kanban/boards.md) — доски, палитра, перетаскивание на `/boards`, виртуальная доска «Сегодня», диалоги, удаление.
 * [openspec/specs/kanban/lists.md](openspec/specs/kanban/lists.md) — колонки, перестановка, правила владения.
-* [openspec/specs/kanban/cards.md](openspec/specs/kanban/cards.md) — карточки, превью описаний, перетаскивание, перенос между досками и копирование.
+* [openspec/specs/kanban/cards.md](openspec/specs/kanban/cards.md) — карточки, превью описаний, вложенные чек-листы подзадач и прогресс, перетаскивание, перенос между досками и копирование.
 * [openspec/specs/settings/spec.md](openspec/specs/settings/spec.md) — главное меню, «О программе», ссылка на документацию, экран `/settings` (настройка рабочего пространства «Сегодня», резервное копирование БД и восстановление БД из резервной копии).
 * [openspec/specs/use_cases.md](openspec/specs/use_cases.md) — платформо-независимые контракты команд и запросов, каталог ошибок и HTTP-статусы.
-* [openspec/specs/data_model.md](openspec/specs/data_model.md) — ER-диаграмма, портативный SQL-контракт и сравнение SQLite / PostgreSQL / MySQL.
+* [openspec/specs/data_model.md](openspec/specs/data_model.md) — ER-диаграмма (`schemaVersion = 6`), портативный SQL-контракт и сравнение SQLite / PostgreSQL / MySQL.
 * [openspec/fixtures/](openspec/fixtures/) — кросс-стековые JSON-фикстуры для валидации и `ordering`.
 * [openspec/platforms/linux_flutter.md](openspec/platforms/linux_flutter.md) — профиль текущей десктопной платформы (Ubuntu / Flutter / SQLite / GNOME Keyring).
 * [openspec/platforms/web_symfony.md](openspec/platforms/web_symfony.md) — профиль целевой веб-платформы (PHP Symfony / Doctrine / PostgreSQL / Turbo).
-* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–9 (`T-01…T-48`) с командами проверки и шпаргалкой по сложным узлам.
+* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–10 (`T-01…T-54`) с командами проверки и шпаргалкой по сложным узлам.
 * [openspec/changes/](openspec/changes/) — зафиксированные изменения контрактов (change proposals).
 * [openspec/roadmap.md](openspec/roadmap.md) — запланированные Post-MVP инициативы (не действующий контракт).
 * [desks_flutter.md](desks_flutter.md) — архитектура (DDD), контракты слоёв, схема БД, Style Guide, стратегия TDD и поэтапный план реализации (Этапы 0–4).
