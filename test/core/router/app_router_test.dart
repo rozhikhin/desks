@@ -8,11 +8,15 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/kanban/application/board_detail_service.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/application/today_board_service.dart';
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/today_board.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/backup_settings.dart';
+import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,9 +58,11 @@ void main() {
         .thenAnswer((_) => const Stream<SessionChange>.empty());
     final boardsService = _MockBoardsService();
     final boardDetailService = _MockBoardDetailService();
+    final todayBoardService = _MockTodayBoardService();
     final backupService = _MockBackupService();
-    _stubKanban(boardsService, boardDetailService);
-    _stubBackup(backupService);
+    final preferencesService = _MockUserPreferencesService();
+    _stubKanban(boardsService, boardDetailService, todayBoardService);
+    _stubBackup(backupService, preferencesService);
     final authBloc = AuthBloc(authService);
     blocs.add(authBloc);
     if (state != const AuthState.unknown()) {
@@ -70,7 +76,9 @@ void main() {
         authService: authService,
         boardsService: boardsService,
         boardDetailService: boardDetailService,
+        todayBoardService: todayBoardService,
         backupService: backupService,
+        preferencesService: preferencesService,
         authBloc: authBloc,
         router: router,
       ),
@@ -101,6 +109,13 @@ void main() {
         tester,
         state: const AuthState.unauthenticated(),
         requested: '/boards/board-1',
+        settled: '/login',
+        page: LoginPage,
+      );
+      await show(
+        tester,
+        state: const AuthState.unauthenticated(),
+        requested: '/boards/today',
         settled: '/login',
         page: LoginPage,
       );
@@ -177,6 +192,20 @@ void main() {
         requested: '/settings',
         settled: '/settings',
         page: SettingsPage,
+      );
+      await show(
+        tester,
+        state: AuthState.authenticated(_sessionUser),
+        requested: '/boards/today',
+        settled: '/boards/today',
+        page: TodayBoardPage,
+      );
+      await show(
+        tester,
+        state: AuthState.authenticated(_sessionUser),
+        requested: '/boards/today/',
+        settled: '/boards/today',
+        page: TodayBoardPage,
       );
     });
 
@@ -279,9 +308,11 @@ void main() {
           .thenAnswer((_) => const Stream<SessionChange>.empty());
       final boardsService = _MockBoardsService();
       final boardDetailService = _MockBoardDetailService();
+      final todayBoardService = _MockTodayBoardService();
       final backupService = _MockBackupService();
-      _stubKanban(boardsService, boardDetailService);
-      _stubBackup(backupService);
+      final preferencesService = _MockUserPreferencesService();
+      _stubKanban(boardsService, boardDetailService, todayBoardService);
+      _stubBackup(backupService, preferencesService);
       final authBloc = AuthBloc(authService);
       blocs.add(authBloc);
       final router = createAppRouter(authBloc);
@@ -292,7 +323,9 @@ void main() {
           authService: authService,
           boardsService: boardsService,
           boardDetailService: boardDetailService,
+          todayBoardService: todayBoardService,
           backupService: backupService,
+          preferencesService: preferencesService,
           authBloc: authBloc,
           router: router,
         ),
@@ -348,7 +381,12 @@ final class _MockBoardsService extends Mock implements BoardsService;
 
 final class _MockBoardDetailService extends Mock implements BoardDetailService;
 
+final class _MockTodayBoardService extends Mock implements TodayBoardService;
+
 final class _MockBackupService extends Mock implements BackupService;
+
+final class _MockUserPreferencesService extends Mock
+    implements UserPreferencesService;
 
 final class _MockDirectoryPicker extends Mock implements IDirectoryPicker;
 
@@ -356,7 +394,7 @@ final class _MockBackupFilePicker extends Mock implements IBackupFilePicker;
 
 final class _MockUrlLauncher extends Mock implements IExternalUrlLauncher;
 
-void _stubBackup(BackupService backup) {
+void _stubBackup(BackupService backup, UserPreferencesService preferences) {
   when(() => backup.statusStream)
       .thenAnswer((_) => const Stream<BackupRunStatus>.empty());
   when(() => backup.currentStatus).thenReturn(const BackupRunStatus.idle());
@@ -364,9 +402,16 @@ void _stubBackup(BackupService backup) {
   when(() => backup.isRestoring).thenReturn(false);
   when(() => backup.loadSettings())
       .thenAnswer((_) async => const Right(BackupSettings.defaults));
+  when(() => preferences.watchPreferences(any())).thenAnswer(
+    (_) => Stream.value(const Right(UserPreferences(showTodayBoard: true))),
+  );
 }
 
-void _stubKanban(BoardsService boards, BoardDetailService detail) {
+void _stubKanban(
+  BoardsService boards,
+  BoardDetailService detail,
+  TodayBoardService today,
+) {
   when(
     () => boards.watchBoards(any()),
   ).thenAnswer((_) => const Stream<Either<KanbanFailure, List<Board>>>.empty());
@@ -376,13 +421,18 @@ void _stubKanban(BoardsService boards, BoardDetailService detail) {
       boardId: any(named: 'boardId'),
     ),
   ).thenAnswer((_) => const Stream<Either<KanbanFailure, BoardDetail>>.empty());
+  when(
+    () => today.watchTodayBoard(any()),
+  ).thenAnswer((_) => const Stream<Either<KanbanFailure, TodayBoard>>.empty());
 }
 
 Widget _routerApp({
   required AuthService authService,
   required BoardsService boardsService,
   required BoardDetailService boardDetailService,
+  required TodayBoardService todayBoardService,
   required BackupService backupService,
+  required UserPreferencesService preferencesService,
   required AuthBloc authBloc,
   required GoRouter router,
 }) {
@@ -391,7 +441,11 @@ Widget _routerApp({
       RepositoryProvider<AuthService>.value(value: authService),
       RepositoryProvider<BoardsService>.value(value: boardsService),
       RepositoryProvider<BoardDetailService>.value(value: boardDetailService),
+      RepositoryProvider<TodayBoardService>.value(value: todayBoardService),
       RepositoryProvider<BackupService>.value(value: backupService),
+      RepositoryProvider<UserPreferencesService>.value(
+        value: preferencesService,
+      ),
       RepositoryProvider<IDirectoryPicker>.value(value: _MockDirectoryPicker()),
       RepositoryProvider<IBackupFilePicker>.value(
         value: _MockBackupFilePicker(),

@@ -366,7 +366,8 @@ void main() {
           'created_at INTEGER NOT NULL);',
         )
         ..execute(
-          'CREATE INDEX idx_boards_owner_pos ON boards(owner_id, position, id);',
+          'CREATE INDEX idx_boards_owner_pos '
+          'ON boards(owner_id, position, id);',
         )
         ..execute(
           'CREATE TABLE board_lists ( '

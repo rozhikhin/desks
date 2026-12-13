@@ -24,6 +24,8 @@ import 'package:desks/features/kanban/domain/position.dart';
 import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
+import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -3474,10 +3476,13 @@ final class _DetailHarness {
         .thenAnswer((_) => const Stream<SessionChange>.empty());
     boardsService = _MockBoardsService();
     detailService = _MockBoardDetailService();
+    preferencesService = _MockUserPreferencesService();
     details = StreamController<Either<KanbanFailure, BoardDetail>>.broadcast();
     when(() => boardsService.watchBoards(any())).thenAnswer(
       (_) => const Stream<Either<KanbanFailure, List<Board>>>.empty(),
     );
+    when(() => preferencesService.watchPreferences(any()))
+        .thenAnswer((_) => Stream.value(const Right(UserPreferences.defaults)));
     when(
       () => detailService.watchBoard(
         ownerId: any(named: 'ownerId'),
@@ -3507,6 +3512,7 @@ final class _DetailHarness {
   late final _MockAuthService authService;
   late final _MockBoardsService boardsService;
   late final _MockBoardDetailService detailService;
+  late final _MockUserPreferencesService preferencesService;
   late final StreamController<Either<KanbanFailure, BoardDetail>> details;
   late final AuthBloc authBloc;
   late final GoRouter router;
@@ -3518,6 +3524,9 @@ final class _DetailHarness {
           RepositoryProvider<AuthService>.value(value: authService),
           RepositoryProvider<BoardsService>.value(value: boardsService),
           RepositoryProvider<BoardDetailService>.value(value: detailService),
+          RepositoryProvider<UserPreferencesService>.value(
+            value: preferencesService,
+          ),
         ],
         child: BlocProvider<AuthBloc>.value(
           value: authBloc,
@@ -3545,3 +3554,6 @@ final class _MockAuthService extends Mock implements AuthService;
 final class _MockBoardsService extends Mock implements BoardsService;
 
 final class _MockBoardDetailService extends Mock implements BoardDetailService;
+
+final class _MockUserPreferencesService extends Mock
+    implements UserPreferencesService;

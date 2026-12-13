@@ -12,7 +12,9 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/kanban/application/board_detail_service.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
+import 'package:desks/features/kanban/application/today_board_service.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/backup_failure.dart';
 import 'package:desks/features/settings/infrastructure/sqlite_backup_restorer.dart';
 import 'package:desks/features/settings/presentation/backup_failure_mapper.dart';
@@ -359,7 +361,13 @@ class _DesksAppState extends State<DesksApp> implements AppReloadHost {
           RepositoryProvider<BoardDetailService>.value(
             value: sl<BoardDetailService>(),
           ),
+          RepositoryProvider<TodayBoardService>.value(
+            value: sl<TodayBoardService>(),
+          ),
           RepositoryProvider<BackupService>.value(value: sl<BackupService>()),
+          RepositoryProvider<UserPreferencesService>.value(
+            value: sl<UserPreferencesService>(),
+          ),
           RepositoryProvider<IExternalUrlLauncher>.value(
             value: sl<IExternalUrlLauncher>(),
           ),

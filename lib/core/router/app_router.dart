@@ -7,6 +7,7 @@ import 'package:desks/features/auth/presentation/pages/register_page.dart';
 import 'package:desks/features/auth/presentation/pages/splash_page.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:desks/features/kanban/presentation/pages/today_board_page.dart';
 import 'package:desks/features/settings/presentation/pages/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,7 @@ export 'package:desks/features/auth/presentation/pages/register_page.dart';
 export 'package:desks/features/auth/presentation/pages/splash_page.dart';
 export 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 export 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+export 'package:desks/features/kanban/presentation/pages/today_board_page.dart';
 export 'package:desks/features/settings/presentation/pages/settings_page.dart';
 
 /// Builds the router bound to [authBloc].
@@ -39,6 +41,7 @@ GoRouter createAppRouter(
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       GoRoute(path: '/register', builder: (_, _) => const RegisterPage()),
       GoRoute(path: '/boards', builder: (_, _) => const BoardsPage()),
+      GoRoute(path: '/boards/today', builder: (_, _) => const TodayBoardPage()),
       GoRoute(
         path: '/boards/:boardId',
         builder: (_, state) {
@@ -70,7 +73,9 @@ String _canonicalPath(String path) {
 }
 
 bool _isAuthenticatedLocation(String location) {
-  if (location == '/boards' || location == '/settings') {
+  if (location == '/boards' ||
+      location == '/boards/today' ||
+      location == '/settings') {
     return true;
   }
   final segments = Uri.parse(location).pathSegments;

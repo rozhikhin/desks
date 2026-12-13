@@ -8,6 +8,7 @@ import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
 import 'package:desks/features/kanban/domain/board.dart';
+import 'package:desks/features/kanban/domain/today_board.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_bloc.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
@@ -17,6 +18,7 @@ import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/create_board_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/kanban_dialogs.dart';
 import 'package:desks/features/kanban/presentation/widgets/kanban_menu_items.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -46,8 +48,10 @@ class BoardsPage extends StatelessWidget {
       AuthAuthenticated(:final user) => BlocProvider(
         key: ValueKey<String>(user.id.getOrCrash()),
         create: (context) {
-          return BoardsBloc(context.read<BoardsService>())
-            ..add(BoardsEvent.started(user.id));
+          return BoardsBloc(
+            context.read<BoardsService>(),
+            context.read<UserPreferencesService>(),
+          )..add(BoardsEvent.started(user.id));
         },
         child: _BoardsView(ownerId: user.id),
       ),
@@ -69,7 +73,7 @@ class _BoardsView extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Доски'),
             actions: [
-              if (state.boards.isNotEmpty)
+              if (state.boards.isNotEmpty || state.showTodayBoard)
                 IconButton(
                   tooltip: 'Создать доску',
                   onPressed: () => _openCreateBoardDialog(context, ownerId),
@@ -128,7 +132,7 @@ class _BoardsBody extends StatelessWidget {
     if (failure != null && state.boards.isEmpty) {
       return Center(child: Text(mapKanbanFailureToMessage(failure)));
     }
-    if (state.boards.isEmpty) {
+    if (state.boards.isEmpty && !state.showTodayBoard) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -143,15 +147,24 @@ class _BoardsBody extends StatelessWidget {
         ),
       );
     }
-    return _BoardsGrid(ownerId: ownerId, boards: state.boards);
+    return _BoardsGrid(
+      ownerId: ownerId,
+      boards: state.boards,
+      showTodayBoard: state.showTodayBoard,
+    );
   }
 }
 
 class _BoardsGrid extends StatefulWidget {
-  const new({required this.ownerId, required this.boards});
+  const new({
+    required this.ownerId,
+    required this.boards,
+    required this.showTodayBoard,
+  });
 
   final UniqueId ownerId;
   final List<Board> boards;
+  final bool showTodayBoard;
 
   @override
   State<_BoardsGrid> createState() => _BoardsGridState();
@@ -291,6 +304,77 @@ class _BoardsGridState extends State<_BoardsGrid> {
   Widget build(BuildContext context) {
     final behavior = ScrollConfiguration.of(context)
         .copyWith(dragDevices: _scrollDragDevices);
+    const gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 320,
+      mainAxisSpacing: 16,
+      crossAxisSpacing: 16,
+      childAspectRatio: 1.5,
+    );
+    final Widget scrollChild;
+    if (widget.showTodayBoard && widget.boards.isEmpty) {
+      scrollChild = CustomScrollView(
+        key: _gridKey,
+        controller: _scrollController,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverGrid(
+              delegate: SliverChildBuilderDelegate(
+                (_, _) => const _TodayBoardTile(),
+                childCount: 1,
+              ),
+              gridDelegate: gridDelegate,
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('У вас пока нет досок'),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () =>
+                          _openCreateBoardDialog(context, widget.ownerId),
+                      child: const Text('Создайте первую доску'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    } else {
+      final totalCount = widget.boards.length + (widget.showTodayBoard ? 1 : 0);
+      scrollChild = GridView.builder(
+        key: _gridKey,
+        controller: _scrollController,
+        padding: const EdgeInsets.all(16),
+        gridDelegate: gridDelegate,
+        itemCount: totalCount,
+        itemBuilder: (context, index) {
+          if (widget.showTodayBoard && index == 0) {
+            return const _TodayBoardTile();
+          }
+          final userIndex = widget.showTodayBoard ? index - 1 : index;
+          final board = widget.boards[userIndex];
+          final boardId = board.id.getOrCrash();
+          return _BoardTile(
+            ownerId: widget.ownerId,
+            board: board,
+            sourceIndex: userIndex,
+            dimmed: _draggingBoardId == boardId,
+            onDragStarted: _beginDrag,
+            onDragEnded: _endDrag,
+            canAcceptSlot: _canAcceptSlot,
+            onReorderToSlot: _reorderToSlot,
+          );
+        },
+      );
+    }
     return Listener(
       onPointerDown: _rememberPointer,
       onPointerMove: _rememberPointer,
@@ -299,32 +383,56 @@ class _BoardsGridState extends State<_BoardsGrid> {
         child: Scrollbar(
           controller: _scrollController,
           thumbVisibility: true,
-          child: GridView.builder(
-            key: _gridKey,
-            controller: _scrollController,
-            padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 320,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 16,
-              childAspectRatio: 1.5,
+          child: scrollChild,
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayBoardTile extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final background = colorFromBoardHex(TodayBoardRules.boardColorHex);
+    final foreground = foregroundOnBoardColor(background);
+
+    return Material(
+      key: const ValueKey<String>('today-board-tile'),
+      color: background,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          context.read<AuthBloc>().add(const AuthEvent.failureCleared());
+          context.go('/boards/today');
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 48, 16),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Text(
+                  TodayBoardRules.boardTitle,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: foreground, fontSize: 18),
+                ),
+              ),
             ),
-            itemCount: widget.boards.length,
-            itemBuilder: (context, index) {
-              final board = widget.boards[index];
-              final boardId = board.id.getOrCrash();
-              return _BoardTile(
-                ownerId: widget.ownerId,
-                board: board,
-                sourceIndex: index,
-                dimmed: _draggingBoardId == boardId,
-                onDragStarted: _beginDrag,
-                onDragEnded: _endDrag,
-                canAcceptSlot: _canAcceptSlot,
-                onReorderToSlot: _reorderToSlot,
-              );
-            },
-          ),
+            Positioned(
+              top: 14,
+              right: 14,
+              child: Icon(
+                Icons.today_outlined,
+                color: foreground.withValues(alpha: 0.85),
+                size: 22,
+              ),
+            ),
+          ],
         ),
       ),
     );

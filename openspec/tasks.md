@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (45 / 48)
+## Прогресс (47 / 48)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -60,8 +60,8 @@
 - [x] `T-43` — Change proposal и синхронизация OpenSpec для виртуальной доски «Сегодня» (`v1.5.0`)
 - [x] `T-44` — Схема БД `v5` (`user_settings`), миграции `v1..v4 → v5`, `drift_schema_v5.json`, `SchemaVerifier` и `SqliteBackupRestorer`
 - [x] `T-45` — Domain, Infrastructure и Application для `UserPreferences` и реактивной проекции `TodayBoard`
-- [ ] `T-46` — Presentation (`/settings` переключатель «Сегодня», красная плитка на `/boards`, `/boards/today`, `GoRouter`)
-- [ ] `T-47` — Сквозной E2E `integration_test` для виртуальной доски «Сегодня» (`v1.5.0`)
+- [x] `T-46` — Presentation (`/settings` переключатель «Сегодня», красная плитка на `/boards`, `/boards/today`, `GoRouter`)
+- [x] `T-47` — Сквозной E2E `integration_test` для виртуальной доски «Сегодня» (`v1.5.0`)
 - [ ] `T-48` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.5.0`
 
 ---

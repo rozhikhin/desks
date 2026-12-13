@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:desks/core/domain/unique_id.dart';
 import 'package:desks/core/platform/desktop_platform_channel.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_state.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/restore_result.dart';
 import 'package:desks/features/settings/presentation/backup_failure_mapper.dart';
 import 'package:desks/features/settings/presentation/cubit/backup_settings_cubit.dart';
+import 'package:desks/features/settings/presentation/cubit/user_preferences_cubit.dart';
+import 'package:desks/features/settings/presentation/settings_failure_mapper.dart';
 import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:desks/features/settings/presentation/widgets/restore_confirm_dialog.dart';
 import 'package:flutter/material.dart';
@@ -23,25 +27,37 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthBloc>().state;
     return switch (auth) {
-      AuthAuthenticated() => _buildAuthenticated(context),
+      AuthAuthenticated(:final user) => _buildAuthenticated(context, user.id),
       AuthUnknown() || AuthUnauthenticated() => const Scaffold(),
     };
   }
 
-  Widget _buildAuthenticated(BuildContext context) {
+  Widget _buildAuthenticated(BuildContext context, UniqueId userId) {
     final backupService = context.read<BackupService>();
+    final preferencesService = context.read<UserPreferencesService>();
     final directoryPicker = context.read<IDirectoryPicker>();
     final filePicker = context.read<IBackupFilePicker>();
-    return BlocProvider<BackupSettingsCubit>(
-      create: (_) {
-        final cubit = BackupSettingsCubit(
-          backupService: backupService,
-          directoryPicker: directoryPicker,
-          filePicker: filePicker,
-        );
-        unawaited(cubit.load());
-        return cubit;
-      },
+    return MultiBlocProvider(
+      key: ValueKey<String>('settings:${userId.getOrCrash()}'),
+      providers: [
+        BlocProvider<UserPreferencesCubit>(
+          create: (_) => UserPreferencesCubit(
+            preferencesService: preferencesService,
+            userId: userId,
+          )..start(),
+        ),
+        BlocProvider<BackupSettingsCubit>(
+          create: (_) {
+            final cubit = BackupSettingsCubit(
+              backupService: backupService,
+              directoryPicker: directoryPicker,
+              filePicker: filePicker,
+            );
+            unawaited(cubit.load());
+            return cubit;
+          },
+        ),
+      ],
       child: const _SettingsView(),
     );
   }
@@ -154,6 +170,8 @@ class _SettingsViewState extends State<_SettingsView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    _WorkspacePreferencesCard(isRestoring: state.isRestoring),
+                    const SizedBox(height: 16),
                     Card.outlined(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -500,5 +518,57 @@ class _StartupBackupStatusBanner extends StatelessWidget {
         ),
       _ => const SizedBox.shrink(),
     };
+  }
+}
+
+class _WorkspacePreferencesCard extends StatelessWidget {
+  const new({required this.isRestoring});
+
+  final bool isRestoring;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return BlocBuilder<UserPreferencesCubit, UserPreferencesState>(
+      builder: (context, prefsState) {
+        final cubit = context.read<UserPreferencesCubit>();
+        final switchDisabled =
+            prefsState.isLoading || prefsState.isSaving || isRestoring;
+        return Card.outlined(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Рабочее пространство', style: textTheme.titleLarge),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  key: const Key('today_board_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  value: prefsState.showTodayBoard,
+                  onChanged: switchDisabled
+                      ? null
+                      : (value) => unawaited(cubit.toggleShowTodayBoard(value)),
+                  title: const Text('Формировать список Сегодня'),
+                  subtitle: const Text(
+                    'Отображает в начале списка досок системную доску '
+                    '«Сегодня» со всеми вашими карточками из колонок '
+                    '«В работе».',
+                  ),
+                ),
+                if (prefsState.failure != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    mapSettingsFailureToMessage(prefsState.failure!),
+                    style: TextStyle(color: colorScheme.error),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }

@@ -178,7 +178,8 @@ void main() {
     });
 
     test('migrates populated v3 database to v5 preserving colors and '
-        'backfilling boards.position in created_at DESC, id ASC order', () async {
+        'backfilling boards.position in '
+        'created_at DESC, id ASC order', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(3);
       schema.rawDatabase

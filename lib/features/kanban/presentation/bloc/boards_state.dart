@@ -13,6 +13,7 @@ sealed class BoardsState with _$BoardsState {
   const factory({
     @Default(true) bool isLoading,
     @Default(<Board>[]) List<Board> boards,
+    @Default(false) bool showTodayBoard,
     KanbanFailure? loadFailure,
     KanbanFailure? reorderFailure,
   }) = _BoardsState;

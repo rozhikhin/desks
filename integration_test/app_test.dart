@@ -11,9 +11,11 @@ import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
 import 'package:desks/features/auth/presentation/pages/login_page.dart';
 import 'package:desks/features/auth/presentation/pages/register_page.dart';
+import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:desks/features/kanban/presentation/pages/today_board_page.dart';
 import 'package:desks/features/settings/application/backup_service.dart';
 import 'package:desks/features/settings/domain/backup_filename_policy.dart';
 import 'package:desks/features/settings/presentation/pages/settings_page.dart';
@@ -822,6 +824,187 @@ void main() {
         findsNWidgets(2),
       );
     }, timeout: const Timeout(Duration(minutes: 3)));
+
+    testWidgets(
+      'settings/spec.md Scenario: Независимое включение Сегодня; '
+      'kanban/boards.md Requirement: Виртуальная доска «Сегодня» — полный E2E',
+      (tester) async {
+        await launch(tester);
+        await openRegister(tester);
+        await submitRegister(
+          tester,
+          email: 'today@example.com',
+          password: _password,
+        );
+        await pumpUntilFound(
+          tester,
+          textWidget('У вас пока нет досок'),
+          timeout: _authTimeout,
+        );
+
+        // 1. Open /settings, verify Today switch is off by default and works
+        // independently while backup is disabled.
+        await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+        await pumpUntilFound(tester, textWidget('Настройки'));
+        await tapText(tester, 'Настройки');
+        await pumpUntilFound(tester, find.byType(SettingsPage));
+
+        final todaySwitch = find.byKey(const Key('today_board_switch'));
+        await pumpUntilFound(tester, todaySwitch);
+        expect(tester.widget<SwitchListTile>(todaySwitch).value, isFalse);
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                find.byKey(const Key('backup_enabled_checkbox')),
+              )
+              .value,
+          isFalse,
+        );
+
+        await tapFinder(tester, todaySwitch);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.widget<SwitchListTile>(todaySwitch).value, isTrue);
+
+        // Navigate back to /boards.
+        await tapFinder(tester, find.byTooltip('Назад'));
+        await pumpUntilFound(tester, find.byType(BoardsPage));
+
+        // 2. Red Today tile appears in top-left even with 0 user boards.
+        final todayTile = find.byKey(
+          const ValueKey<String>('today-board-tile'),
+        );
+        await pumpUntilFound(tester, todayTile);
+        expect(
+          tester.widget<Material>(todayTile).color,
+          colorFromBoardHex('#B04632'),
+        );
+        expect(
+          find.descendant(
+            of: todayTile,
+            matching: find.byTooltip('Действия с доской'),
+          ),
+          findsNothing,
+        );
+        expect(textWidget('Создайте первую доску'), findsOneWidget);
+
+        // 3. Open Today -> empty state -> return via К доскам.
+        await tapFinder(tester, todayTile);
+        await pumpUntilFound(tester, find.byType(TodayBoardPage));
+        expect(currentRoute(), '/boards/today');
+        expect(textWidget('На сегодня нет задач в работе'), findsOneWidget);
+        await tapText(tester, 'К доскам');
+        await pumpUntilFound(tester, find.byType(BoardsPage));
+
+        // 4. Create 3 boards: Идеи (no В работе), Личное (в работе),
+        // Работа (В работе).
+        await createBoard(tester, title: 'Идеи', colorLabel: 'Фиолетовый');
+        await openBoard(tester, 'Идеи');
+        await createList(tester, 'Заметки');
+        await createCard(tester, title: 'Мысль', description: '');
+        await tapFinder(tester, find.byTooltip('К доскам'));
+        await pumpUntilFound(tester, find.byType(BoardsPage));
+
+        await createAdditionalBoard(
+          tester,
+          title: 'Личное',
+          colorLabel: 'Зелёный',
+        );
+        await openBoard(tester, 'Личное');
+        await createList(tester, 'в работе');
+        await createCard(tester, title: 'Купить молоко', description: '');
+        await tapFinder(tester, find.byTooltip('К доскам'));
+        await pumpUntilFound(tester, find.byType(BoardsPage));
+
+        await createAdditionalBoard(
+          tester,
+          title: 'Работа',
+          colorLabel: 'Синий',
+        );
+        await openBoard(tester, 'Работа');
+        await createList(tester, 'В работе');
+        await createCard(
+          tester,
+          title: 'Отчёт',
+          description: 'Подготовить презентацию',
+        );
+
+        // Verify 'Сегодня' is NOT in transfer board dropdown.
+        await tapFinder(tester, find.byTooltip('Действия с карточкой').first);
+        await pumpUntilFound(tester, textWidget('Переместить'));
+        await tapText(tester, 'Переместить');
+        await pumpUntilFound(tester, textWidget('Переместить карточку'));
+        await tapFinder(
+          tester,
+          find.byKey(const Key('transfer_board_dropdown')),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(textWidget('Сегодня'), findsNothing);
+        await tapFinder(tester, textWidget('Работа').last);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tapText(tester, 'Отмена');
+        await tester.pump(const Duration(milliseconds: 300));
+
+        await tapFinder(tester, find.byTooltip('К доскам'));
+        await pumpUntilFound(tester, find.byType(BoardsPage));
+
+        // 5. Open Today: red header, only Работа & Личное in board order,
+        // no menus.
+        await tapFinder(tester, todayTile);
+        await pumpUntilFound(tester, find.byType(TodayBoardPage));
+        expect(textWidget('Работа'), findsOneWidget);
+        expect(textWidget('Личное'), findsOneWidget);
+        expect(textWidget('Идеи'), findsNothing);
+        expect(
+          tester.getTopLeft(textWidget('Работа')).dx,
+          lessThan(tester.getTopLeft(textWidget('Личное')).dx),
+        );
+        expect(find.byTooltip('Действия с доской'), findsNothing);
+        expect(find.byTooltip('Действия с колонкой'), findsNothing);
+        expect(find.byTooltip('Действия с карточкой'), findsNothing);
+        expect(textWidget('Добавить колонку'), findsNothing);
+        expect(textWidget('Добавить карточку'), findsNothing);
+
+        // 6. Tap card 'Отчёт' -> preview dialog -> Перейти к доске -> Работа.
+        await tapText(tester, 'Отчёт');
+        await pumpUntilFound(tester, textWidget('Доска: Работа'));
+        expect(find.byType(TextField), findsNothing);
+        await tapText(tester, 'Перейти к доске');
+        await pumpUntilFound(tester, find.byType(BoardDetailPage));
+
+        // 7. Create another card in Работа -> В работе and check Today reacts.
+        await createCard(tester, title: 'Финальный созвон', description: '');
+        await tapFinder(tester, find.byTooltip('К доскам'));
+        await pumpUntilFound(tester, todayTile);
+        await tapFinder(tester, todayTile);
+        await pumpUntilFound(tester, textWidget('Финальный созвон'));
+        expect(textWidget('Отчёт'), findsOneWidget);
+        expect(textWidget('Купить молоко'), findsOneWidget);
+
+        // 8. Restart app -> Today preference & projection persist.
+        await restart(tester);
+        await pumpUntilFound(tester, todayTile);
+        expect(
+          tester.getTopLeft(todayTile).dx,
+          lessThan(tester.getTopLeft(textWidget('Работа')).dx),
+        );
+        await tapFinder(tester, todayTile);
+        await pumpUntilFound(tester, textWidget('Финальный созвон'));
+
+        // 9. Disable Today in /settings -> tile disappears from /boards.
+        await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+        await pumpUntilFound(tester, textWidget('Настройки'));
+        await tapText(tester, 'Настройки');
+        await pumpUntilFound(tester, todaySwitch);
+        await tapFinder(tester, todaySwitch);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.widget<SwitchListTile>(todaySwitch).value, isFalse);
+
+        await tapFinder(tester, find.byTooltip('Назад'));
+        await pumpUntilFound(tester, find.byType(BoardsPage));
+        expect(todayTile, findsNothing);
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
   });
 }
 
@@ -1009,6 +1192,9 @@ Future<void> pumpUntilHittable(
     if (hittable.evaluate().isNotEmpty) {
       await tester.pump(const Duration(milliseconds: 300));
       return;
+    }
+    if (finder.evaluate().isNotEmpty) {
+      await tester.ensureVisible(finder.first);
     }
     await tester.pump(step);
   }

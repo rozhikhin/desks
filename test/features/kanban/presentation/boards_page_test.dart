@@ -15,8 +15,12 @@ import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/position.dart';
+import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
+import 'package:desks/features/settings/domain/settings_failure.dart';
+import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1485,6 +1489,148 @@ void main() {
       ).called(1);
     });
   });
+
+  group('openspec/specs/kanban/boards.md — Виртуальная доска «Сегодня»', () {
+    testWidgets(
+      'Scenario: Системная плитка «Сегодня» на /boards — всегда первая, '
+      'красная, без меню и Draggable, открывает /boards/today',
+      (tester) async {
+        final harness = _BoardsHarness(initialShowTodayBoard: true);
+        addTearDown(harness.dispose);
+        final first = _board(
+          id: _newBoardId,
+          title: 'Работа',
+          colorHex: '#0079BF',
+          position: 1024,
+          createdAt: DateTime.utc(2026, 12, 5, 12),
+        );
+        final second = _board(
+          id: _oldBoardId,
+          title: 'Личное',
+          colorHex: '#519839',
+          position: 2048,
+          createdAt: DateTime.utc(2026, 12, 5, 8),
+        );
+        when(
+          () => harness.boardsService.reorderBoards(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            targetIndex: any(named: 'targetIndex'),
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        await harness.pump(tester);
+        await harness.showBoards(tester, [first, second]);
+
+        final todayTile = find.byKey(
+          const ValueKey<String>('today-board-tile'),
+        );
+        expect(todayTile, findsOneWidget);
+        expect(find.text('Сегодня'), findsOneWidget);
+
+        final todayMaterial = tester.widget<Material>(todayTile);
+        expect(todayMaterial.color, colorFromBoardHex('#B04632'));
+
+        // Positioned before user boards (top-left).
+        final todayTopLeft = tester.getTopLeft(todayTile);
+        final workTopLeft = tester.getTopLeft(
+          find.byKey(const ValueKey<String>(_newBoardId)),
+        );
+        expect(todayTopLeft.dx, lessThan(workTopLeft.dx));
+
+        // No menu button and no Draggable/DragTarget on Today tile.
+        expect(
+          find.descendant(
+            of: todayTile,
+            matching: find.byTooltip('Действия с доской'),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: todayTile,
+            matching: find.byType(Draggable<BoardDragData>),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: todayTile,
+            matching: find.byType(DragTarget<BoardDragData>),
+          ),
+          findsNothing,
+        );
+
+        // Dragging user board onto Today tile is rejected (no reorderBoards).
+        final fromSecond = tester.getCenter(
+          find.byKey(const ValueKey<String>(_oldBoardId)),
+        );
+        final gestureOnToday = await tester.startGesture(
+          fromSecond,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gestureOnToday.moveTo(tester.getCenter(todayTile));
+        await tester.pump();
+        await gestureOnToday.up();
+        await _frames(tester);
+
+        verifyNever(
+          () => harness.boardsService.reorderBoards(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            targetIndex: any(named: 'targetIndex'),
+          ),
+        );
+
+        // Dragging user board 'Личное' before 'Работа' passes targetIndex: 0
+        // (no index shift caused by Today tile).
+        final gestureBeforeFirst = await tester.startGesture(
+          fromSecond,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await gestureBeforeFirst.moveTo(
+          tester.getCenter(find.byKey(boardDropBeforeKey(_newBoardId))),
+        );
+        await tester.pump();
+        await gestureBeforeFirst.up();
+        await _frames(tester);
+
+        verify(
+          () => harness.boardsService.reorderBoards(
+            ownerId: _user.id,
+            boardId: const UniqueId.fromTrustedString(_oldBoardId),
+            targetIndex: 0,
+          ),
+        ).called(1);
+
+        // Tapping Today tile opens /boards/today.
+        await tester.tap(todayTile);
+        await _frames(tester);
+        expect(find.text('opened:today'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '0 пользовательских досок при включённой «Сегодня» показывает плитку '
+      '«Сегодня», кнопку + и блок создания первой доски',
+      (tester) async {
+        final harness = _BoardsHarness(initialShowTodayBoard: true);
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showBoards(tester, const []);
+
+        expect(
+          find.byKey(const ValueKey<String>('today-board-tile')),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('Создать доску'), findsOneWidget);
+        expect(find.text('У вас пока нет досок'), findsOneWidget);
+        expect(find.text('Создайте первую доску'), findsOneWidget);
+      },
+    );
+  });
 }
 
 Future<void> _frames(WidgetTester tester) async {
@@ -1570,15 +1716,26 @@ Board _board({
 }
 
 final class _BoardsHarness {
-  new({AuthState? auth}) {
+  new({AuthState? auth, bool initialShowTodayBoard = false}) {
     authService = _MockAuthService();
     when(() => authService.sessionChanges)
         .thenAnswer((_) => const Stream<SessionChange>.empty());
     boardsService = _MockBoardsService();
     boardDetailService = _MockBoardDetailService();
+    preferencesService = _MockUserPreferencesService();
     boards = StreamController<Either<KanbanFailure, List<Board>>>.broadcast();
+    preferences =
+        StreamController<Either<SettingsFailure, UserPreferences>>.broadcast(
+          onListen: () {
+            preferences.add(
+              Right(UserPreferences(showTodayBoard: initialShowTodayBoard)),
+            );
+          },
+        );
     when(() => boardsService.watchBoards(any()))
         .thenAnswer((_) => boards.stream);
+    when(() => preferencesService.watchPreferences(any()))
+        .thenAnswer((_) => preferences.stream);
     when(
       () => boardDetailService.watchBoard(
         ownerId: any(named: 'ownerId'),
@@ -1598,6 +1755,10 @@ final class _BoardsHarness {
       routes: [
         GoRoute(path: '/boards', builder: (_, _) => const BoardsPage()),
         GoRoute(
+          path: '/boards/today',
+          builder: (_, _) => const Scaffold(body: Text('opened:today')),
+        ),
+        GoRoute(
           path: '/boards/:boardId',
           builder: (_, state) {
             return Scaffold(
@@ -1612,7 +1773,10 @@ final class _BoardsHarness {
   late final _MockAuthService authService;
   late final _MockBoardsService boardsService;
   late final _MockBoardDetailService boardDetailService;
+  late final _MockUserPreferencesService preferencesService;
   late final StreamController<Either<KanbanFailure, List<Board>>> boards;
+  late final StreamController<Either<SettingsFailure, UserPreferences>>
+  preferences;
   late final AuthBloc authBloc;
   late final GoRouter router;
 
@@ -1624,6 +1788,9 @@ final class _BoardsHarness {
           RepositoryProvider<BoardsService>.value(value: boardsService),
           RepositoryProvider<BoardDetailService>.value(
             value: boardDetailService,
+          ),
+          RepositoryProvider<UserPreferencesService>.value(
+            value: preferencesService,
           ),
         ],
         child: BlocProvider<AuthBloc>.value(
@@ -1640,10 +1807,19 @@ final class _BoardsHarness {
     await tester.pump();
   }
 
+  Future<void> showTodayBoard(
+    WidgetTester tester, {
+    required bool enabled,
+  }) async {
+    preferences.add(Right(UserPreferences(showTodayBoard: enabled)));
+    await tester.pump();
+  }
+
   Future<void> dispose() async {
     router.dispose();
     await authBloc.close();
     await boards.close();
+    await preferences.close();
   }
 }
 
@@ -1652,3 +1828,6 @@ final class _MockAuthService extends Mock implements AuthService;
 final class _MockBoardsService extends Mock implements BoardsService;
 
 final class _MockBoardDetailService extends Mock implements BoardDetailService;
+
+final class _MockUserPreferencesService extends Mock
+    implements UserPreferencesService;

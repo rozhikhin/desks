@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$BoardsState {
 
- bool get isLoading; List<Board> get boards; KanbanFailure? get loadFailure; KanbanFailure? get reorderFailure;
+ bool get isLoading; List<Board> get boards; bool get showTodayBoard; KanbanFailure? get loadFailure; KanbanFailure? get reorderFailure;
 /// Create a copy of BoardsState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $BoardsStateCopyWith<BoardsState> get copyWith => _$BoardsStateCopyWithImpl<Boar
 @override
 bool operator ==(Object other) {
   final _this = this as BoardsState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardsState&&(identical(other.isLoading, _this.isLoading) || other.isLoading == _this.isLoading)&&const DeepCollectionEquality().equals(other.boards, _this.boards)&&(identical(other.loadFailure, _this.loadFailure) || other.loadFailure == _this.loadFailure)&&(identical(other.reorderFailure, _this.reorderFailure) || other.reorderFailure == _this.reorderFailure));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BoardsState&&(identical(other.isLoading, _this.isLoading) || other.isLoading == _this.isLoading)&&const DeepCollectionEquality().equals(other.boards, _this.boards)&&(identical(other.showTodayBoard, _this.showTodayBoard) || other.showTodayBoard == _this.showTodayBoard)&&(identical(other.loadFailure, _this.loadFailure) || other.loadFailure == _this.loadFailure)&&(identical(other.reorderFailure, _this.reorderFailure) || other.reorderFailure == _this.reorderFailure));
 }
 
 
 @override
 int get hashCode {
   final _this = this as BoardsState;
-  return Object.hash(runtimeType,_this.isLoading,const DeepCollectionEquality().hash(_this.boards),_this.loadFailure,_this.reorderFailure);
+  return Object.hash(runtimeType,_this.isLoading,const DeepCollectionEquality().hash(_this.boards),_this.showTodayBoard,_this.loadFailure,_this.reorderFailure);
 }
 
 @override
 String toString() {
   final _this = this as BoardsState;
-  return 'BoardsState(isLoading: ${_this.isLoading}, boards: ${_this.boards}, loadFailure: ${_this.loadFailure}, reorderFailure: ${_this.reorderFailure})';
+  return 'BoardsState(isLoading: ${_this.isLoading}, boards: ${_this.boards}, showTodayBoard: ${_this.showTodayBoard}, loadFailure: ${_this.loadFailure}, reorderFailure: ${_this.reorderFailure})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $BoardsStateCopyWith<$Res>  {
   factory $BoardsStateCopyWith(BoardsState value, $Res Function(BoardsState) _then) = _$BoardsStateCopyWithImpl;
 @useResult
 $Res call({
- bool isLoading, List<Board> boards, KanbanFailure? loadFailure, KanbanFailure? reorderFailure
+ bool isLoading, List<Board> boards, bool showTodayBoard, KanbanFailure? loadFailure, KanbanFailure? reorderFailure
 });
 
 
@@ -68,11 +68,12 @@ class _$BoardsStateCopyWithImpl<$Res>
 
 /// Create a copy of BoardsState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? isLoading = null,Object? boards = null,Object? loadFailure = freezed,Object? reorderFailure = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? isLoading = null,Object? boards = null,Object? showTodayBoard = null,Object? loadFailure = freezed,Object? reorderFailure = freezed,}) {
   return _then(BoardsState(
 isLoading: null == isLoading ? _self.isLoading : isLoading // ignore: cast_nullable_to_non_nullable
 as bool,boards: null == boards ? _self.boards : boards // ignore: cast_nullable_to_non_nullable
-as List<Board>,loadFailure: freezed == loadFailure ? _self.loadFailure : loadFailure // ignore: cast_nullable_to_non_nullable
+as List<Board>,showTodayBoard: null == showTodayBoard ? _self.showTodayBoard : showTodayBoard // ignore: cast_nullable_to_non_nullable
+as bool,loadFailure: freezed == loadFailure ? _self.loadFailure : loadFailure // ignore: cast_nullable_to_non_nullable
 as KanbanFailure?,reorderFailure: freezed == reorderFailure ? _self.reorderFailure : reorderFailure // ignore: cast_nullable_to_non_nullable
 as KanbanFailure?,
   ));
@@ -180,10 +181,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool isLoading,  List<Board> boards,  KanbanFailure? loadFailure,  KanbanFailure? reorderFailure)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool isLoading,  List<Board> boards,  bool showTodayBoard,  KanbanFailure? loadFailure,  KanbanFailure? reorderFailure)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BoardsState() when $default != null:
-return $default(_that.isLoading,_that.boards,_that.loadFailure,_that.reorderFailure);case _:
+return $default(_that.isLoading,_that.boards,_that.showTodayBoard,_that.loadFailure,_that.reorderFailure);case _:
   return orElse();
 
 }
@@ -201,10 +202,10 @@ return $default(_that.isLoading,_that.boards,_that.loadFailure,_that.reorderFail
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool isLoading,  List<Board> boards,  KanbanFailure? loadFailure,  KanbanFailure? reorderFailure)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool isLoading,  List<Board> boards,  bool showTodayBoard,  KanbanFailure? loadFailure,  KanbanFailure? reorderFailure)  $default,) {final _that = this;
 switch (_that) {
 case _BoardsState():
-return $default(_that.isLoading,_that.boards,_that.loadFailure,_that.reorderFailure);}
+return $default(_that.isLoading,_that.boards,_that.showTodayBoard,_that.loadFailure,_that.reorderFailure);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -218,10 +219,10 @@ return $default(_that.isLoading,_that.boards,_that.loadFailure,_that.reorderFail
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool isLoading,  List<Board> boards,  KanbanFailure? loadFailure,  KanbanFailure? reorderFailure)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool isLoading,  List<Board> boards,  bool showTodayBoard,  KanbanFailure? loadFailure,  KanbanFailure? reorderFailure)?  $default,) {final _that = this;
 switch (_that) {
 case _BoardsState() when $default != null:
-return $default(_that.isLoading,_that.boards,_that.loadFailure,_that.reorderFailure);case _:
+return $default(_that.isLoading,_that.boards,_that.showTodayBoard,_that.loadFailure,_that.reorderFailure);case _:
   return null;
 
 }
@@ -233,7 +234,7 @@ return $default(_that.isLoading,_that.boards,_that.loadFailure,_that.reorderFail
 
 
 class _BoardsState implements BoardsState {
-  const _BoardsState({this.isLoading = true,  List<Board> boards = const <Board>[], this.loadFailure, this.reorderFailure}): _boards = boards;
+  const _BoardsState({this.isLoading = true,  List<Board> boards = const <Board>[], this.showTodayBoard = false, this.loadFailure, this.reorderFailure}): _boards = boards;
   
 
 @override@JsonKey() final  bool isLoading;
@@ -244,6 +245,7 @@ class _BoardsState implements BoardsState {
   return EqualUnmodifiableListView(_boards);
 }
 
+@override@JsonKey() final  bool showTodayBoard;
 @override final  KanbanFailure? loadFailure;
 @override final  KanbanFailure? reorderFailure;
 
@@ -257,18 +259,18 @@ _$BoardsStateCopyWith<_BoardsState> get copyWith => __$BoardsStateCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BoardsState&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading)&&const DeepCollectionEquality().equals(other.boards, _boards)&&(identical(other.loadFailure, loadFailure) || other.loadFailure == loadFailure)&&(identical(other.reorderFailure, reorderFailure) || other.reorderFailure == reorderFailure));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BoardsState&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading)&&const DeepCollectionEquality().equals(other.boards, _boards)&&(identical(other.showTodayBoard, showTodayBoard) || other.showTodayBoard == showTodayBoard)&&(identical(other.loadFailure, loadFailure) || other.loadFailure == loadFailure)&&(identical(other.reorderFailure, reorderFailure) || other.reorderFailure == reorderFailure));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,isLoading,const DeepCollectionEquality().hash(_boards),loadFailure,reorderFailure);
+    return Object.hash(runtimeType,isLoading,const DeepCollectionEquality().hash(_boards),showTodayBoard,loadFailure,reorderFailure);
 }
 
 @override
 String toString() {
-    return 'BoardsState(isLoading: $isLoading, boards: $boards, loadFailure: $loadFailure, reorderFailure: $reorderFailure)';
+    return 'BoardsState(isLoading: $isLoading, boards: $boards, showTodayBoard: $showTodayBoard, loadFailure: $loadFailure, reorderFailure: $reorderFailure)';
 }
 
 
@@ -279,7 +281,7 @@ abstract mixin class _$BoardsStateCopyWith<$Res> implements $BoardsStateCopyWith
   factory _$BoardsStateCopyWith(_BoardsState value, $Res Function(_BoardsState) _then) = __$BoardsStateCopyWithImpl;
 @override @useResult
 $Res call({
- bool isLoading, List<Board> boards, KanbanFailure? loadFailure, KanbanFailure? reorderFailure
+ bool isLoading, List<Board> boards, bool showTodayBoard, KanbanFailure? loadFailure, KanbanFailure? reorderFailure
 });
 
 
@@ -296,11 +298,12 @@ class __$BoardsStateCopyWithImpl<$Res>
 
 /// Create a copy of BoardsState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? isLoading = null,Object? boards = null,Object? loadFailure = freezed,Object? reorderFailure = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? isLoading = null,Object? boards = null,Object? showTodayBoard = null,Object? loadFailure = freezed,Object? reorderFailure = freezed,}) {
   return _then(_BoardsState(
 isLoading: null == isLoading ? _self.isLoading : isLoading // ignore: cast_nullable_to_non_nullable
 as bool,boards: null == boards ? _self._boards : boards // ignore: cast_nullable_to_non_nullable
-as List<Board>,loadFailure: freezed == loadFailure ? _self.loadFailure : loadFailure // ignore: cast_nullable_to_non_nullable
+as List<Board>,showTodayBoard: null == showTodayBoard ? _self.showTodayBoard : showTodayBoard // ignore: cast_nullable_to_non_nullable
+as bool,loadFailure: freezed == loadFailure ? _self.loadFailure : loadFailure // ignore: cast_nullable_to_non_nullable
 as KanbanFailure?,reorderFailure: freezed == reorderFailure ? _self.reorderFailure : reorderFailure // ignore: cast_nullable_to_non_nullable
 as KanbanFailure?,
   ));

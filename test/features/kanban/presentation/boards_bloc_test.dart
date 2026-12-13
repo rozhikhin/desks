@@ -11,6 +11,9 @@ import 'package:desks/features/kanban/domain/position.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_bloc.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
+import 'package:desks/features/settings/application/user_preferences_service.dart';
+import 'package:desks/features/settings/domain/settings_failure.dart';
+import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
@@ -27,9 +30,13 @@ void main() {
   });
 
   late _MockBoardsService service;
+  late _MockUserPreferencesService preferencesService;
 
   setUp(() {
     service = _MockBoardsService();
+    preferencesService = _MockUserPreferencesService();
+    when(() => preferencesService.watchPreferences(any()))
+        .thenAnswer((_) => Stream.value(const Right(UserPreferences.defaults)));
   });
 
   group('openspec/specs/kanban/boards.md — Requirement: Список досок', () {
@@ -40,7 +47,7 @@ void main() {
           (_) => Stream.value(Right([_board('Новая'), _board('Старая')])),
         );
       },
-      build: () => BoardsBloc(service),
+      build: () => BoardsBloc(service, preferencesService),
       act: (bloc) => bloc.add(const BoardsEvent.started(_ownerId)),
       expect: () => [
         BoardsState(
@@ -60,7 +67,7 @@ void main() {
           (_) => Stream.value(const Right<KanbanFailure, List<Board>>([])),
         );
       },
-      build: () => BoardsBloc(service),
+      build: () => BoardsBloc(service, preferencesService),
       act: (bloc) async {
         bloc.add(const BoardsEvent.started(_ownerId));
         await bloc.stream.first;
@@ -79,7 +86,7 @@ void main() {
           (_) => Stream.value(const Right<KanbanFailure, List<Board>>([])),
         );
       },
-      build: () => BoardsBloc(service),
+      build: () => BoardsBloc(service, preferencesService),
       act: (bloc) => bloc.add(const BoardsEvent.started(_ownerId)),
       expect: () => [const BoardsState(isLoading: false)],
     );
@@ -95,7 +102,7 @@ void main() {
           ),
         );
       },
-      build: () => BoardsBloc(service),
+      build: () => BoardsBloc(service, preferencesService),
       act: (bloc) => bloc.add(const BoardsEvent.started(_ownerId)),
       expect: () => [
         const BoardsState(
@@ -130,7 +137,7 @@ void main() {
             ),
           ).thenAnswer((_) async => const Right(unit));
         },
-        build: () => BoardsBloc(service),
+        build: () => BoardsBloc(service, preferencesService),
         act: (bloc) async {
           bloc.add(const BoardsEvent.started(_ownerId));
           await bloc.stream.first;
@@ -202,7 +209,7 @@ void main() {
             firstGate.complete(const Right(unit));
           });
         },
-        build: () => BoardsBloc(service),
+        build: () => BoardsBloc(service, preferencesService),
         act: (bloc) async {
           bloc.add(const BoardsEvent.started(_ownerId));
           await bloc.stream.first;
@@ -271,7 +278,7 @@ void main() {
             (_) async => const Left(KanbanFailure.databaseFailure()),
           );
         },
-        build: () => BoardsBloc(service),
+        build: () => BoardsBloc(service, preferencesService),
         act: (bloc) async {
           bloc.add(const BoardsEvent.started(_ownerId));
           await bloc.stream.first;
@@ -329,7 +336,7 @@ void main() {
             ),
           );
         },
-        build: () => BoardsBloc(service),
+        build: () => BoardsBloc(service, preferencesService),
         act: (bloc) async {
           bloc.add(const BoardsEvent.started(_ownerId));
           await bloc.stream.first;
@@ -361,6 +368,138 @@ void main() {
       );
     },
   );
+
+  group('openspec/specs/kanban/boards.md — Виртуальная доска «Сегодня»', () {
+    blocTest<BoardsBloc, BoardsState>(
+      'реактивно обновляет showTodayBoard из watchPreferences',
+      setUp: () {
+        when(() => service.watchBoards(_ownerId))
+            .thenAnswer((_) => Stream.value(Right([_board('A', id: _boardA)])));
+        when(() => preferencesService.watchPreferences(_ownerId)).thenAnswer(
+          (_) => Stream.fromIterable([
+            const Right(UserPreferences.defaults),
+            const Right(UserPreferences(showTodayBoard: true)),
+          ]),
+        );
+      },
+      build: () => BoardsBloc(service, preferencesService),
+      act: (bloc) => bloc.add(const BoardsEvent.started(_ownerId)),
+      expect: () => [
+        BoardsState(isLoading: false, boards: [_board('A', id: _boardA)]),
+        BoardsState(
+          isLoading: false,
+          boards: [_board('A', id: _boardA)],
+          showTodayBoard: true,
+        ),
+      ],
+    );
+
+    blocTest<BoardsBloc, BoardsState>(
+      'ошибка watchPreferences не блокирует загрузку досок',
+      setUp: () {
+        when(() => service.watchBoards(_ownerId))
+            .thenAnswer((_) => Stream.value(Right([_board('A', id: _boardA)])));
+        when(() => preferencesService.watchPreferences(_ownerId)).thenAnswer(
+          (_) => Stream.value(const Left(SettingsFailure.databaseFailure())),
+        );
+      },
+      build: () => BoardsBloc(service, preferencesService),
+      act: (bloc) => bloc.add(const BoardsEvent.started(_ownerId)),
+      expect: () => [
+        BoardsState(isLoading: false, boards: [_board('A', id: _boardA)]),
+      ],
+    );
+
+    blocTest<BoardsBloc, BoardsState>(
+      'переключение showTodayBoard после перестановки сохраняет новый порядок',
+      setUp: () {
+        final boardsCtrl =
+            StreamController<Either<KanbanFailure, List<Board>>>.broadcast();
+        final prefsCtrl =
+            StreamController<
+              Either<SettingsFailure, UserPreferences>
+            >.broadcast();
+        final reorderGate = Completer<Either<KanbanFailure, Unit>>();
+
+        when(() => service.watchBoards(_ownerId))
+            .thenAnswer((_) => boardsCtrl.stream);
+        when(() => preferencesService.watchPreferences(_ownerId))
+            .thenAnswer((_) => prefsCtrl.stream);
+        when(
+          () => service.reorderBoards(
+            ownerId: _ownerId,
+            boardId: _boardB,
+            targetIndex: 0,
+          ),
+        ).thenAnswer((_) => reorderGate.future);
+
+        Future<void>.delayed(Duration.zero, () async {
+          boardsCtrl.add(
+            Right([
+              _board('A', id: _boardA, position: 1024),
+              _board('B', id: _boardB, position: 2048),
+            ]),
+          );
+          prefsCtrl.add(const Right(UserPreferences.defaults));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          // Drift emits the updated order while reorderBoards is in flight.
+          boardsCtrl.add(
+            Right([
+              _board('B', id: _boardB, position: 512),
+              _board('A', id: _boardA, position: 1024),
+            ]),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          reorderGate.complete(const Right(unit));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          prefsCtrl.add(const Right(UserPreferences(showTodayBoard: true)));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await boardsCtrl.close();
+          await prefsCtrl.close();
+        });
+      },
+      build: () => BoardsBloc(service, preferencesService),
+      act: (bloc) async {
+        bloc.add(const BoardsEvent.started(_ownerId));
+        await bloc.stream.first;
+        bloc.add(
+          const BoardsEvent.reorderRequested(boardId: _boardB, targetIndex: 0),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      },
+      expect: () => [
+        BoardsState(
+          isLoading: false,
+          boards: [
+            _board('A', id: _boardA, position: 1024),
+            _board('B', id: _boardB, position: 2048),
+          ],
+        ),
+        BoardsState(
+          isLoading: false,
+          boards: [
+            _board('B', id: _boardB, position: 2048),
+            _board('A', id: _boardA, position: 1024),
+          ],
+        ),
+        BoardsState(
+          isLoading: false,
+          boards: [
+            _board('B', id: _boardB, position: 512),
+            _board('A', id: _boardA, position: 1024),
+          ],
+        ),
+        BoardsState(
+          isLoading: false,
+          boards: [
+            _board('B', id: _boardB, position: 512),
+            _board('A', id: _boardA, position: 1024),
+          ],
+          showTodayBoard: true,
+        ),
+      ],
+    );
+  });
 }
 
 const _boardA = UniqueId.fromTrustedString(
@@ -398,3 +537,6 @@ Board _board(
 }
 
 final class _MockBoardsService extends Mock implements BoardsService;
+
+final class _MockUserPreferencesService extends Mock
+    implements UserPreferencesService;

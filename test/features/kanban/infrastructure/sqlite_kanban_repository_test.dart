@@ -4106,8 +4106,8 @@ void main() {
   group('openspec/specs/kanban/boards.md — Виртуальная доска «Сегодня»', () {
     test('Scenario: Пустое состояние — пусто при отсутствии колонок и карточек '
         '«В работе»', () async {
-      final board = await _createBoard(title: 'Работа');
-      await _createList(boardId: board.id, title: 'Сделать');
+      final board = await _createBoard();
+      await _createList(boardId: board.id);
       final emptyInProgress = await _createList(
         boardId: board.id,
         title: 'В работе',
@@ -4154,10 +4154,7 @@ void main() {
 
       final boardThird = await _createBoard(title: 'Идеи', colorHex: '#89609E');
       await _createList(boardId: boardThird.id, title: 'В работе');
-      final boardSecond = await _createBoard(
-        title: 'Личное',
-        colorHex: '#519839',
-      );
+      final boardSecond = await _createBoard(title: 'Личное');
       final personalInProgress = await _createList(
         boardId: boardSecond.id,
         title: '  в работе ',
@@ -4168,10 +4165,7 @@ void main() {
         title: 'Купить молоко',
       );
 
-      final boardFirst = await _createBoard(
-        title: 'Работа',
-        colorHex: '#0079BF',
-      );
+      final boardFirst = await _createBoard(colorHex: '#0079BF');
       final workInProgress1 = await _createList(
         boardId: boardFirst.id,
         title: 'В работе',
@@ -4224,8 +4218,8 @@ void main() {
 
     test('Scenario: Автоматическая синхронизация — реактивно обновляется при '
         'мутациях карточек, колонок и досок', () async {
-      final work = await _createBoard(title: 'Работа', colorHex: '#0079BF');
-      final todo = await _createList(boardId: work.id, title: 'Сделать');
+      final work = await _createBoard(colorHex: '#0079BF');
+      final todo = await _createList(boardId: work.id);
       final inProgress = await _createList(boardId: work.id, title: 'В работе');
       final card = await _createCard(
         boardId: work.id,
@@ -4272,8 +4266,9 @@ void main() {
       );
       expect(_requireRight(await events.next()).isEmpty, isTrue);
 
-      // Переименование обратно в «В работе», создание второй доски с «В работе»,
-      // проверка moveCardToBoard, copyCard, reorderBoards, deleteCard, deleteBoard.
+      // Переименование обратно в «В работе», создание второй доски с
+      // «В работе», проверка moveCardToBoard, copyCard, reorderBoards,
+      // deleteCard, deleteBoard.
       await repository.renameList(
         ownerId: _owner,
         boardId: work.id,
@@ -4286,7 +4281,7 @@ void main() {
         'Подготовить релиз',
       );
 
-      final second = await _createBoard(title: 'Дом', colorHex: '#519839');
+      final second = await _createBoard(title: 'Дом');
       expect(_requireRight(await events.next()).columns, hasLength(1));
       final secondInProgress = await _createList(
         boardId: second.id,
