@@ -3368,6 +3368,22 @@ void main() {
         await tester.pump();
 
         expect(
+          tester.widget<TextField>(fieldLabeled('Название')).enabled,
+          isTrue,
+        );
+        expect(
+          tester.widget<TextField>(fieldLabeled('Название')).readOnly,
+          isTrue,
+        );
+        expect(
+          tester.widget<TextField>(fieldLabeled('Описание')).enabled,
+          isTrue,
+        );
+        expect(
+          tester.widget<TextField>(fieldLabeled('Описание')).readOnly,
+          isTrue,
+        );
+        expect(
           tester.widget<FilledButton>(_editDialogSubmit()).onPressed,
           isNull,
         );
@@ -3395,6 +3411,241 @@ void main() {
           tester.widget<FilledButton>(_editDialogSubmit()).onPressed,
           isNotNull,
         );
+        expect(
+          tester.widget<TextField>(fieldLabeled('Название')).readOnly,
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets(
+      'Enter в поле добавления оставляет фокус в поле для ввода следующего '
+      'пункта подряд',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 900));
+        var seq = 0;
+        final items = <ChecklistItem>[];
+        when(
+          () => harness.detailService.addChecklistItem(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((invocation) async {
+          seq++;
+          final title = (invocation.namedArguments[#title] as String).trim();
+          final created = makeItem(
+            seq == 1 ? item1Id : item2Id,
+            title,
+            position: seq * 1024.0,
+          );
+          items.add(created);
+          harness.details.add(
+            Right(
+              detailWithCards([
+                _card(title: 'Позвонить', checklistItems: [...items]),
+              ]),
+            ),
+          );
+          return Right(created);
+        });
+
+        await harness.pump(tester);
+        await harness.show(tester, _withCard(description: ''));
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+
+        final addField = find.byKey(const Key('checklist-add-field'));
+        await tester.enterText(addField, 'Первый');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _frames(tester);
+        expect(find.text('Первый'), findsOneWidget);
+
+        // Immediately type a second item without re-tapping the field.
+        final editable = tester.widget<EditableText>(
+          find.descendant(of: addField, matching: find.byType(EditableText)),
+        );
+        expect(editable.focusNode.hasFocus, isTrue);
+
+        tester.testTextInput.enterText('Второй');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _frames(tester);
+        expect(find.text('Второй'), findsOneWidget);
+        expect(find.text('0/2'), findsNWidgets(2));
+      },
+    );
+
+    testWidgets(
+      'после ошибки inline-редактирования Escape отменяет редактирование '
+      'пункта, сохраняя несохранённые правки карточки, а второй Escape '
+      'закрывает диалог',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 900));
+        when(
+          () => harness.detailService.updateChecklistItemTitle(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: const UniqueId.fromTrustedString(item1Id),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer(
+          (_) async => const Left(KanbanFailure.emptyChecklistItemTitle()),
+        );
+
+        await harness.pump(tester);
+        await harness.show(
+          tester,
+          detailWithCards([
+            _card(
+              title: 'Позвонить',
+              checklistItems: [makeItem(item1Id, 'Сборка')],
+            ),
+          ]),
+        );
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.enterText(fieldLabeled('Название'), 'Черновик названия');
+
+        await tester.tap(find.byTooltip('Редактировать пункт'));
+        await _frames(tester);
+        await tester.enterText(
+          find.byKey(const Key('checklist-item-edit-field')),
+          '   ',
+        );
+        await tester.tap(find.byTooltip('Сохранить пункт'));
+        await _frames(tester);
+
+        expect(
+          find.text('Текст пункта чек-листа не может быть пустым'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('checklist-item-edit-field')),
+          findsOneWidget,
+        );
+
+        // First Escape cancels inline edit only; card dialog & draft remain.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+        expect(
+          find.byKey(const Key('checklist-item-edit-field')),
+          findsNothing,
+        );
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+        expect(
+          tester.widget<TextField>(fieldLabeled('Название')).controller?.text,
+          'Черновик названия',
+        );
+
+        // Second Escape closes the dialog without saving card edits.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+        expect(find.text('Редактировать карточку'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'кнопка «Сохранить» сначала сохраняет активное inline-редактирование '
+      'пункта и при ошибке не закрывает диалог и не вызывает updateCard',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 900));
+        when(
+          () => harness.detailService.updateChecklistItemTitle(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: const UniqueId.fromTrustedString(item1Id),
+            title: any(named: 'title'),
+          ),
+        ).thenAnswer((invocation) async {
+          final raw = invocation.namedArguments[#title] as String;
+          if (raw.trim().isEmpty) {
+            return const Left(KanbanFailure.emptyChecklistItemTitle());
+          }
+          return const Right(unit);
+        });
+        when(
+          () => harness.detailService.updateCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: any(named: 'title'),
+            description: any(named: 'description'),
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        await harness.pump(tester);
+        await harness.show(
+          tester,
+          detailWithCards([
+            _card(
+              title: 'Позвонить',
+              checklistItems: [makeItem(item1Id, 'Сборка')],
+            ),
+          ]),
+        );
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        await tester.tap(find.byTooltip('Редактировать пункт'));
+        await _frames(tester);
+        await tester.enterText(
+          find.byKey(const Key('checklist-item-edit-field')),
+          '   ',
+        );
+        await tester.tap(_editDialogSubmit());
+        await _frames(tester);
+
+        expect(
+          find.text('Текст пункта чек-листа не может быть пустым'),
+          findsOneWidget,
+        );
+        expect(find.text('Редактировать карточку'), findsOneWidget);
+        verifyNever(
+          () => harness.detailService.updateCard(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+            title: any(named: 'title'),
+            description: any(named: 'description'),
+          ),
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('checklist-item-edit-field')),
+          'Новая сборка',
+        );
+        await tester.tap(_editDialogSubmit());
+        await _frames(tester);
+
+        verify(
+          () => harness.detailService.updateChecklistItemTitle(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: const UniqueId.fromTrustedString(item1Id),
+            title: 'Новая сборка',
+          ),
+        ).called(1);
+        verify(
+          () => harness.detailService.updateCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            title: 'Позвонить',
+            description: '',
+          ),
+        ).called(1);
+        expect(find.text('Редактировать карточку'), findsNothing);
       },
     );
   });

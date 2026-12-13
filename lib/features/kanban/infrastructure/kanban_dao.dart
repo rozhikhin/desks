@@ -17,7 +17,7 @@ final class KanbanBoardSnapshot {
     required this.board,
     required this.lists,
     required this.cards,
-    this.checklistItems = const <CardChecklistItemRow>[],
+    required this.checklistItems,
   });
 
   /// Owned board row.
@@ -42,7 +42,7 @@ final class KanbanTodaySnapshot {
     required this.boards,
     required this.lists,
     required this.cards,
-    this.checklistItems = const <CardChecklistItemRow>[],
+    required this.checklistItems,
   });
 
   /// Empty snapshot when the owner has no boards or columns.
@@ -50,6 +50,7 @@ final class KanbanTodaySnapshot {
     boards: <Board>[],
     lists: <BoardList>[],
     cards: <Card>[],
+    checklistItems: <CardChecklistItemRow>[],
   );
 
   /// All boards of the owner, `position ASC, id ASC`.

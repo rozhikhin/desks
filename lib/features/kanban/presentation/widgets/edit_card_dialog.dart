@@ -76,6 +76,8 @@ class _EditCardDialogState extends State<EditCardDialog> {
       TextEditingController(text: widget.card.description.getOrCrash());
   final TextEditingController _newItemController = TextEditingController();
   final TextEditingController _editItemController = TextEditingController();
+  final FocusNode _newItemFocusNode = FocusNode();
+  final FocusNode _editItemFocusNode = FocusNode();
   late final CardChecklistCubit _checklistCubit = CardChecklistCubit(
     initialItems: widget.card.checklistItems,
     onAdd: widget.onAddChecklistItem,
@@ -104,10 +106,34 @@ class _EditCardDialogState extends State<EditCardDialog> {
     _descriptionController.dispose();
     _newItemController.dispose();
     _editItemController.dispose();
+    _newItemFocusNode.dispose();
+    _editItemFocusNode.dispose();
     super.dispose();
   }
 
   Future<void> _submit(BuildContext context) async {
+    final editingId = _editingItemId;
+    if (editingId != null) {
+      ChecklistItem? current;
+      for (final item in _checklistCubit.state.items) {
+        if (item.id == editingId) {
+          current = item;
+          break;
+        }
+      }
+      if (current == null ||
+          _editItemController.text == current.title.getOrCrash()) {
+        _cancelInlineEdit();
+      } else {
+        final saved = await _saveInlineEdit(editingId);
+        if (!saved || !context.mounted) {
+          return;
+        }
+      }
+    }
+    if (!context.mounted) {
+      return;
+    }
     final cubit = context.read<DialogActionCubit>();
     final succeeded = await cubit.run(
       () => widget.onUpdate(
@@ -138,6 +164,7 @@ class _EditCardDialogState extends State<EditCardDialog> {
     final succeeded = await _checklistCubit.addItem(_newItemController.text);
     if (succeeded && mounted) {
       _newItemController.clear();
+      _newItemFocusNode.requestFocus();
     }
   }
 
@@ -146,6 +173,11 @@ class _EditCardDialogState extends State<EditCardDialog> {
     setState(() {
       _editingItemId = item.id;
       _editItemController.text = item.title.getOrCrash();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _editingItemId == item.id) {
+        _editItemFocusNode.requestFocus();
+      }
     });
   }
 
@@ -160,17 +192,23 @@ class _EditCardDialogState extends State<EditCardDialog> {
     });
   }
 
-  Future<void> _saveInlineEdit(UniqueId itemId) async {
+  Future<bool> _saveInlineEdit(UniqueId itemId) async {
     final succeeded = await _checklistCubit.updateItemTitle(
       itemId,
       _editItemController.text,
     );
-    if (succeeded && mounted) {
+    if (!mounted) {
+      return succeeded;
+    }
+    if (succeeded) {
       setState(() {
         _editingItemId = null;
         _editItemController.clear();
       });
+    } else if (_editingItemId == itemId) {
+      _editItemFocusNode.requestFocus();
     }
+    return succeeded;
   }
 
   Future<void> _deleteItem(UniqueId itemId) async {
@@ -201,7 +239,12 @@ class _EditCardDialogState extends State<EditCardDialog> {
               final cardFailure = dialogState.failure;
               final checklistFailure = checklistState.failure;
               return PopScope(
-                canPop: !isBusy,
+                canPop: !isBusy && _editingItemId == null,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop && !isBusy && _editingItemId != null) {
+                    _cancelInlineEdit();
+                  }
+                },
                 child: Dialog(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
@@ -219,7 +262,8 @@ class _EditCardDialogState extends State<EditCardDialog> {
                             const SizedBox(height: 16),
                             TextField(
                               controller: _titleController,
-                              enabled: !isBusy,
+                              enabled: !dialogState.isSubmitting,
+                              readOnly: checklistState.isMutating,
                               decoration: const InputDecoration(
                                 labelText: 'Название',
                               ),
@@ -228,7 +272,8 @@ class _EditCardDialogState extends State<EditCardDialog> {
                             const SizedBox(height: 12),
                             TextField(
                               controller: _descriptionController,
-                              enabled: !isBusy,
+                              enabled: !dialogState.isSubmitting,
+                              readOnly: checklistState.isMutating,
                               decoration: const InputDecoration(
                                 labelText: 'Описание',
                               ),
@@ -257,8 +302,10 @@ class _EditCardDialogState extends State<EditCardDialog> {
                                 ),
                                 item: item,
                                 isEditing: _editingItemId == item.id,
-                                isBusy: isBusy,
+                                isCardSubmitting: dialogState.isSubmitting,
+                                isChecklistMutating: checklistState.isMutating,
                                 editController: _editItemController,
+                                editFocusNode: _editItemFocusNode,
                                 onToggle: (checked) => unawaited(
                                   _checklistCubit.toggleItem(
                                     item.id,
@@ -278,9 +325,11 @@ class _EditCardDialogState extends State<EditCardDialog> {
                                   child: TextField(
                                     key: const Key('checklist-add-field'),
                                     controller: _newItemController,
+                                    focusNode: _newItemFocusNode,
                                     enabled: !dialogState.isSubmitting,
                                     readOnly: checklistState.isMutating,
                                     textInputAction: TextInputAction.done,
+                                    onEditingComplete: () {},
                                     onSubmitted: isBusy
                                         ? null
                                         : (_) => unawaited(_addItem()),
@@ -372,8 +421,10 @@ class _ChecklistItemRow extends StatelessWidget {
   const new({
     required this.item,
     required this.isEditing,
-    required this.isBusy,
+    required this.isCardSubmitting,
+    required this.isChecklistMutating,
     required this.editController,
+    required this.editFocusNode,
     required this.onToggle,
     required this.onStartEdit,
     required this.onSaveEdit,
@@ -384,8 +435,10 @@ class _ChecklistItemRow extends StatelessWidget {
 
   final ChecklistItem item;
   final bool isEditing;
-  final bool isBusy;
+  final bool isCardSubmitting;
+  final bool isChecklistMutating;
   final TextEditingController editController;
+  final FocusNode editFocusNode;
   final ValueChanged<bool> onToggle;
   final VoidCallback onStartEdit;
   final VoidCallback onSaveEdit;
@@ -394,6 +447,7 @@ class _ChecklistItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isBusy = isCardSubmitting || isChecklistMutating;
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     if (isEditing) {
@@ -416,10 +470,13 @@ class _ChecklistItemRow extends StatelessWidget {
                 child: TextField(
                   key: const Key('checklist-item-edit-field'),
                   controller: editController,
+                  focusNode: editFocusNode,
                   autofocus: true,
-                  enabled: !isBusy,
+                  enabled: !isCardSubmitting,
+                  readOnly: isChecklistMutating,
                   textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => onSaveEdit(),
+                  onEditingComplete: () {},
+                  onSubmitted: isBusy ? null : (_) => onSaveEdit(),
                   decoration: const InputDecoration(isDense: true),
                 ),
               ),

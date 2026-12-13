@@ -117,15 +117,12 @@ final class CardChecklistCubit extends Cubit<CardChecklistState> {
       () => onUpdateTitle(itemId: itemId, title: title),
       (_) {
         final validated = ChecklistItemTitle(title);
-        final resolvedTitle = validated.isValid()
-            ? validated
-            : ChecklistItemTitle.fromTrustedString(title.trim());
+        if (!validated.isValid()) {
+          return state.items;
+        }
         return [
           for (final item in state.items)
-            if (item.id == itemId)
-              item.copyWith(title: resolvedTitle)
-            else
-              item,
+            if (item.id == itemId) item.copyWith(title: validated) else item,
         ];
       },
     );
@@ -146,29 +143,39 @@ final class CardChecklistCubit extends Cubit<CardChecklistState> {
     Future<Either<KanbanFailure, T>> Function() action,
     List<ChecklistItem> Function(T value) apply,
   ) async {
-    if (state.isMutating) {
+    if (isClosed || state.isMutating) {
       return false;
     }
     emit(state.copyWith(isMutating: true, failure: null));
-    final result = await action();
-    return result.match(
-      (failure) {
-        if (!isClosed) {
-          emit(state.copyWith(isMutating: false, failure: failure));
-        }
-        return false;
-      },
-      (value) {
-        if (!isClosed) {
-          emit(
-            state.copyWith(
-              items: List<ChecklistItem>.unmodifiable(apply(value)),
-              isMutating: false,
-            ),
-          );
-        }
-        return true;
-      },
-    );
+    var settled = false;
+    final bool succeeded;
+    try {
+      final result = await action();
+      settled = true;
+      succeeded = result.match(
+        (failure) {
+          if (!isClosed) {
+            emit(state.copyWith(isMutating: false, failure: failure));
+          }
+          return false;
+        },
+        (value) {
+          if (!isClosed) {
+            emit(
+              state.copyWith(
+                items: List<ChecklistItem>.unmodifiable(apply(value)),
+                isMutating: false,
+              ),
+            );
+          }
+          return true;
+        },
+      );
+    } finally {
+      if (!settled && !isClosed) {
+        emit(state.copyWith(isMutating: false));
+      }
+    }
+    return succeeded;
   }
 }

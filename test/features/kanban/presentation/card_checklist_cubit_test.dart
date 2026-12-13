@@ -177,5 +177,38 @@ void main() {
       expect(cubit.state.items, hasLength(2));
       expect(cubit.state.progress.label, '1/2');
     });
+
+    test('сбрасывает isMutating в finally при исключении и безопасен после '
+        'close()', () async {
+      var shouldThrow = true;
+      final cubit = CardChecklistCubit(
+        initialItems: [_item(_item1Id, 'Сборка')],
+        onAdd: (title) async {
+          if (shouldThrow) {
+            throw StateError('boom');
+          }
+          return Right(_item(_item2Id, title));
+        },
+        onToggle: ({required itemId, required isCompleted}) async =>
+            const Right(unit),
+        onUpdateTitle: ({required itemId, required title}) async =>
+            const Right(unit),
+        onDelete: (_) async => const Right(unit),
+      );
+      addTearDown(cubit.close);
+
+      await expectLater(cubit.addItem('Первый'), throwsStateError);
+      expect(cubit.state.isMutating, isFalse);
+
+      shouldThrow = false;
+      expect(await cubit.addItem('Второй'), isTrue);
+      expect(cubit.state.items, hasLength(2));
+
+      await cubit.close();
+      expect(await cubit.addItem('После закрытия'), isFalse);
+      expect(await cubit.toggleItem(_item1Id, isCompleted: true), isFalse);
+      expect(await cubit.updateItemTitle(_item1Id, 'Новое'), isFalse);
+      expect(await cubit.deleteItem(_item1Id), isFalse);
+    });
   });
 }
