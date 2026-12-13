@@ -20,3 +20,11 @@ sealed class BoardDetail with _$BoardDetail {
     required List<BoardListWithCards> lists,
   }) = _BoardDetail;
 }
+
+/// Board and its ordered columns (`position ASC, id ASC`) for card transfer
+/// target selection.
+@freezed
+sealed class BoardWithLists with _$BoardWithLists {
+  const factory({required Board board, required List<BoardList> lists}) =
+      _BoardWithLists;
+}

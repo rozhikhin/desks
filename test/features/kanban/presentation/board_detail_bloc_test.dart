@@ -1138,6 +1138,7 @@ Board _board() {
     ownerId: _ownerId,
     title: BoardTitle.fromTrustedString('Работа'),
     color: BoardColor.fromTrustedString('#0079BF'),
+    position: Position.fromTrustedDouble(1024),
     createdAt: DateTime.utc(2026, 12, 5, 12),
   );
 }

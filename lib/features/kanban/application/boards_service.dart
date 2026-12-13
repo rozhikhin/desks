@@ -100,6 +100,21 @@ class BoardsService {
     );
   }
 
+  /// Forwards [IKanbanRepository.reorderBoards].
+  ///
+  /// [targetIndex] is the insertion index among the other boards.
+  Future<Either<KanbanFailure, Unit>> reorderBoards({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required int targetIndex,
+  }) {
+    return _repository.reorderBoards(
+      ownerId: ownerId,
+      boardId: boardId,
+      targetIndex: targetIndex,
+    );
+  }
+
   /// Forwards [IKanbanRepository.deleteBoard].
   Future<Either<KanbanFailure, Unit>> deleteBoard({
     required UniqueId ownerId,

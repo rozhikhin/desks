@@ -5,6 +5,7 @@ import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/position.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_bloc.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_event.dart';
 import 'package:desks/features/kanban/presentation/bloc/boards_state.dart';
@@ -104,7 +105,11 @@ void main() {
   });
 }
 
-Board _board(String title, {String colorHex = '#0079BF'}) {
+Board _board(
+  String title, {
+  String colorHex = '#0079BF',
+  double position = 1024,
+}) {
   return Board(
     id: UniqueId.fromTrustedString(
       title == 'Новая'
@@ -114,6 +119,7 @@ Board _board(String title, {String colorHex = '#0079BF'}) {
     ownerId: _ownerId,
     title: BoardTitle.fromTrustedString(title),
     color: BoardColor.fromTrustedString(colorHex),
+    position: Position.fromTrustedDouble(position),
     createdAt: title == 'Старая'
         ? DateTime.utc(2026, 12, 5, 8)
         : DateTime.utc(2026, 12, 5, 12),

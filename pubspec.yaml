@@ -1,7 +1,7 @@
 name: desks
 description: "Desks — локальное офлайн-приложение канбан для Ubuntu Desktop."
 publish_to: 'none'
-version: 1.3.1+7
+version: 1.4.0+8
 
 environment:
   sdk: ^3.14.0

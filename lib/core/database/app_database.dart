@@ -6,7 +6,7 @@ import 'package:drift/drift.dart';
 
 part 'app_database.g.dart';
 
-/// SQLite schema version 3. Open with a [QueryExecutor].
+/// SQLite schema version 4. Open with a [QueryExecutor].
 ///
 /// Production passes `NativeDatabase(File(dbPath))`. Tests pass
 /// `NativeDatabase.memory()`. Migrations never delete user tables.
@@ -19,7 +19,7 @@ class AppDatabase extends _$AppDatabase {
   new(super.e);
 
   /// Single source of truth for the current database schema version.
-  static const int latestSchemaVersion = 3;
+  static const int latestSchemaVersion = 4;
 
   @override
   int get schemaVersion => latestSchemaVersion;
@@ -44,6 +44,31 @@ class AppDatabase extends _$AppDatabase {
         if (from < 3 && to >= 3) {
           await migrator.addColumn(boardLists, boardLists.colorHex);
           await migrator.addColumn(cards, cards.colorHex);
+        }
+        if (from < 4 && to >= 4) {
+          await migrator.addColumn(boards, boards.position);
+          final boardRows = await customSelect(
+            'SELECT id, owner_id FROM boards '
+            'ORDER BY owner_id ASC, created_at DESC, id ASC',
+          ).get();
+          final ownerCounts = <String, int>{};
+          for (final row in boardRows) {
+            final ownerId = row.read<String>('owner_id');
+            final nextIndex = (ownerCounts[ownerId] ?? 0) + 1;
+            ownerCounts[ownerId] = nextIndex;
+            await customUpdate(
+              'UPDATE boards SET position = ? WHERE id = ?',
+              variables: [
+                Variable<double>(nextIndex * 1024.0),
+                Variable<String>(row.read<String>('id')),
+              ],
+              updates: {boards},
+            );
+          }
+          await customStatement(
+            'DROP INDEX IF EXISTS idx_boards_owner_created;',
+          );
+          await migrator.createIndex(idxBoardsOwnerPos);
         }
       },
       beforeOpen: (_) async {

@@ -28,16 +28,49 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
   /// [attachedDatabase] is the open application database.
   new(super.attachedDatabase);
 
-  /// Boards of [ownerId], `created_at DESC, id ASC`.
+  /// Boards of [ownerId], `position ASC, id ASC`.
   Stream<List<Board>> watchBoardsByOwner(String ownerId) {
     final query = select(boards)
       ..where((row) => row.ownerId.equals(ownerId))
       ..orderBy([
-        (row) =>
-            OrderingTerm(expression: row.createdAt, mode: OrderingMode.desc),
+        (row) => OrderingTerm(expression: row.position),
         (row) => OrderingTerm(expression: row.id),
       ]);
     return query.watch();
+  }
+
+  /// Boards of [ownerId], `position ASC, id ASC`.
+  Future<List<Board>> findBoardsByOwner(String ownerId) {
+    final query = select(boards)
+      ..where((row) => row.ownerId.equals(ownerId))
+      ..orderBy([
+        (row) => OrderingTerm(expression: row.position),
+        (row) => OrderingTerm(expression: row.id),
+      ]);
+    return query.get();
+  }
+
+  /// Sets `position` of board [boardId].
+  Future<void> updateBoardPosition({
+    required String boardId,
+    required double position,
+  }) async {
+    await (update(boards)..where((row) => row.id.equals(boardId))).write(
+      BoardsCompanion(position: Value(position)),
+    );
+  }
+
+  /// All columns on boards owned by [ownerId], `position ASC, id ASC`.
+  Future<List<BoardList>> findListsByOwner(String ownerId) {
+    final query =
+        select(boardLists)
+            .join([innerJoin(boards, boards.id.equalsExp(boardLists.boardId))])
+          ..where(boards.ownerId.equals(ownerId))
+          ..orderBy([
+            OrderingTerm(expression: boardLists.position),
+            OrderingTerm(expression: boardLists.id),
+          ]);
+    return query.map((row) => row.readTable(boardLists)).get();
   }
 
   /// Inserts [entry] into `boards`.

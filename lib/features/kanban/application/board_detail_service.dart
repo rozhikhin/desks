@@ -30,6 +30,13 @@ class BoardDetailService {
     return _repository.watchBoard(ownerId: ownerId, boardId: boardId);
   }
 
+  /// Forwards [IKanbanRepository.listBoardsWithLists].
+  Future<Either<KanbanFailure, List<BoardWithLists>>> listBoardsWithLists(
+    UniqueId ownerId,
+  ) {
+    return _repository.listBoardsWithLists(ownerId);
+  }
+
   /// Validates [title], then [IKanbanRepository.createList].
   ///
   /// [ValueFailure.empty] is [KanbanFailure.emptyTitle].
@@ -284,6 +291,40 @@ class BoardDetailService {
       cardId: cardId,
       targetListId: targetListId,
       targetIndex: targetIndex,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.moveCardToBoard].
+  Future<Either<KanbanFailure, Unit>> moveCardToBoard({
+    required UniqueId ownerId,
+    required UniqueId sourceBoardId,
+    required UniqueId cardId,
+    required UniqueId targetBoardId,
+    required UniqueId targetListId,
+  }) {
+    return _repository.moveCardToBoard(
+      ownerId: ownerId,
+      sourceBoardId: sourceBoardId,
+      cardId: cardId,
+      targetBoardId: targetBoardId,
+      targetListId: targetListId,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.copyCard].
+  Future<Either<KanbanFailure, KanbanCard>> copyCard({
+    required UniqueId ownerId,
+    required UniqueId sourceBoardId,
+    required UniqueId cardId,
+    required UniqueId targetBoardId,
+    required UniqueId targetListId,
+  }) {
+    return _repository.copyCard(
+      ownerId: ownerId,
+      sourceBoardId: sourceBoardId,
+      cardId: cardId,
+      targetBoardId: targetBoardId,
+      targetListId: targetListId,
     );
   }
 }

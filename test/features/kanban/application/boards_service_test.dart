@@ -5,6 +5,7 @@ import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/i_kanban_repository.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/position.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
@@ -521,18 +522,80 @@ void main() {
           .called(1);
     });
   });
+
+  group(
+    'openspec/specs/kanban/boards.md — Requirement: Перестановка досок',
+    () {
+      test('reorderBoards делегирует перестановку в репозиторий', () async {
+        when(
+          () => repository.reorderBoards(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            targetIndex: 2,
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        final result = await service.reorderBoards(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          targetIndex: 2,
+        );
+
+        expect(result, const Right<KanbanFailure, Unit>(unit));
+        verify(
+          () => repository.reorderBoards(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            targetIndex: 2,
+          ),
+        ).called(1);
+        verifyNoMoreInteractions(repository);
+      });
+
+      test(
+        'reorderBoards пробрасывает boardNotFound и databaseFailure',
+        () async {
+          for (final failure in const <KanbanFailure>[
+            KanbanFailure.boardNotFound(),
+            KanbanFailure.databaseFailure(),
+          ]) {
+            when(
+              () => repository.reorderBoards(
+                ownerId: _ownerId,
+                boardId: _boardId,
+                targetIndex: 0,
+              ),
+            ).thenAnswer((_) async => Left(failure));
+
+            final result = await service.reorderBoards(
+              ownerId: _ownerId,
+              boardId: _boardId,
+              targetIndex: 0,
+            );
+
+            expect(result, Left<KanbanFailure, Unit>(failure));
+          }
+        },
+      );
+    },
+  );
 }
 
 const _boardId = UniqueId.fromTrustedString(
   '123e4567-e89b-42d3-a456-426614174000',
 );
 
-Board _board({required String title, String colorHex = '#0079BF'}) {
+Board _board({
+  required String title,
+  String colorHex = '#0079BF',
+  double position = 1024,
+}) {
   return Board(
     id: _boardId,
     ownerId: _ownerId,
     title: BoardTitle.fromTrustedString(title),
     color: BoardColor.fromTrustedString(colorHex),
+    position: Position.fromTrustedDouble(position),
     createdAt: DateTime.utc(2026, 12, 5, 12),
   );
 }

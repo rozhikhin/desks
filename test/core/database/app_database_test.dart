@@ -12,12 +12,12 @@ void main() {
       final database = _memory();
 
       expect(database.schemaVersion, AppDatabase.latestSchemaVersion);
-      expect(database.schemaVersion, 3);
+      expect(database.schemaVersion, 4);
 
       final userVersion = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(userVersion.data.values.single, 3);
+      expect(userVersion.data.values.single, 4);
 
       final foreignKeys = await database
           .customSelect('PRAGMA foreign_keys')
@@ -39,7 +39,7 @@ void main() {
     });
 
     test(
-      'индексы idx_boards_owner_created (created_at DESC), '
+      'индексы idx_boards_owner_pos (owner_id, position), '
       'idx_lists_board_pos и idx_cards_list_pos есть в sqlite_master',
       () async {
         final database = _memory();
@@ -57,14 +57,15 @@ void main() {
         expect(
           byName.keys,
           containsAll(<String>[
-            'idx_boards_owner_created',
+            'idx_boards_owner_pos',
             'idx_lists_board_pos',
             'idx_cards_list_pos',
           ]),
         );
+        expect(byName.keys, isNot(contains('idx_boards_owner_created')));
         expect(
-          byName['idx_boards_owner_created']!.toUpperCase(),
-          contains('CREATED_AT DESC'),
+          byName['idx_boards_owner_pos']!.toUpperCase(),
+          contains('POSITION'),
         );
         expect(
           byName['idx_lists_board_pos']!.toUpperCase(),

@@ -37,6 +37,14 @@ void main() {
 
       expect(placement.targetPosition.getOrCrash(), 512);
       expect(placement.renumberedNeighborPositions, isNull);
+      expect(calculator.prependPosition([_position(1024)]), placement);
+      expect(
+        calculator.prependPosition(const <Position>[]),
+        calculator.calculate(
+          neighborPositions: const <Position>[],
+          targetIndex: 0,
+        ),
+      );
     });
 
     test('Scenario: Вставка между соседями', () {
@@ -186,6 +194,7 @@ void main() {
 
       expect(_values(placement.renumberedNeighborPositions), [1024, 2048]);
       expect(placement.targetPosition.getOrCrash(), 512);
+      expect(calculator.prependPosition(neighbors), placement);
     });
 
     test('Scenario: Зазор слишком мал — '

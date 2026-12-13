@@ -364,6 +364,18 @@ class $BoardsTable extends Boards with TableInfo<$BoardsTable, Board> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<double> position = GeneratedColumn<double>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1024.0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -381,6 +393,7 @@ class $BoardsTable extends Boards with TableInfo<$BoardsTable, Board> {
     ownerId,
     title,
     colorHex,
+    position,
     createdAt,
   ];
   @override
@@ -424,6 +437,12 @@ class $BoardsTable extends Boards with TableInfo<$BoardsTable, Board> {
     } else if (isInserting) {
       context.missing(_colorHexMeta);
     }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -457,6 +476,10 @@ class $BoardsTable extends Boards with TableInfo<$BoardsTable, Board> {
         DriftSqlType.string,
         data['${effectivePrefix}color_hex'],
       )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}position'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at'],
@@ -475,12 +498,14 @@ class Board extends DataClass implements Insertable<Board> {
   final String ownerId;
   final String title;
   final String colorHex;
+  final double position;
   final int createdAt;
   const Board({
     required this.id,
     required this.ownerId,
     required this.title,
     required this.colorHex,
+    required this.position,
     required this.createdAt,
   });
   @override
@@ -490,6 +515,7 @@ class Board extends DataClass implements Insertable<Board> {
     map['owner_id'] = Variable<String>(ownerId);
     map['title'] = Variable<String>(title);
     map['color_hex'] = Variable<String>(colorHex);
+    map['position'] = Variable<double>(position);
     map['created_at'] = Variable<int>(createdAt);
     return map;
   }
@@ -500,6 +526,7 @@ class Board extends DataClass implements Insertable<Board> {
       ownerId: Value(ownerId),
       title: Value(title),
       colorHex: Value(colorHex),
+      position: Value(position),
       createdAt: Value(createdAt),
     );
   }
@@ -514,6 +541,7 @@ class Board extends DataClass implements Insertable<Board> {
       ownerId: serializer.fromJson<String>(json['ownerId']),
       title: serializer.fromJson<String>(json['title']),
       colorHex: serializer.fromJson<String>(json['colorHex']),
+      position: serializer.fromJson<double>(json['position']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
     );
   }
@@ -525,6 +553,7 @@ class Board extends DataClass implements Insertable<Board> {
       'ownerId': serializer.toJson<String>(ownerId),
       'title': serializer.toJson<String>(title),
       'colorHex': serializer.toJson<String>(colorHex),
+      'position': serializer.toJson<double>(position),
       'createdAt': serializer.toJson<int>(createdAt),
     };
   }
@@ -534,12 +563,14 @@ class Board extends DataClass implements Insertable<Board> {
     String? ownerId,
     String? title,
     String? colorHex,
+    double? position,
     int? createdAt,
   }) => Board(
     id: id ?? this.id,
     ownerId: ownerId ?? this.ownerId,
     title: title ?? this.title,
     colorHex: colorHex ?? this.colorHex,
+    position: position ?? this.position,
     createdAt: createdAt ?? this.createdAt,
   );
   Board copyWithCompanion(BoardsCompanion data) {
@@ -548,6 +579,7 @@ class Board extends DataClass implements Insertable<Board> {
       ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
       title: data.title.present ? data.title.value : this.title,
       colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
+      position: data.position.present ? data.position.value : this.position,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -559,13 +591,15 @@ class Board extends DataClass implements Insertable<Board> {
           ..write('ownerId: $ownerId, ')
           ..write('title: $title, ')
           ..write('colorHex: $colorHex, ')
+          ..write('position: $position, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, ownerId, title, colorHex, createdAt);
+  int get hashCode =>
+      Object.hash(id, ownerId, title, colorHex, position, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -574,6 +608,7 @@ class Board extends DataClass implements Insertable<Board> {
           other.ownerId == this.ownerId &&
           other.title == this.title &&
           other.colorHex == this.colorHex &&
+          other.position == this.position &&
           other.createdAt == this.createdAt);
 }
 
@@ -582,6 +617,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
   final Value<String> ownerId;
   final Value<String> title;
   final Value<String> colorHex;
+  final Value<double> position;
   final Value<int> createdAt;
   final Value<int> rowid;
   const BoardsCompanion({
@@ -589,6 +625,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
     this.ownerId = const Value.absent(),
     this.title = const Value.absent(),
     this.colorHex = const Value.absent(),
+    this.position = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -597,6 +634,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
     required String ownerId,
     required String title,
     required String colorHex,
+    this.position = const Value.absent(),
     required int createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -609,6 +647,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
     Expression<String>? ownerId,
     Expression<String>? title,
     Expression<String>? colorHex,
+    Expression<double>? position,
     Expression<int>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -617,6 +656,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
       if (ownerId != null) 'owner_id': ownerId,
       if (title != null) 'title': title,
       if (colorHex != null) 'color_hex': colorHex,
+      if (position != null) 'position': position,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -627,6 +667,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
     Value<String>? ownerId,
     Value<String>? title,
     Value<String>? colorHex,
+    Value<double>? position,
     Value<int>? createdAt,
     Value<int>? rowid,
   }) {
@@ -635,6 +676,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
       ownerId: ownerId ?? this.ownerId,
       title: title ?? this.title,
       colorHex: colorHex ?? this.colorHex,
+      position: position ?? this.position,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -655,6 +697,9 @@ class BoardsCompanion extends UpdateCompanion<Board> {
     if (colorHex.present) {
       map['color_hex'] = Variable<String>(colorHex.value);
     }
+    if (position.present) {
+      map['position'] = Variable<double>(position.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
@@ -671,6 +716,7 @@ class BoardsCompanion extends UpdateCompanion<Board> {
           ..write('ownerId: $ownerId, ')
           ..write('title: $title, ')
           ..write('colorHex: $colorHex, ')
+          ..write('position: $position, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1881,9 +1927,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CardsTable cards = $CardsTable(this);
   late final $BackupSettingsTableTable backupSettingsTable =
       $BackupSettingsTableTable(this);
-  late final Index idxBoardsOwnerCreated = Index(
-    'idx_boards_owner_created',
-    'CREATE INDEX idx_boards_owner_created ON boards (owner_id, created_at DESC)',
+  late final Index idxBoardsOwnerPos = Index(
+    'idx_boards_owner_pos',
+    'CREATE INDEX idx_boards_owner_pos ON boards (owner_id, position)',
   );
   late final Index idxListsBoardPos = Index(
     'idx_lists_board_pos',
@@ -1906,7 +1952,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     boardLists,
     cards,
     backupSettingsTable,
-    idxBoardsOwnerCreated,
+    idxBoardsOwnerPos,
     idxListsBoardPos,
     idxCardsListPos,
   ];
@@ -2221,6 +2267,7 @@ typedef $$BoardsTableCreateCompanionBuilder = BoardsCompanion Function({
   required String ownerId,
   required String title,
   required String colorHex,
+  Value<double> position,
   required int createdAt,
   Value<int> rowid,
 });
@@ -2229,6 +2276,7 @@ typedef $$BoardsTableUpdateCompanionBuilder = BoardsCompanion Function({
   Value<String> ownerId,
   Value<String> title,
   Value<String> colorHex,
+  Value<double> position,
   Value<int> createdAt,
   Value<int> rowid,
 });
@@ -2294,6 +2342,11 @@ class $$BoardsTableFilterComposer
 
   ColumnFilters<String> get colorHex => $composableBuilder(
     column: $table.colorHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get position => $composableBuilder(
+    column: $table.position,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2375,6 +2428,11 @@ class $$BoardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2421,6 +2479,9 @@ class $$BoardsTableAnnotationComposer
 
   GeneratedColumn<String> get colorHex =>
       $composableBuilder(column: $table.colorHex, builder: (column) => column);
+
+  GeneratedColumn<double> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2506,6 +2567,7 @@ class $$BoardsTableTableManager
                 Value<String> ownerId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String> colorHex = const Value.absent(),
+                Value<double> position = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BoardsCompanion(
@@ -2513,6 +2575,7 @@ class $$BoardsTableTableManager
                 ownerId: ownerId,
                 title: title,
                 colorHex: colorHex,
+                position: position,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -2522,6 +2585,7 @@ class $$BoardsTableTableManager
                 required String ownerId,
                 required String title,
                 required String colorHex,
+                Value<double> position = const Value.absent(),
                 required int createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => BoardsCompanion.insert(
@@ -2529,6 +2593,7 @@ class $$BoardsTableTableManager
                 ownerId: ownerId,
                 title: title,
                 colorHex: colorHex,
+                position: position,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

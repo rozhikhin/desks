@@ -115,42 +115,47 @@ void main() {
     });
 
     test(
-      'сортировка created_at DESC, id ASC, включая одинаковый created_at',
+      'сортировка position ASC, id ASC, включая одинаковую позицию',
       () async {
         await _insertUser(_otherOwnerId);
         await _insertBoard(
           id: _board4,
           ownerId: _ownerId,
-          title: 'Старее',
+          title: 'Четвёртая',
           colorHex: '#519839',
-          createdAt: 1000,
+          position: 3072,
+          createdAt: 4000,
         );
         await _insertBoard(
           id: _boardForeign,
           ownerId: _otherOwnerId,
           title: 'Чужая',
           colorHex: '#B04632',
+          position: 100,
           createdAt: 9000,
         );
         await _insertBoard(
           id: _board2,
           ownerId: _ownerId,
-          title: 'Новее',
+          title: 'Первая',
           colorHex: '#0079BF',
-          createdAt: 3000,
+          position: 1024,
+          createdAt: 1000,
         );
         await _insertBoard(
           id: _board3,
           ownerId: _ownerId,
           title: 'Середина Б',
           colorHex: '#D29034',
-          createdAt: 2000,
+          position: 2048,
+          createdAt: 3000,
         );
         await _insertBoard(
           id: _board1,
           ownerId: _ownerId,
           title: 'Середина А',
           colorHex: '#0079BF',
+          position: 2048,
           createdAt: 2000,
         );
 
@@ -158,8 +163,8 @@ void main() {
 
         expect(_boardIds(boards), [_board2, _board1, _board3, _board4]);
         expect(
-          [for (final board in boards) board.createdAt.millisecondsSinceEpoch],
-          [3000, 2000, 2000, 1000],
+          [for (final board in boards) board.position.getOrCrash()],
+          [1024.0, 2048.0, 2048.0, 3072.0],
         );
         expect(boards.every((board) => board.createdAt.isUtc), isTrue);
       },
@@ -170,6 +175,7 @@ void main() {
     test('Scenario: Успешное создание', () async {
       currentTime = DateTime.utc(2026, 12, 5, 8);
       final older = await _createBoard(title: 'Старая', colorHex: '#0079BF');
+      expect(older.position.getOrCrash(), 1024.0);
 
       currentTime = DateTime.utc(2026, 12, 5, 18, 46);
       final created = await _createBoard();
@@ -179,17 +185,59 @@ void main() {
       expect(created.ownerId, _owner);
       expect(created.title.getOrCrash(), 'Работа');
       expect(created.color.getOrCrash(), '#519839');
+      expect(created.position.getOrCrash(), 512.0);
       expect(created.createdAt.isUtc, isTrue);
       expect(created.createdAt, currentTime);
       expect(row.ownerId, _ownerId);
       expect(row.title, 'Работа');
       expect(row.colorHex, '#519839');
+      expect(row.position, 512.0);
       expect(row.createdAt, currentTime.millisecondsSinceEpoch);
       expect(_boardIds(await _readBoards()), [
         created.id.getOrCrash(),
         older.id.getOrCrash(),
       ]);
       expect(older.createdAt.isBefore(created.createdAt), isTrue);
+    });
+
+    test('вставка новой доски в начало при малом зазоре (< 0.002) перенумеровывает '
+        'доски владельца, не затрагивая чужие доски', () async {
+      await _insertUser(_otherOwnerId);
+      await _insertBoard(
+        id: _boardForeign,
+        ownerId: _otherOwnerId,
+        title: 'Чужая',
+        colorHex: '#B04632',
+        position: 0.0005,
+        createdAt: 100,
+      );
+      await _insertBoard(
+        id: _board1,
+        ownerId: _ownerId,
+        title: 'Первая',
+        colorHex: '#0079BF',
+        position: 0.001,
+        createdAt: 100,
+      );
+      await _insertBoard(
+        id: _board2,
+        ownerId: _ownerId,
+        title: 'Вторая',
+        colorHex: '#519839',
+        position: 2048.0,
+        createdAt: 200,
+      );
+
+      final created = await _createBoard(title: 'Новая');
+
+      expect(created.position.getOrCrash(), 512.0);
+      final boards = await _readBoards();
+      expect(_boardIds(boards), [created.id.getOrCrash(), _board1, _board2]);
+      expect(
+        [for (final b in boards) b.position.getOrCrash()],
+        [512.0, 1024.0, 2048.0],
+      );
+      expect((await _boardRow(_boardForeign)).position, 0.0005);
     });
 
     test(
@@ -3285,6 +3333,772 @@ void main() {
       },
     );
   });
+
+  group(
+    'openspec/specs/kanban/boards.md — Requirement: Перестановка досок',
+    () {
+      test(
+        'Scenario: Перенос доски в начало, середину и конец сетки',
+        () async {
+          await _insertBoard(
+            id: _board1,
+            ownerId: _ownerId,
+            title: 'A',
+            colorHex: '#0079BF',
+            position: 1024,
+            createdAt: 100,
+          );
+          await _insertBoard(
+            id: _board2,
+            ownerId: _ownerId,
+            title: 'B',
+            colorHex: '#519839',
+            position: 2048,
+            createdAt: 200,
+          );
+          await _insertBoard(
+            id: _board3,
+            ownerId: _ownerId,
+            title: 'C',
+            colorHex: '#D29034',
+            position: 3072,
+            createdAt: 300,
+          );
+
+          // C -> начало (targetIndex = 0) => 512.0
+          _expectUnit(
+            await repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_board3),
+              targetIndex: 0,
+            ),
+          );
+          var boards = await _readBoards();
+          expect(_boardIds(boards), [_board3, _board1, _board2]);
+          expect(
+            [for (final b in boards) b.position.getOrCrash()],
+            [512.0, 1024.0, 2048.0],
+          );
+
+          // C -> середина (между A и B, targetIndex = 1) => 1536.0
+          _expectUnit(
+            await repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_board3),
+              targetIndex: 1,
+            ),
+          );
+          boards = await _readBoards();
+          expect(_boardIds(boards), [_board1, _board3, _board2]);
+          expect(
+            [for (final b in boards) b.position.getOrCrash()],
+            [1024.0, 1536.0, 2048.0],
+          );
+
+          // A -> конец (targetIndex = 2) => 3072.0
+          _expectUnit(
+            await repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_board1),
+              targetIndex: 2,
+            ),
+          );
+          boards = await _readBoards();
+          expect(_boardIds(boards), [_board3, _board2, _board1]);
+          expect(
+            [for (final b in boards) b.position.getOrCrash()],
+            [1536.0, 2048.0, 3072.0],
+          );
+        },
+      );
+
+      test(
+        'Scenario: Отмена жеста или перенос на прежнее место — no-op',
+        () async {
+          await _insertBoard(
+            id: _board1,
+            ownerId: _ownerId,
+            title: 'A',
+            colorHex: '#0079BF',
+            position: 1024,
+            createdAt: 100,
+          );
+          await _insertBoard(
+            id: _board2,
+            ownerId: _ownerId,
+            title: 'B',
+            colorHex: '#519839',
+            position: 1024.0005,
+            createdAt: 200,
+          );
+          await _abortAnyUpdate('boards');
+          final before = await _dump();
+
+          _expectUnit(
+            await repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_board1),
+              targetIndex: 0,
+            ),
+          );
+          expect(await _dump(), before);
+        },
+      );
+
+      test(
+        'Scenario: Зазор слишком мал — перенумерация и откат при сбое',
+        () async {
+          await _insertBoard(
+            id: _board1,
+            ownerId: _ownerId,
+            title: 'A',
+            colorHex: '#0079BF',
+            position: 1024,
+            createdAt: 100,
+          );
+          await _insertBoard(
+            id: _board2,
+            ownerId: _ownerId,
+            title: 'B',
+            colorHex: '#519839',
+            position: 1024.001,
+            createdAt: 200,
+          );
+          await _insertBoard(
+            id: _board3,
+            ownerId: _ownerId,
+            title: 'C',
+            colorHex: '#D29034',
+            position: 2048,
+            createdAt: 300,
+          );
+
+          // Сбой на втором UPDATE откатывает всю транзакцию.
+          await _abortOnSecondUpdate('boards');
+          await _expectUnchanged(
+            () => repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_board3),
+              targetIndex: 1,
+            ),
+            const KanbanFailure.databaseFailure(),
+            reason: 'reorderBoards rollback',
+          );
+          await database.customStatement('DROP TRIGGER abort_second_update');
+          await database.customStatement('DROP TABLE update_tally');
+
+          // После снятия сбоя перенумерация проходит штатно.
+          _expectUnit(
+            await repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_board3),
+              targetIndex: 1,
+            ),
+          );
+          final boards = await _readBoards();
+          expect(_boardIds(boards), [_board1, _board3, _board2]);
+          expect(
+            [for (final b in boards) b.position.getOrCrash()],
+            [1024.0, 1536.0, 2048.0],
+          );
+        },
+      );
+
+      test(
+        'Scenario: Перестановка чужой или отсутствующей доски -> boardNotFound',
+        () async {
+          await _insertUser(_otherOwnerId);
+          await _insertBoard(
+            id: _board1,
+            ownerId: _ownerId,
+            title: 'Своя',
+            colorHex: '#0079BF',
+            position: 1024,
+            createdAt: 100,
+          );
+          await _insertBoard(
+            id: _boardForeign,
+            ownerId: _otherOwnerId,
+            title: 'Чужая',
+            colorHex: '#D29034',
+            position: 1024,
+            createdAt: 100,
+          );
+
+          await _expectUnchanged(
+            () => repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_boardForeign),
+              targetIndex: 0,
+            ),
+            const KanbanFailure.boardNotFound(),
+            reason: 'foreign board reorder',
+          );
+          await _expectUnchanged(
+            () => repository.reorderBoards(
+              ownerId: _owner,
+              boardId: const UniqueId.fromTrustedString(_missingBoard),
+              targetIndex: 0,
+            ),
+            const KanbanFailure.boardNotFound(),
+            reason: 'missing board reorder',
+          );
+        },
+      );
+
+      test('renameBoard, updateBoardColor сохраняют position; deleteBoard не '
+          'пересчитывает позиции остальных досок', () async {
+        await _insertBoard(
+          id: _board1,
+          ownerId: _ownerId,
+          title: 'Первая',
+          colorHex: '#0079BF',
+          position: 512,
+          createdAt: 100,
+        );
+        await _insertBoard(
+          id: _board2,
+          ownerId: _ownerId,
+          title: 'Вторая',
+          colorHex: '#519839',
+          position: 1536,
+          createdAt: 200,
+        );
+
+        _expectUnit(
+          await repository.renameBoard(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_board2),
+            title: BoardTitle('Обновлённая'),
+          ),
+        );
+        _expectUnit(
+          await repository.updateBoardColor(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_board2),
+            color: BoardColor('#89609E'),
+          ),
+        );
+        expect((await _boardRow(_board2)).position, 1536);
+
+        _expectUnit(
+          await repository.deleteBoard(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_board1),
+          ),
+        );
+        expect((await _boardRow(_board2)).position, 1536);
+      });
+    },
+  );
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Перенос карточки между досками', () {
+    test('listBoardsWithLists возвращает доски и колонки владельца в '
+        'порядке position ASC, id ASC, скрывая чужие', () async {
+      await _insertUser(_otherOwnerId);
+      await _insertBoard(
+        id: _boardForeign,
+        ownerId: _otherOwnerId,
+        title: 'Чужая',
+        colorHex: '#B04632',
+        position: 100,
+        createdAt: 100,
+      );
+      await _insertList(
+        id: _listD,
+        boardId: _boardForeign,
+        title: 'Чужая колонка',
+        position: 1024,
+      );
+
+      await _insertBoard(
+        id: _board1,
+        ownerId: _ownerId,
+        title: 'Первая',
+        colorHex: '#0079BF',
+        position: 1024,
+        createdAt: 100,
+      );
+      await _insertBoard(
+        id: _board2,
+        ownerId: _ownerId,
+        title: 'Пустая доска',
+        colorHex: '#519839',
+        position: 2048,
+        createdAt: 200,
+      );
+      await _insertList(
+        id: _listB,
+        boardId: _board1,
+        title: 'Вторая',
+        position: 2048,
+      );
+      await _insertList(
+        id: _listA,
+        boardId: _board1,
+        title: 'Первая',
+        position: 1024,
+      );
+
+      final result = await _right(repository.listBoardsWithLists(_owner));
+      expect(
+        [for (final item in result) item.board.id.getOrCrash()],
+        [_board1, _board2],
+      );
+      expect(
+        [for (final list in result[0].lists) list.id.getOrCrash()],
+        [_listA, _listB],
+      );
+      expect(result[1].lists, isEmpty);
+    });
+
+    test(
+      'Scenario: Перенос карточки на другую доску — в непустую и пустую '
+      'колонки с сохранением полей и без пересчёта исходной колонки',
+      () async {
+        await _insertBoard(
+          id: _board1,
+          ownerId: _ownerId,
+          title: 'Работа',
+          colorHex: '#0079BF',
+          position: 1024,
+          createdAt: 100,
+        );
+        await _insertBoard(
+          id: _board2,
+          ownerId: _ownerId,
+          title: 'Личное',
+          colorHex: '#519839',
+          position: 2048,
+          createdAt: 200,
+        );
+        await _insertList(
+          id: _listA,
+          boardId: _board1,
+          title: 'Сделать',
+          position: 1024,
+        );
+        await _insertList(
+          id: _listB,
+          boardId: _board2,
+          title: 'План',
+          position: 1024,
+        );
+        await _insertList(
+          id: _listC,
+          boardId: _board2,
+          title: 'Пустая',
+          position: 2048,
+        );
+
+        await _insertCard(
+          id: _cardA,
+          listId: _listA,
+          title: 'Задача',
+          description: 'Подробности',
+          position: 512,
+          createdAt: 777,
+        );
+        await _insertCard(
+          id: _cardB,
+          listId: _listA,
+          title: 'Остаётся',
+          description: '',
+          position: 1536,
+          createdAt: 778,
+        );
+        await _insertCard(
+          id: _cardC,
+          listId: _listB,
+          title: 'Уже там',
+          description: '',
+          position: 1024,
+          createdAt: 779,
+        );
+        _expectUnit(
+          await repository.updateCardColor(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_board1),
+            cardId: _cardAId,
+            color: BoardColor('#0079BF'),
+          ),
+        );
+
+        // Перенос в непустую колонку другой доски -> position = 2048.0
+        _expectUnit(
+          await repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: const UniqueId.fromTrustedString(_board1),
+            cardId: _cardAId,
+            targetBoardId: const UniqueId.fromTrustedString(_board2),
+            targetListId: _listBId,
+          ),
+        );
+
+        expect(
+          [for (final c in await _cardsIn(_listA)) (c.id, c.position)],
+          [(_cardB, 1536.0)],
+        );
+        expect(
+          [for (final c in await _cardsIn(_listB)) (c.id, c.position)],
+          [(_cardC, 1024.0), (_cardA, 2048.0)],
+        );
+        final moved = await _cardRow(_cardA);
+        expect(moved.listId, _listB);
+        expect(moved.title, 'Задача');
+        expect(moved.description, 'Подробности');
+        expect(moved.colorHex, '#0079BF');
+        expect(moved.createdAt, 777);
+
+        // Перенос в пустую колонку другой доски -> position = 1024.0
+        _expectUnit(
+          await repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: const UniqueId.fromTrustedString(_board2),
+            cardId: _cardAId,
+            targetBoardId: const UniqueId.fromTrustedString(_board2),
+            targetListId: _listCId,
+          ),
+        );
+        expect(
+          [for (final c in await _cardsIn(_listC)) (c.id, c.position)],
+          [(_cardA, 1024.0)],
+        );
+      },
+    );
+
+    test(
+      'moveCardToBoard в ту же колонку — строго no-op без записи в БД',
+      () async {
+        final board = await _twoColumns();
+        await _insertCard(
+          id: _cardA,
+          listId: _listA,
+          title: 'A',
+          description: '',
+          position: 1024,
+          createdAt: 100,
+        );
+        await _abortAnyUpdate('cards');
+        final before = await _dump();
+
+        _expectUnit(
+          await repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: board.id,
+            cardId: _cardAId,
+            targetBoardId: board.id,
+            targetListId: _listAId,
+          ),
+        );
+        expect(await _dump(), before);
+      },
+    );
+
+    test(
+      'moveCardToBoard перенумеровывает целевую колонку при переполнении',
+      () async {
+        await _insertBoard(
+          id: _board1,
+          ownerId: _ownerId,
+          title: '1',
+          colorHex: '#0079BF',
+          position: 1024,
+          createdAt: 100,
+        );
+        await _insertBoard(
+          id: _board2,
+          ownerId: _ownerId,
+          title: '2',
+          colorHex: '#519839',
+          position: 2048,
+          createdAt: 200,
+        );
+        await _insertList(
+          id: _listA,
+          boardId: _board1,
+          title: 'Откуда',
+          position: 1024,
+        );
+        await _insertList(
+          id: _listB,
+          boardId: _board2,
+          title: 'Куда',
+          position: 1024,
+        );
+        await _insertCard(
+          id: _cardA,
+          listId: _listA,
+          title: 'A',
+          description: '',
+          position: 1024,
+          createdAt: 100,
+        );
+        await _insertCard(
+          id: _cardB,
+          listId: _listB,
+          title: 'Большая',
+          description: '',
+          position: _hugePosition,
+          createdAt: 100,
+        );
+
+        _expectUnit(
+          await repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: const UniqueId.fromTrustedString(_board1),
+            cardId: _cardAId,
+            targetBoardId: const UniqueId.fromTrustedString(_board2),
+            targetListId: _listBId,
+          ),
+        );
+        await _expectCardPositions(_listB, [(_cardB, 1024), (_cardA, 2048)]);
+      },
+    );
+
+    test(
+      'Scenario: Ошибки владения при переносе между досками (матрица IDOR)',
+      () async {
+        final graph = await _seedGraph();
+        const missingBoard = UniqueId.fromTrustedString(_missingBoard);
+        const foreignBoard = UniqueId.fromTrustedString(_boardForeign);
+        const missingList = UniqueId.fromTrustedString(_missingList);
+
+        await _expectUnchanged(
+          () => repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: missingBoard,
+            cardId: graph.ownCard.id,
+            targetBoardId: graph.ownBoard.id,
+            targetListId: graph.ownList.id,
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'missing sourceBoardId',
+        );
+        await _expectUnchanged(
+          () => repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: foreignBoard,
+            cardId: _cardAId,
+            targetBoardId: graph.ownBoard.id,
+            targetListId: graph.ownList.id,
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'foreign sourceBoardId',
+        );
+        await _expectUnchanged(
+          () => repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetBoardId: missingBoard,
+            targetListId: graph.ownList.id,
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'missing targetBoardId',
+        );
+        await _expectUnchanged(
+          () => repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetBoardId: foreignBoard,
+            targetListId: _listAId,
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'foreign targetBoardId',
+        );
+        await _expectUnchanged(
+          () => repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetBoardId: graph.ownBoard.id,
+            targetListId: missingList,
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'missing targetListId',
+        );
+        await _expectUnchanged(
+          () => repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetBoardId: graph.ownBoard.id,
+            targetListId: graph.secondList.id,
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'targetListId belongs to another board',
+        );
+        await _expectUnchanged(
+          () => repository.moveCardToBoard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.secondCard.id,
+            targetBoardId: graph.secondList.boardId,
+            targetListId: graph.secondList.id,
+          ),
+          const KanbanFailure.cardNotFound(),
+          reason: 'card belongs to another board',
+        );
+      },
+    );
+  });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Копирование карточки', () {
+    test(
+      'Scenario: Копирование карточки в ту же колонку и на другую доску',
+      () async {
+        await _insertBoard(
+          id: _board1,
+          ownerId: _ownerId,
+          title: 'Работа',
+          colorHex: '#0079BF',
+          position: 1024,
+          createdAt: 100,
+        );
+        await _insertBoard(
+          id: _board2,
+          ownerId: _ownerId,
+          title: 'Архив',
+          colorHex: '#519839',
+          position: 2048,
+          createdAt: 200,
+        );
+        await _insertList(
+          id: _listA,
+          boardId: _board1,
+          title: 'Шаблоны',
+          position: 1024,
+        );
+        await _insertList(
+          id: _listB,
+          boardId: _board2,
+          title: 'Готово',
+          position: 1024,
+        );
+        await _insertCard(
+          id: _cardA,
+          listId: _listA,
+          title: 'Шаблон',
+          description: 'Чек\nстрока 2',
+          position: 1024,
+          createdAt: 500,
+        );
+        _expectUnit(
+          await repository.updateCardColor(
+            ownerId: _owner,
+            boardId: const UniqueId.fromTrustedString(_board1),
+            cardId: _cardAId,
+            color: BoardColor('#519839'),
+          ),
+        );
+
+        // Копирование в ту же колонку
+        currentTime = DateTime.utc(2026, 12, 13, 15);
+        final sameCopy = await _right(
+          repository.copyCard(
+            ownerId: _owner,
+            sourceBoardId: const UniqueId.fromTrustedString(_board1),
+            cardId: _cardAId,
+            targetBoardId: const UniqueId.fromTrustedString(_board1),
+            targetListId: _listAId,
+          ),
+        );
+        _expectUuidV4(sameCopy.id.getOrCrash());
+        expect(sameCopy.id, isNot(_cardAId));
+        expect(sameCopy.listId, _listAId);
+        expect(sameCopy.title.getOrCrash(), 'Шаблон');
+        expect(sameCopy.description.getOrCrash(), 'Чек\nстрока 2');
+        expect(sameCopy.color?.getOrCrash(), '#519839');
+        expect(sameCopy.position.getOrCrash(), 2048.0);
+        expect(sameCopy.createdAt, currentTime);
+
+        // Оригинал не изменился
+        final original = await _cardRow(_cardA);
+        expect(original.listId, _listA);
+        expect(original.position, 1024.0);
+        expect(original.createdAt, 500);
+
+        // Копирование на другую доску
+        currentTime = DateTime.utc(2026, 12, 13, 16);
+        final crossCopy = await _right(
+          repository.copyCard(
+            ownerId: _owner,
+            sourceBoardId: const UniqueId.fromTrustedString(_board1),
+            cardId: _cardAId,
+            targetBoardId: const UniqueId.fromTrustedString(_board2),
+            targetListId: _listBId,
+          ),
+        );
+        expect(crossCopy.id, isNot(_cardAId));
+        expect(crossCopy.id, isNot(sameCopy.id));
+        expect(crossCopy.listId, _listBId);
+        expect(crossCopy.title.getOrCrash(), 'Шаблон');
+        expect(crossCopy.description.getOrCrash(), 'Чек\nстрока 2');
+        expect(crossCopy.color?.getOrCrash(), '#519839');
+        expect(crossCopy.position.getOrCrash(), 1024.0);
+        expect(crossCopy.createdAt, currentTime);
+      },
+    );
+
+    test(
+      'Scenario: Ошибки владения при копировании карточки (матрица IDOR)',
+      () async {
+        final graph = await _seedGraph();
+        const missingBoard = UniqueId.fromTrustedString(_missingBoard);
+        const foreignBoard = UniqueId.fromTrustedString(_boardForeign);
+        const missingList = UniqueId.fromTrustedString(_missingList);
+
+        await _expectUnchanged(
+          () => repository.copyCard(
+            ownerId: _owner,
+            sourceBoardId: foreignBoard,
+            cardId: _cardAId,
+            targetBoardId: graph.ownBoard.id,
+            targetListId: graph.ownList.id,
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'foreign sourceBoardId',
+        );
+        await _expectUnchanged(
+          () => repository.copyCard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetBoardId: missingBoard,
+            targetListId: graph.ownList.id,
+          ),
+          const KanbanFailure.boardNotFound(),
+          reason: 'missing targetBoardId',
+        );
+        await _expectUnchanged(
+          () => repository.copyCard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.ownCard.id,
+            targetBoardId: graph.ownBoard.id,
+            targetListId: missingList,
+          ),
+          const KanbanFailure.listNotFound(),
+          reason: 'missing targetListId',
+        );
+        await _expectUnchanged(
+          () => repository.copyCard(
+            ownerId: _owner,
+            sourceBoardId: graph.ownBoard.id,
+            cardId: graph.secondCard.id,
+            targetBoardId: graph.secondList.boardId,
+            targetListId: graph.secondList.id,
+          ),
+          const KanbanFailure.cardNotFound(),
+          reason: 'card belongs to another board',
+        );
+      },
+    );
+  });
 }
 
 const _missingCard = 'cccccccc-cccc-4ccc-8ccc-cccccccc0fff';
@@ -3351,7 +4165,7 @@ Future<void> _expectCardPositions(
 
 Future<void> _abortAnyUpdate(String table) {
   final sqlTable = switch (table) {
-    'board_lists' || 'cards' => table,
+    'boards' || 'board_lists' || 'cards' => table,
     _ => throw ArgumentError.value(table, 'table'),
   };
   return database.customStatement(
@@ -3362,7 +4176,7 @@ Future<void> _abortAnyUpdate(String table) {
 
 Future<void> _abortOnSecondUpdate(String table) async {
   final sqlTable = switch (table) {
-    'board_lists' || 'cards' => table,
+    'boards' || 'board_lists' || 'cards' => table,
     _ => throw ArgumentError.value(table, 'table'),
   };
   await database.customStatement(
@@ -3408,6 +4222,7 @@ Future<void> _insertBoard({
   required String title,
   required String colorHex,
   required int createdAt,
+  double position = 1024,
 }) {
   return database
       .into(database.boards)
@@ -3417,6 +4232,7 @@ Future<void> _insertBoard({
           ownerId: ownerId,
           title: title,
           colorHex: colorHex,
+          position: Value(position),
           createdAt: createdAt,
         ),
       );
@@ -3598,7 +4414,7 @@ Future<String> _dump() async {
   for (final row in boards) {
     buffer.writeln(
       'b|${row.id}|${row.ownerId}|${row.title}|${row.colorHex}|'
-      '${row.createdAt}',
+      '${row.position}|${row.createdAt}',
     );
   }
   for (final row in lists) {

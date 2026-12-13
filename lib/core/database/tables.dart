@@ -19,13 +19,7 @@ class Users extends Table {
 }
 
 /// Board owned by [Users]. Deleting the owner deletes the board.
-@TableIndex(
-  name: 'idx_boards_owner_created',
-  columns: {
-    #ownerId,
-    IndexedColumn(#createdAt, orderBy: OrderingMode.desc),
-  },
-)
+@TableIndex(name: 'idx_boards_owner_pos', columns: {#ownerId, #position})
 class Boards extends Table {
   @override
   String get tableName => 'boards';
@@ -38,6 +32,8 @@ class Boards extends Table {
   TextColumn get title => text()();
 
   TextColumn get colorHex => text()();
+
+  RealColumn get position => real().withDefault(const Constant<double>(1024))();
 
   IntColumn get createdAt => integer()();
 

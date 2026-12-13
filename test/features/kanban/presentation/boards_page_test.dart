@@ -14,6 +14,7 @@ import 'package:desks/features/kanban/domain/board_color.dart';
 import 'package:desks/features/kanban/domain/board_detail.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/position.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1172,12 +1173,14 @@ Board _board({
   required String title,
   required String colorHex,
   required DateTime createdAt,
+  double position = 1024,
 }) {
   return Board(
     id: UniqueId.fromTrustedString(id),
     ownerId: _user.id,
     title: BoardTitle.fromTrustedString(title),
     color: BoardColor.fromTrustedString(colorHex),
+    position: Position.fromTrustedDouble(position),
     createdAt: createdAt,
   );
 }
