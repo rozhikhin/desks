@@ -66,6 +66,9 @@ final class BoardDetailBloc extends Bloc<BoardDetailEvent, BoardDetailState> {
           InvalidColor() ||
           ListNotFound() ||
           CardNotFound() ||
+          EmptyChecklistItemTitle() ||
+          ChecklistItemTitleTooLong() ||
+          ChecklistItemNotFound() ||
           DatabaseFailure() => state.copyWith(
             isLoading: false,
             notFound: false,

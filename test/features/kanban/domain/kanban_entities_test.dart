@@ -6,6 +6,9 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
+import 'package:desks/features/kanban/domain/checklist_progress.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
 import 'package:desks/features/kanban/domain/position.dart';
@@ -165,6 +168,25 @@ void main() {
       expect(colored.color?.getOrCrash(), '#B04632');
       expect(colored, isNot(equals(card)));
       expect(colored.copyWith(color: null), card);
+
+      const itemId = UniqueId.fromTrustedString(
+        '123e4567-e89b-42d3-a456-426614174010',
+      );
+      final item = ChecklistItem(
+        id: itemId,
+        cardId: cardId,
+        title: ChecklistItemTitle.fromTrustedString('Сборка'),
+        isCompleted: true,
+        position: Position.fromTrustedDouble(1024),
+      );
+      expect(card.checklistItems, isEmpty);
+      expect(card.checklistProgress, ChecklistProgress.empty);
+      final withChecklist = card.copyWith(checklistItems: [item]);
+      expect(withChecklist.checklistItems, [item]);
+      expect(
+        withChecklist.checklistProgress,
+        const ChecklistProgress(completedCount: 1, totalCount: 1),
+      );
     });
   });
 

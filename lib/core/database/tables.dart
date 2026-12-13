@@ -137,3 +137,31 @@ class UserSettingsTable extends Table {
   @override
   Set<Column<Object>> get primaryKey => {userId};
 }
+
+/// Checklist item belonging to [Cards]. Deleting the card cascades.
+@DataClassName('CardChecklistItemRow')
+@TableIndex(
+  name: 'idx_checklist_items_card_pos',
+  columns: {#cardId, #position, #id},
+)
+class CardChecklistItems extends Table {
+  @override
+  String get tableName => 'card_checklist_items';
+
+  TextColumn get id => text()();
+
+  TextColumn get cardId =>
+      text().references(Cards, #id, onDelete: KeyAction.cascade)();
+
+  TextColumn get title => text()();
+
+  BoolColumn get isCompleted => boolean().withDefault(const Constant(false))();
+
+  RealColumn get position => real()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => const <String>['CHECK (position > 0)'];
+}

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('openspec/specs/kanban — Requirement: Тексты ошибок', () {
-    test('все 8 вариантов KanbanFailure', () {
+    test('все 11 вариантов KanbanFailure', () {
       final expected = <KanbanFailure, String>{
         const KanbanFailure.emptyTitle(): 'Название не может быть пустым',
         const KanbanFailure.titleTooLong():
@@ -18,10 +18,16 @@ void main() {
         const KanbanFailure.boardNotFound(): 'Доска не найдена',
         const KanbanFailure.listNotFound(): 'Колонка не найдена',
         const KanbanFailure.cardNotFound(): 'Карточка не найдена',
+        const KanbanFailure.emptyChecklistItemTitle():
+            'Текст пункта чек-листа не может быть пустым',
+        const KanbanFailure.checklistItemTitleTooLong():
+            'Текст пункта чек-листа не может быть длиннее 200 символов',
+        const KanbanFailure.checklistItemNotFound():
+            'Пункт чек-листа не найден',
         const KanbanFailure.databaseFailure(): 'Не удалось сохранить изменения',
       };
 
-      expect(expected, hasLength(8));
+      expect(expected, hasLength(11));
       for (final entry in expected.entries) {
         expect(mapKanbanFailureToMessage(entry.key), entry.value);
       }

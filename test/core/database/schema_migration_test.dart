@@ -6,25 +6,25 @@ import 'generated_migrations/schema.dart';
 
 void main() {
   group('Drift schema snapshot & migration verification', () {
-    test('AppDatabase matches drift_schemas/drift_schema_v5.json '
+    test('AppDatabase matches drift_schemas/drift_schema_v6.json '
         '(tables and indexes)', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
-      final schema = await verifier.schemaAt(5);
+      final schema = await verifier.schemaAt(6);
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 5);
+      await verifier.migrateAndValidate(database, 6);
     });
 
-    test('migrates schema v1 -> v5 creating backup_settings, nullable '
-        'color_hex columns, boards.position, user_settings, and working '
-        'SettingsDao', () async {
+    test('migrates schema v1 -> v6 creating backup_settings, nullable '
+        'color_hex columns, boards.position, user_settings, '
+        'card_checklist_items, and working SettingsDao', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final connection = await verifier.startAt(1);
       final migrated = AppDatabase(connection);
       addTearDown(migrated.close);
 
-      await verifier.migrateAndValidate(migrated, 5);
+      await verifier.migrateAndValidate(migrated, 6);
 
       final row = await migrated.settingsDao.loadBackupSettings();
       expect(row, isNull);
@@ -44,7 +44,7 @@ void main() {
       expect(saved.retentionDays, 14);
     });
 
-    test('migrates populated v1 database to v5 backfilling board positions per '
+    test('migrates populated v1 database to v6 backfilling board positions per '
         'owner without losing any kanban data', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(1);
@@ -87,7 +87,7 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 5);
+      await verifier.migrateAndValidate(database, 6);
 
       final u1Boards = await database
           .customSelect(
@@ -120,7 +120,7 @@ void main() {
       expect(cards.single.readNullable<String>('color_hex'), isNull);
     });
 
-    test('migrates populated v2 database to v5 preserving backup_settings and '
+    test('migrates populated v2 database to v6 preserving backup_settings and '
         'backfilling boards.position', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(2);
@@ -157,7 +157,7 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 5);
+      await verifier.migrateAndValidate(database, 6);
 
       final boards = await database
           .customSelect(
@@ -177,7 +177,7 @@ void main() {
       expect(settings?.retentionDays, 45);
     });
 
-    test('migrates populated v3 database to v5 preserving colors and '
+    test('migrates populated v3 database to v6 preserving colors and '
         'backfilling boards.position in '
         'created_at DESC, id ASC order', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
@@ -221,7 +221,7 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 5);
+      await verifier.migrateAndValidate(database, 6);
 
       final u1Boards = await database
           .customSelect(
@@ -270,8 +270,8 @@ void main() {
       expect(updatedCard.readNullable<String>('color_hex'), '#B04632');
     });
 
-    test('migrates populated v4 database to v5 creating user_settings without '
-        'losing boards, lists, cards, or backup_settings', () async {
+    test('migrates populated v4 database to v6 creating user_settings and '
+        'card_checklist_items without losing existing data', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(4);
       schema.rawDatabase
@@ -306,7 +306,7 @@ void main() {
       final database = AppDatabase(schema.newConnection());
       addTearDown(database.close);
 
-      await verifier.migrateAndValidate(database, 5);
+      await verifier.migrateAndValidate(database, 6);
 
       expect(await database.settingsDao.loadUserSettings('u1'), isNull);
       await database.settingsDao.saveShowTodayBoard(
@@ -324,10 +324,69 @@ void main() {
     });
 
     test(
+      'migrates populated v5 database to v6 creating card_checklist_items '
+      'and idx_checklist_items_card_pos without losing existing data',
+      () async {
+        final verifier = SchemaVerifier(GeneratedHelper());
+        final schema = await verifier.schemaAt(5);
+        schema.rawDatabase
+          ..execute('PRAGMA foreign_keys = ON;')
+          ..execute(
+            'INSERT INTO users (id, email, password_hash, created_at) '
+            "VALUES ('u1', 'user@example.com', 'hash', 100)",
+          )
+          ..execute(
+            'INSERT INTO boards '
+            '(id, owner_id, title, color_hex, position, created_at) '
+            "VALUES ('b1', 'u1', 'Работа', '#0079BF', 1024.0, 200)",
+          )
+          ..execute(
+            'INSERT INTO board_lists '
+            '(id, board_id, title, position, color_hex) '
+            "VALUES ('l1', 'b1', 'В работе', 1024.0, '#D29034')",
+          )
+          ..execute(
+            'INSERT INTO cards '
+            '(id, list_id, title, description, position, color_hex, '
+            'created_at) '
+            "VALUES ('c1', 'l1', 'Отчёт', 'Текст', 1024.0, '#B04632', 300)",
+          )
+          ..execute(
+            'INSERT INTO user_settings (user_id, show_today_board) '
+            "VALUES ('u1', 1)",
+          );
+
+        final database = AppDatabase(schema.newConnection());
+        addTearDown(database.close);
+
+        await verifier.migrateAndValidate(database, 6);
+
+        final prefs = await database.settingsDao.loadUserSettings('u1');
+        expect(prefs?.showTodayBoard, isTrue);
+        final cards = await database.kanbanDao.findCardsByBoard('b1');
+        expect(cards.single.title, 'Отчёт');
+        expect(
+          await database.kanbanDao.findChecklistItemsByCard('c1'),
+          isEmpty,
+        );
+
+        await database.customStatement(
+          'INSERT INTO card_checklist_items '
+          '(id, card_id, title, is_completed, position) '
+          "VALUES ('i1', 'c1', 'Первый пункт', 1, 1024.0)",
+        );
+        final items = await database.kanbanDao.findChecklistItemsByCard('c1');
+        expect(items, hasLength(1));
+        expect(items.single.title, 'Первый пункт');
+        expect(items.single.isCompleted, isTrue);
+      },
+    );
+
+    test(
       'validateDatabaseSchema confirms runtime schema matches AppDatabase',
       () async {
         final verifier = SchemaVerifier(GeneratedHelper());
-        final connection = await verifier.startAt(5);
+        final connection = await verifier.startAt(6);
         final database = AppDatabase(connection);
         addTearDown(database.close);
 

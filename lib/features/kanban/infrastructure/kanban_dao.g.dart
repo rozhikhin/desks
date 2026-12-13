@@ -8,6 +8,8 @@ mixin _$KanbanDaoMixin on DatabaseAccessor<AppDatabase> {
   $BoardsTable get boards => attachedDatabase.boards;
   $BoardListsTable get boardLists => attachedDatabase.boardLists;
   $CardsTable get cards => attachedDatabase.cards;
+  $CardChecklistItemsTable get cardChecklistItems =>
+      attachedDatabase.cardChecklistItems;
   KanbanDaoManager get managers => KanbanDaoManager(this);
 }
 
@@ -22,4 +24,9 @@ class KanbanDaoManager {
       $$BoardListsTableTableManager(_db.attachedDatabase, _db.boardLists);
   $$CardsTableTableManager get cards =>
       $$CardsTableTableManager(_db.attachedDatabase, _db.cards);
+  $$CardChecklistItemsTableTableManager get cardChecklistItems =>
+      $$CardChecklistItemsTableTableManager(
+        _db.attachedDatabase,
+        _db.cardChecklistItems,
+      );
 }

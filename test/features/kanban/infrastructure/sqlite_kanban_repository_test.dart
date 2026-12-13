@@ -9,6 +9,7 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
@@ -4382,6 +4383,416 @@ void main() {
       expect(snapshot.cards.map((c) => c.title).toList(), ['Целевая задача']);
     });
   });
+
+  group('openspec/specs/kanban/cards.md — '
+      'Requirement: Чек-лист подзадач и прогресс', () {
+    test('CRUD пунктов чек-листа: append 1024/2048, переключение, '
+        'обновление заголовка, удаление без пересчёта позиций и перенумерация '
+        '< 0.001', () async {
+      final board = await _createBoard();
+      final list = await _createList(boardId: board.id);
+      final card = await _createCard(boardId: board.id, listId: list.id);
+
+      final first = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('Сборка'),
+        ),
+      );
+      final second = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('Тесты'),
+        ),
+      );
+      final third = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('Документация'),
+        ),
+      );
+
+      _expectUuidV4(first.id.getOrCrash());
+      expect(first.position.getOrCrash(), 1024);
+      expect(second.position.getOrCrash(), 2048);
+      expect(third.position.getOrCrash(), 3072);
+      expect(first.isCompleted, isFalse);
+
+      _expectUnit(
+        await repository.toggleChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          itemId: first.id,
+          isCompleted: true,
+        ),
+      );
+      _expectUnit(
+        await repository.updateChecklistItemTitle(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          itemId: third.id,
+          title: ChecklistItemTitle('Обновить PDF'),
+        ),
+      );
+      _expectUnit(
+        await repository.deleteChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          itemId: second.id,
+        ),
+      );
+
+      final detail = await _readDetail(board.id);
+      final loadedCard = detail.lists.single.cards.single;
+      expect(
+        loadedCard.checklistItems
+            .map(
+              (item) => (
+                item.id,
+                item.title.getOrCrash(),
+                item.isCompleted,
+                item.position.getOrCrash(),
+              ),
+            )
+            .toList(),
+        [
+          (first.id, 'Сборка', true, 1024.0),
+          (third.id, 'Обновить PDF', false, 3072.0),
+        ],
+      );
+      expect(loadedCard.checklistProgress.label, '1/2');
+
+      // Non-finite / overflow trigger: put item near double limit -> append
+      // renumbers all items to 1024, 2048, ... and appends 3072.
+      await database.kanbanDao.updateChecklistItemPosition(
+        itemId: third.id.getOrCrash(),
+        position: double.maxFinite,
+      );
+      final appended = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('После перенумерации'),
+        ),
+      );
+      expect(appended.position.getOrCrash(), 3072.0);
+      final afterRenumber = await database.kanbanDao.findChecklistItemsByCard(
+        card.id.getOrCrash(),
+      );
+      expect(
+        [for (final row in afterRenumber) row.position],
+        [1024.0, 2048.0, 3072.0],
+      );
+    });
+
+    test('Scenario: Защита от IDOR и каскадное удаление чек-листа', () async {
+      final graph = await _seedGraph();
+      final ownItem = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.ownCard.id,
+          title: ChecklistItemTitle('Свой пункт'),
+        ),
+      );
+      const missingBoard = UniqueId.fromTrustedString(_missingBoard);
+      const foreignBoard = UniqueId.fromTrustedString(_boardForeign);
+      const missingCard = UniqueId.fromTrustedString(_missingCard);
+      const foreignCard = UniqueId.fromTrustedString(_cardA);
+      const missingItem = UniqueId.fromTrustedString(
+        'dddddddd-dddd-4ddd-8ddd-dddddddd0fff',
+      );
+
+      await _expectUnchanged(
+        () => repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: foreignBoard,
+          cardId: foreignCard,
+          title: ChecklistItemTitle('Чужой'),
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'add on foreign board',
+      );
+      await _expectUnchanged(
+        () => repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.secondCard.id,
+          title: ChecklistItemTitle('Другая доска'),
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'add on card from another board',
+      );
+      await _expectUnchanged(
+        () => repository.toggleChecklistItem(
+          ownerId: _owner,
+          boardId: missingBoard,
+          cardId: graph.ownCard.id,
+          itemId: ownItem.id,
+          isCompleted: true,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'toggle on missing board',
+      );
+      await _expectUnchanged(
+        () => repository.toggleChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: missingCard,
+          itemId: ownItem.id,
+          isCompleted: true,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'toggle on missing card',
+      );
+      await _expectUnchanged(
+        () => repository.toggleChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.ownCard.id,
+          itemId: missingItem,
+          isCompleted: true,
+        ),
+        const KanbanFailure.checklistItemNotFound(),
+        reason: 'toggle missing item',
+      );
+      await _expectUnchanged(
+        () => repository.updateChecklistItemTitle(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.ownCard.id,
+          itemId: missingItem,
+          title: ChecklistItemTitle('Новое'),
+        ),
+        const KanbanFailure.checklistItemNotFound(),
+        reason: 'update missing item',
+      );
+      await _expectUnchanged(
+        () => repository.deleteChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.ownCard.id,
+          itemId: missingItem,
+        ),
+        const KanbanFailure.checklistItemNotFound(),
+        reason: 'delete missing item',
+      );
+
+      // Item belonging to another card -> checklistItemNotFound
+      final anotherCard = await _createCard(
+        boardId: graph.ownBoard.id,
+        listId: graph.ownList.id,
+        title: 'Вторая карточка',
+      );
+      await _expectUnchanged(
+        () => repository.deleteChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: anotherCard.id,
+          itemId: ownItem.id,
+        ),
+        const KanbanFailure.checklistItemNotFound(),
+        reason: 'item on another card',
+      );
+
+      // Cascade delete with card
+      _expectUnit(
+        await repository.deleteCard(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.ownCard.id,
+        ),
+      );
+      expect(await _count('card_checklist_items'), 0);
+    });
+
+    test('Scenario: Перенос и копирование карточки с чек-листом — '
+        'moveCard, moveCardToBoard и copyCard', () async {
+      final boardA = await _createBoard(title: 'Доска А');
+      final listA1 = await _createList(boardId: boardA.id, title: 'Колонка 1');
+      final listA2 = await _createList(boardId: boardA.id, title: 'Колонка 2');
+      final boardB = await _createBoard(title: 'Доска Б');
+      final listB1 = await _createList(boardId: boardB.id, title: 'Готово');
+
+      final card = await _createCard(
+        boardId: boardA.id,
+        listId: listA1.id,
+        title: 'Шаблон',
+      );
+      final i1 = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: boardA.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('Шаг 1'),
+        ),
+      );
+      final i2 = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: boardA.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('Шаг 2'),
+        ),
+      );
+      _expectUnit(
+        await repository.toggleChecklistItem(
+          ownerId: _owner,
+          boardId: boardA.id,
+          cardId: card.id,
+          itemId: i1.id,
+          isCompleted: true,
+        ),
+      );
+
+      // copyCard clones items with new UUID v4 ids & preserved completion.
+      final copied = _requireRight(
+        await repository.copyCard(
+          ownerId: _owner,
+          sourceBoardId: boardA.id,
+          cardId: card.id,
+          targetBoardId: boardB.id,
+          targetListId: listB1.id,
+        ),
+      );
+      expect(copied.id, isNot(card.id));
+      expect(copied.checklistItems, hasLength(2));
+      expect(copied.checklistItems[0].id, isNot(i1.id));
+      expect(copied.checklistItems[1].id, isNot(i2.id));
+      _expectUuidV4(copied.checklistItems[0].id.getOrCrash());
+      _expectUuidV4(copied.checklistItems[1].id.getOrCrash());
+      expect(copied.checklistItems[0].cardId, copied.id);
+      expect(copied.checklistItems[0].title.getOrCrash(), 'Шаг 1');
+      expect(copied.checklistItems[0].isCompleted, isTrue);
+      expect(copied.checklistItems[1].title.getOrCrash(), 'Шаг 2');
+      expect(copied.checklistItems[1].isCompleted, isFalse);
+
+      // Modifying original checklist does not affect copied card.
+      _expectUnit(
+        await repository.deleteChecklistItem(
+          ownerId: _owner,
+          boardId: boardA.id,
+          cardId: card.id,
+          itemId: i2.id,
+        ),
+      );
+      final detailBAfterCopy = await _readDetail(boardB.id);
+      expect(
+        detailBAfterCopy.lists.single.cards.single.checklistItems,
+        hasLength(2),
+      );
+
+      // moveCard inside board preserves checklist.
+      _expectUnit(
+        await repository.moveCard(
+          ownerId: _owner,
+          boardId: boardA.id,
+          cardId: card.id,
+          targetListId: listA2.id,
+          targetIndex: 0,
+        ),
+      );
+      final detailAAfterMove = await _readDetail(boardA.id);
+      expect(
+        detailAAfterMove.lists[1].cards.single.checklistItems.single.id,
+        i1.id,
+      );
+
+      // moveCardToBoard preserves checklist.
+      _expectUnit(
+        await repository.moveCardToBoard(
+          ownerId: _owner,
+          sourceBoardId: boardA.id,
+          cardId: card.id,
+          targetBoardId: boardB.id,
+          targetListId: listB1.id,
+        ),
+      );
+      final detailBFinal = await _readDetail(boardB.id);
+      expect(detailBFinal.lists.single.cards, hasLength(2));
+      expect(
+        detailBFinal.lists.single.cards.last.checklistItems.single.id,
+        i1.id,
+      );
+    });
+
+    test('watchBoard и watchTodayBoard реактивно обновляются при мутациях '
+        'чек-листа и включают card_checklist_items в readsFrom', () async {
+      final board = await _createBoard();
+      final inProgress = await _createList(
+        boardId: board.id,
+        title: 'В работе',
+      );
+      final card = await _createCard(
+        boardId: board.id,
+        listId: inProgress.id,
+        title: 'Реактивная задача',
+      );
+
+      final boardEvents = _Events(
+        repository.watchBoard(ownerId: _owner, boardId: board.id),
+      );
+      final todayEvents = _Events(repository.watchTodayBoard(_owner));
+      addTearDown(() async {
+        await boardEvents.close();
+        await todayEvents.close();
+      });
+
+      final initialBoard = _requireRight(await boardEvents.next());
+      final initialToday = _requireRight(await todayEvents.next());
+      expect(initialBoard.lists.single.cards.single.checklistItems, isEmpty);
+      expect(initialToday.columns.single.cards.single.checklistItems, isEmpty);
+
+      final item = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('Пункт'),
+        ),
+      );
+      final afterAddBoard = _requireRight(await boardEvents.next());
+      final afterAddToday = _requireRight(await todayEvents.next());
+      expect(
+        afterAddBoard.lists.single.cards.single.checklistProgress.label,
+        '0/1',
+      );
+      expect(
+        afterAddToday.columns.single.cards.single.checklistProgress.label,
+        '0/1',
+      );
+
+      _expectUnit(
+        await repository.toggleChecklistItem(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          itemId: item.id,
+          isCompleted: true,
+        ),
+      );
+      final afterToggleBoard = _requireRight(await boardEvents.next());
+      final afterToggleToday = _requireRight(await todayEvents.next());
+      expect(
+        afterToggleBoard.lists.single.cards.single.checklistProgress.label,
+        '1/1',
+      );
+      expect(
+        afterToggleToday.columns.single.cards.single.checklistProgress.label,
+        '1/1',
+      );
+    });
+  });
 }
 
 const _missingCard = 'cccccccc-cccc-4ccc-8ccc-cccccccc0fff';
@@ -4677,6 +5088,7 @@ Future<int> _count(String table) async {
     'boards' => 'SELECT COUNT(*) AS c FROM boards',
     'board_lists' => 'SELECT COUNT(*) AS c FROM board_lists',
     'cards' => 'SELECT COUNT(*) AS c FROM cards',
+    'card_checklist_items' => 'SELECT COUNT(*) AS c FROM card_checklist_items',
     _ => throw ArgumentError.value(table, 'table'),
   };
   final row = await database.customSelect(sql).getSingle();
@@ -4692,6 +5104,9 @@ Future<String> _dump() async {
   )..orderBy([(row) => OrderingTerm(expression: row.id)])).get();
   final cards = await (database.select(
     database.cards,
+  )..orderBy([(row) => OrderingTerm(expression: row.id)])).get();
+  final items = await (database.select(
+    database.cardChecklistItems,
   )..orderBy([(row) => OrderingTerm(expression: row.id)])).get();
   final buffer = StringBuffer();
   for (final row in boards) {
@@ -4710,6 +5125,12 @@ Future<String> _dump() async {
     buffer.writeln(
       'c|${row.id}|${row.listId}|${row.title}|${row.description}|'
       '${row.position}|${row.colorHex}|${row.createdAt}',
+    );
+  }
+  for (final row in items) {
+    buffer.writeln(
+      'i|${row.id}|${row.cardId}|${row.title}|${row.isCompleted}|'
+      '${row.position}',
     );
   }
   return buffer.toString();

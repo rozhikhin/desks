@@ -41,9 +41,10 @@ void main() {
       }
     });
 
-    Future<String> createValidV5Backup(
+    Future<String> createValidV6Backup(
       String filename, {
       bool showTodayBoard = false,
+      bool withChecklist = false,
     }) async {
       final backupPath = path.join(backupDir, filename);
       final backupDb = AppDatabase(NativeDatabase(File(backupPath)));
@@ -57,11 +58,103 @@ void main() {
         "VALUES ('b-bak', 'u-bak', 'Восстановленная доска', '#519839', "
         '1024.0, 200)',
       );
+      if (withChecklist) {
+        await backupDb.customStatement(
+          'INSERT INTO board_lists (id, board_id, title, position) '
+          "VALUES ('l-bak', 'b-bak', 'В работе', 1024.0)",
+        );
+        await backupDb.customStatement(
+          'INSERT INTO cards '
+          '(id, list_id, title, description, position, created_at) '
+          "VALUES ('c-bak', 'l-bak', 'Задача v6', '', 1024.0, 210)",
+        );
+        await backupDb.customStatement(
+          'INSERT INTO card_checklist_items '
+          '(id, card_id, title, is_completed, position) '
+          "VALUES ('i-bak', 'c-bak', 'Проверить чек-лист', 1, 1024.0)",
+        );
+      }
       await backupDb.settingsDao.saveShowTodayBoard(
         userId: 'u-bak',
         showTodayBoard: showTodayBoard,
       );
       await backupDb.close();
+      return backupPath;
+    }
+
+    String createValidV5Backup(String filename) {
+      final backupPath = path.join(backupDir, filename);
+      sqlite3.open(backupPath)
+        ..execute('PRAGMA foreign_keys = ON;')
+        ..execute('PRAGMA user_version = 5;')
+        ..execute(
+          'CREATE TABLE users ( '
+          'id TEXT PRIMARY KEY, '
+          'email TEXT NOT NULL UNIQUE COLLATE NOCASE, '
+          'password_hash TEXT NOT NULL, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE boards ( '
+          'id TEXT PRIMARY KEY, '
+          'owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'color_hex TEXT NOT NULL, '
+          'position REAL NOT NULL DEFAULT 1024.0, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE INDEX idx_boards_owner_pos '
+          'ON boards(owner_id, position, id);',
+        )
+        ..execute(
+          'CREATE TABLE board_lists ( '
+          'id TEXT PRIMARY KEY, '
+          'board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          'position REAL NOT NULL, '
+          'color_hex TEXT);',
+        )
+        ..execute(
+          'CREATE TABLE cards ( '
+          'id TEXT PRIMARY KEY, '
+          'list_id TEXT NOT NULL REFERENCES board_lists(id) ON DELETE CASCADE, '
+          'title TEXT NOT NULL, '
+          "description TEXT NOT NULL DEFAULT '', "
+          'position REAL NOT NULL, '
+          'color_hex TEXT, '
+          'created_at INTEGER NOT NULL);',
+        )
+        ..execute(
+          'CREATE TABLE backup_settings ( '
+          'id INTEGER PRIMARY KEY CHECK (id = 1), '
+          'is_enabled INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)), '
+          "directory_path TEXT NOT NULL DEFAULT '', "
+          'backup_on_startup INTEGER NOT NULL DEFAULT 0 '
+          'CHECK (backup_on_startup IN (0, 1)), '
+          'retention_days INTEGER NOT NULL DEFAULT 30 '
+          'CHECK (retention_days >= 1 AND retention_days <= 3650));',
+        )
+        ..execute(
+          'CREATE TABLE user_settings ( '
+          'user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, '
+          'show_today_board INTEGER NOT NULL DEFAULT 0 '
+          'CHECK (show_today_board IN (0, 1)));',
+        )
+        ..execute(
+          'INSERT INTO users (id, email, password_hash, created_at) '
+          "VALUES ('u-v5', 'v5@example.com', 'hash', 50);",
+        )
+        ..execute(
+          'INSERT INTO boards '
+          '(id, owner_id, title, color_hex, position, created_at) '
+          "VALUES ('b-v5', 'u-v5', 'Доска v5', '#519839', 1024.0, 200);",
+        )
+        ..execute(
+          'INSERT INTO user_settings (user_id, show_today_board) '
+          "VALUES ('u-v5', 1);",
+        )
+        ..close();
       return backupPath;
     }
 
@@ -321,11 +414,12 @@ void main() {
     }
 
     test('Scenario: Успешное восстановление из резервной копии текущей версии '
-        '(v5) с сохранением защитной копии — replaces app.db, keeps backup '
+        '(v6) с сохранением защитной копии — replaces app.db, keeps backup '
         'untouched, writes 0600 safety copy, removes sidecars & tmp', () async {
-      final backupPath = await createValidV5Backup(
-        'valid_v5.db',
+      final backupPath = await createValidV6Backup(
+        'valid_v6.db',
         showTodayBoard: true,
+        withChecklist: true,
       );
       final backupBytesBefore = File(backupPath).readAsBytesSync();
 
@@ -358,7 +452,7 @@ void main() {
       expect(File('$dbPath.migration-in-progress-v1').existsSync(), isFalse);
       expect(tempDir.listSync().where((e) => e.path.endsWith('.tmp')), isEmpty);
 
-      // Restored app.db contains v5 backup data and user_settings.
+      // Restored app.db contains v6 backup data, user_settings, and checklist.
       final restoredDb = AppDatabase(NativeDatabase(File(dbPath)));
       addTearDown(restoredDb.close);
       final users = await restoredDb
@@ -367,6 +461,12 @@ void main() {
       expect(users.single.read<String>('email'), 'backup@example.com');
       final prefs = await restoredDb.settingsDao.loadUserSettings('u-bak');
       expect(prefs?.showTodayBoard, isTrue);
+      final items = await restoredDb.kanbanDao.findChecklistItemsByCard(
+        'c-bak',
+      );
+      expect(items, hasLength(1));
+      expect(items.single.title, 'Проверить чек-лист');
+      expect(items.single.isCompleted, isTrue);
 
       // Safety backup contains previous active database data with mode 0600.
       final safetyPath = result.safetyBackupPath!;
@@ -522,6 +622,57 @@ void main() {
       expect(await restoredDb.settingsDao.loadUserSettings('u-v4'), isNull);
       final boards = await restoredDb.kanbanDao.findBoardsByOwner('u-v4');
       expect(boards.single.title, 'Доска v4');
+    });
+
+    test(
+      'Scenario: Успешное восстановление из резервной копии схемы v5 с '
+      'автоматической миграцией v5 → v6 и созданием card_checklist_items',
+      () async {
+        final v5Path = createValidV5Backup('backup_v5.db');
+        final restorer = SqliteBackupRestorer(
+          dbPath: dbPath,
+          clock: () => DateTime.utc(2026, 12, 13, 11, 55),
+        );
+
+        final outcome = await restorer.restoreBackup(
+          backupFilePath: BackupFilePath(v5Path),
+        );
+        final result = outcome.getOrElse((l) => fail('Unexpected failure: $l'));
+
+        expect(result.restoredSchemaVersion, AppDatabase.latestSchemaVersion);
+        expect(result.migrated, isTrue);
+
+        final v5Check = sqlite3.open(v5Path, mode: OpenMode.readOnly);
+        addTearDown(v5Check.close);
+        expect(v5Check.select('PRAGMA user_version;').single.values.single, 5);
+
+        final restoredDb = AppDatabase(NativeDatabase(File(dbPath)));
+        addTearDown(restoredDb.close);
+        final prefs = await restoredDb.settingsDao.loadUserSettings('u-v5');
+        expect(prefs?.showTodayBoard, isTrue);
+        final boards = await restoredDb.kanbanDao.findBoardsByOwner('u-v5');
+        expect(boards.single.title, 'Доска v5');
+        expect(
+          await restoredDb.kanbanDao.findChecklistItemsByBoard('b-v5'),
+          isEmpty,
+        );
+      },
+    );
+
+    test('rejects v6 backup missing card_checklist_items table', () async {
+      final brokenV6Path = createValidV5Backup('broken_v6.db');
+      sqlite3.open(brokenV6Path)
+        ..execute('PRAGMA user_version = 6;')
+        ..close();
+
+      final restorer = SqliteBackupRestorer(dbPath: dbPath);
+      final outcome = await restorer.restoreBackup(
+        backupFilePath: BackupFilePath(brokenV6Path),
+      );
+      expect(
+        outcome.getLeft().toNullable(),
+        const BackupFailure.invalidBackupFile(),
+      );
     });
 
     test('rejects v5 backup missing user_settings table', () async {
@@ -706,7 +857,7 @@ void main() {
       );
 
       // SQLite DB with foreign key violation -> invalidBackupFile
-      final fkBrokenPath = await createValidV5Backup('fk_broken.db');
+      final fkBrokenPath = await createValidV6Backup('fk_broken.db');
       sqlite3.open(fkBrokenPath)
         ..execute('PRAGMA foreign_keys = OFF;')
         ..execute(
@@ -733,7 +884,7 @@ void main() {
     test(
       'Scenario: Отклонение резервной копии от более новой версии схемы',
       () async {
-        final newerPath = await createValidV5Backup('newer_v99.db');
+        final newerPath = await createValidV6Backup('newer_v99.db');
         sqlite3.open(newerPath)
           ..execute('PRAGMA user_version = 99;')
           ..close();
@@ -753,7 +904,7 @@ void main() {
       'Scenario: Восстановление поверх повреждённой или пустой (0 байт) app.db '
       'сохраняет побайтовую защитную копию и восстанавливает данные',
       () async {
-        final backupPath = await createValidV5Backup('recovery_v5.db');
+        final backupPath = await createValidV6Backup('recovery_v6.db');
         File(dbPath).writeAsBytesSync(<int>[1, 2, 3, 4, 5, 6]);
 
         final restorer = SqliteBackupRestorer(
@@ -785,7 +936,7 @@ void main() {
 
     test('rolls back app.db from safety backup when swapAndReload fails after '
         'swapOnDisk', () async {
-      final backupPath = await createValidV5Backup('rollback_target.db');
+      final backupPath = await createValidV6Backup('rollback_target.db');
       final logFile = File(path.join(tempDir.path, 'desks.log'));
       final restorer = SqliteBackupRestorer(
         dbPath: dbPath,
@@ -822,7 +973,7 @@ void main() {
     });
 
     test('rejects backup containing foreign SQLite trigger or view', () async {
-      final triggeredBackup = await createValidV5Backup('with_trigger.db');
+      final triggeredBackup = await createValidV6Backup('with_trigger.db');
       sqlite3.open(triggeredBackup)
         ..execute(
           'CREATE TRIGGER evil_trigger AFTER INSERT ON users '
@@ -839,7 +990,7 @@ void main() {
         const BackupFailure.invalidBackupFile(),
       );
 
-      final viewBackup = await createValidV5Backup('with_view.db');
+      final viewBackup = await createValidV6Backup('with_view.db');
       sqlite3.open(viewBackup)
         ..execute('CREATE VIEW extra_view AS SELECT id FROM users;')
         ..close();
@@ -854,7 +1005,7 @@ void main() {
 
     test('preserves corrupted app.db AND sidecars byte-for-byte without '
         'readWrite mutation and restores sidecars on rollback', () async {
-      final backupPath = await createValidV5Backup('valid_for_sidecar.db');
+      final backupPath = await createValidV6Backup('valid_for_sidecar.db');
       final corruptedBytes = <int>[1, 2, 3, 4, 5];
       final journalBytes = <int>[9, 8, 7, 6];
       final walBytes = <int>[11, 22, 33];
@@ -920,7 +1071,7 @@ void main() {
 
     test('valid app.db with non-empty hot journal uses read-only byte copy '
         'without mutating hot journal before swap', () async {
-      final backupPath = await createValidV5Backup('valid_hot_journal.db');
+      final backupPath = await createValidV6Backup('valid_hot_journal.db');
       final originalDbBytes = File(dbPath).readAsBytesSync();
       final hotJournalBytes = <int>[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63];
       File('$dbPath-journal').writeAsBytesSync(hotJournalBytes);
@@ -943,7 +1094,7 @@ void main() {
     test('rollback when app.db did not exist before restore deletes swapped '
         'file instead of leaving unverified DB', () async {
       File(dbPath).deleteSync();
-      final backupPath = await createValidV5Backup('no_prior_db.db');
+      final backupPath = await createValidV6Backup('no_prior_db.db');
 
       final restorer = SqliteBackupRestorer(
         dbPath: dbPath,
@@ -973,7 +1124,7 @@ void main() {
 
     test('rejects restore when another process holds an exclusive OS lock on '
         'app.db', () async {
-      final backupPath = await createValidV5Backup('locked_target.db');
+      final backupPath = await createValidV6Backup('locked_target.db');
       const lockScript =
           'import fcntl, sys; '
           'f = open(sys.argv[1], "a+b"); '

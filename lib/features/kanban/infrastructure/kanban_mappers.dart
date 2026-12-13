@@ -6,6 +6,8 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
+import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
 import 'package:desks/features/kanban/domain/position.dart';
@@ -34,8 +36,22 @@ BoardList toDomainBoardList(db.BoardList row) {
   );
 }
 
+/// Maps a stored checklist item row to the domain entity.
+ChecklistItem toDomainChecklistItem(db.CardChecklistItemRow row) {
+  return ChecklistItem(
+    id: UniqueId.fromTrustedString(row.id),
+    cardId: UniqueId.fromTrustedString(row.cardId),
+    title: ChecklistItemTitle.fromTrustedString(row.title),
+    isCompleted: row.isCompleted,
+    position: Position.fromTrustedDouble(row.position),
+  );
+}
+
 /// Maps a stored card row to the domain entity.
-KanbanCard toDomainKanbanCard(db.Card row) {
+KanbanCard toDomainKanbanCard(
+  db.Card row, {
+  List<ChecklistItem> checklistItems = const <ChecklistItem>[],
+}) {
   final colorHex = row.colorHex;
   return KanbanCard(
     id: UniqueId.fromTrustedString(row.id),
@@ -45,5 +61,6 @@ KanbanCard toDomainKanbanCard(db.Card row) {
     position: Position.fromTrustedDouble(row.position),
     createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAt, isUtc: true),
     color: colorHex == null ? null : BoardColor.fromTrustedString(colorHex),
+    checklistItems: checklistItems,
   );
 }
