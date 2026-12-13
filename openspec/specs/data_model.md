@@ -30,6 +30,7 @@ erDiagram
         uuid board_id FK "CASCADE"
         string title
         float64 position "position > 0"
+        string color_hex "NULLABLE"
     }
 
     CARDS {
@@ -38,6 +39,7 @@ erDiagram
         string title
         text description "DEFAULT ''"
         float64 position "position > 0"
+        string color_hex "NULLABLE"
         int64 created_at "UTC ms"
     }
 
@@ -76,10 +78,11 @@ CREATE TABLE boards (
 CREATE INDEX idx_boards_owner_created ON boards (owner_id, created_at DESC);
 
 CREATE TABLE board_lists (
-  id       VARCHAR(36) PRIMARY KEY,
-  board_id VARCHAR(36) NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
-  title    VARCHAR(100) NOT NULL,
-  position DOUBLE PRECISION NOT NULL CHECK (position > 0)
+  id        VARCHAR(36) PRIMARY KEY,
+  board_id  VARCHAR(36) NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  title     VARCHAR(100) NOT NULL,
+  position  DOUBLE PRECISION NOT NULL CHECK (position > 0),
+  color_hex CHAR(7) NULL
 );
 
 CREATE INDEX idx_lists_board_pos ON board_lists (board_id, position);
@@ -90,6 +93,7 @@ CREATE TABLE cards (
   title       VARCHAR(100) NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   position    DOUBLE PRECISION NOT NULL CHECK (position > 0),
+  color_hex   CHAR(7) NULL,
   created_at  BIGINT NOT NULL
 );
 

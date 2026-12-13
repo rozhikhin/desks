@@ -58,6 +58,10 @@
 * **Валидация:** `title` -> `emptyTitle` / `titleTooLong`.
 * **Действие:** обновить **только** `title` доски, где `id = boardId AND owner_id = ownerId`. `owner_id`, `color_hex` и `created_at` сохраняются. Если затронуто 0 строк -> `boardNotFound`.
 
+### `updateBoardColor(ownerId: UUID, boardId: UUID, colorHex: string) -> Unit | KanbanFailure`
+* **Валидация (до обращения к хранилищу):** `colorHex` строго входит в фиксированную палитру из 8 hex-цветов верхнего регистра (`boards.md`) -> иначе `invalidColor`.
+* **Действие:** обновить **только** `color_hex` доски, где `id = boardId AND owner_id = ownerId`. `owner_id`, `title` и `created_at` сохраняются. Если затронуто 0 строк -> `boardNotFound`.
+
 ### `deleteBoard(ownerId: UUID, boardId: UUID) -> Unit | KanbanFailure`
 * **Действие:** в одной транзакции физически удалить доску (`id = boardId AND owner_id = ownerId`) с каскадным удалением её колонок и карточек. Если доска не найдена / чужая -> `boardNotFound`.
 
@@ -83,7 +87,11 @@
 
 ### `renameList(ownerId: UUID, boardId: UUID, listId: UUID, title: string) -> Unit | KanbanFailure`
 * **Валидация:** `title` -> `emptyTitle` / `titleTooLong`.
-* **Действие:** обновить **только** `title` колонки `listId` на доске `boardId` (при проверке владения доской и колонкой). Позиция сохраняется.
+* **Действие:** обновить **только** `title` колонки `listId` на доске `boardId` (при проверке владения доской и колонкой). Позиция и `color_hex` сохраняются.
+
+### `updateListColor(ownerId: UUID, boardId: UUID, listId: UUID, colorHex: string?) -> Unit | KanbanFailure`
+* **Валидация (до обращения к хранилищу):** если `colorHex != null`, `colorHex` строго входит в фиксированную палитру из 8 hex-цветов верхнего регистра -> иначе `invalidColor`.
+* **Действие:** проверить владение `boardId` (`boardNotFound`) и принадлежность `listId` к `boardId` (`listNotFound`), обновить **только** `color_hex` колонки (`null` сбрасывает цвет). `title` и `position` сохраняются.
 
 ### `deleteList(ownerId: UUID, boardId: UUID, listId: UUID) -> Unit | KanbanFailure`
 * **Действие:** физически удалить колонку `listId` на доске `boardId` с каскадным удалением её карточек. Позиции соседних колонок не пересчитываются.
@@ -106,7 +114,11 @@
 
 ### `updateCard(ownerId: UUID, boardId: UUID, cardId: UUID, title: string, description: string) -> Unit | KanbanFailure`
 * **Валидация:** `title` -> `emptyTitle` / `titleTooLong`, затем `description` -> `descriptionTooLong`.
-* **Действие:** обновить **только** `title` и `description` карточки `cardId` на доске `boardId`. `list_id`, `position` и `created_at` не меняются.
+* **Действие:** обновить **только** `title` и `description` карточки `cardId` на доске `boardId`. `list_id`, `position`, `color_hex` и `created_at` не меняются.
+
+### `updateCardColor(ownerId: UUID, boardId: UUID, cardId: UUID, colorHex: string?) -> Unit | KanbanFailure`
+* **Валидация (до обращения к хранилищу):** если `colorHex != null`, `colorHex` строго входит в фиксированную палитру из 8 hex-цветов верхнего регистра -> иначе `invalidColor`.
+* **Действие:** проверить владение `boardId` (`boardNotFound`) и принадлежность `cardId` к доске `boardId` (`cardNotFound`), обновить **только** `color_hex` карточки (`null` сбрасывает цвет). `list_id`, `title`, `description`, `position` и `created_at` не меняются.
 
 ### `deleteCard(ownerId: UUID, boardId: UUID, cardId: UUID) -> Unit | KanbanFailure`
 * **Действие:** физически удалить карточку `cardId` на доске `boardId`. Позиции остальных карточек колонки не пересчитываются.
