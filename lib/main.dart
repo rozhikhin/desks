@@ -8,6 +8,7 @@ import 'package:desks/core/database/database_bootstrap.dart';
 import 'package:desks/core/di/injection.dart';
 import 'package:desks/core/logging/app_logger.dart';
 import 'package:desks/core/platform/desktop_platform_channel.dart';
+import 'package:desks/core/theme/app_theme.dart';
 import 'package:desks/features/auth/infrastructure/session_storage.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:desks/features/auth/presentation/bloc/auth_event.dart';
@@ -19,6 +20,7 @@ import 'package:path_provider/path_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppTheme.registerLicenses();
   final logger = AppLogger.forPlatform();
   FlutterError.onError = (details) {
     logger.error('Uncaught FlutterError', details.exception, details.stack);

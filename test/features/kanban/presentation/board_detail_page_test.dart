@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/theme/app_theme.dart';
 import 'package:desks/features/auth/application/auth_service.dart';
 import 'package:desks/features/auth/domain/email_address.dart';
 import 'package:desks/features/auth/domain/user.dart';
@@ -2632,6 +2633,62 @@ void main() {
         expect(controller.offset, settled);
       },
     );
+
+    testWidgets(
+      'openspec/changes/golos-text-typography.md — BoardDetailPage AppBar '
+      'title uses GolosText and contrasting foregroundColor on colored boards',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+
+        await harness.pump(tester, theme: AppTheme.light());
+        await harness.show(
+          tester,
+          BoardDetail(
+            board: Board(
+              id: const UniqueId.fromTrustedString(_boardId),
+              ownerId: const UniqueId.fromTrustedString(_userId),
+              title: BoardTitle.fromTrustedString('Синяя доска'),
+              color: BoardColor.fromTrustedString('#0079BF'),
+              createdAt: DateTime.utc(2026, 12, 5, 12),
+            ),
+            lists: const <BoardListWithCards>[],
+          ),
+        );
+
+        final darkTitleStyle = DefaultTextStyle.of(
+          tester.element(find.text('Синяя доска')),
+        ).style;
+        expect(darkTitleStyle.color, Colors.white);
+        expect(darkTitleStyle.fontFamily, 'GolosText');
+        expect(darkTitleStyle.fontSize, 19);
+        expect(darkTitleStyle.fontWeight, FontWeight.w600);
+        expect(darkTitleStyle.letterSpacing, -0.2);
+
+        await harness.show(
+          tester,
+          BoardDetail(
+            board: Board(
+              id: const UniqueId.fromTrustedString(_boardId),
+              ownerId: const UniqueId.fromTrustedString(_userId),
+              title: BoardTitle.fromTrustedString('Лаймовая доска'),
+              color: BoardColor.fromTrustedString('#4BBF6B'),
+              createdAt: DateTime.utc(2026, 12, 5, 12),
+            ),
+            lists: const <BoardListWithCards>[],
+          ),
+        );
+
+        final lightTitleStyle = DefaultTextStyle.of(
+          tester.element(find.text('Лаймовая доска')),
+        ).style;
+        expect(lightTitleStyle.color, Colors.black);
+        expect(lightTitleStyle.fontFamily, 'GolosText');
+        expect(lightTitleStyle.fontSize, 19);
+        expect(lightTitleStyle.fontWeight, FontWeight.w600);
+        expect(lightTitleStyle.letterSpacing, -0.2);
+      },
+    );
   });
 }
 
@@ -3130,7 +3187,7 @@ final class _DetailHarness {
   late final AuthBloc authBloc;
   late final GoRouter router;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {ThemeData? theme}) async {
     await tester.pumpWidget(
       MultiRepositoryProvider(
         providers: [
@@ -3140,7 +3197,7 @@ final class _DetailHarness {
         ],
         child: BlocProvider<AuthBloc>.value(
           value: authBloc,
-          child: MaterialApp.router(routerConfig: router),
+          child: MaterialApp.router(theme: theme, routerConfig: router),
         ),
       ),
     );

@@ -47,6 +47,7 @@ openspec/
 
 * **Фреймворк:** Flutter (`>=3.50.0 <4.0.0`) с поддержкой Linux desktop, Dart 3, Null Safety.
 * **Локализация:** SDK-зависимость `flutter_localizations` с `Locale('ru')` и делегатами Material/Widgets/Cupertino в `MaterialApp.router`.
+* **Типографика и шрифт:** локально встроенный статический шрифт **Golos Text** (`assets/fonts/GolosText-{Regular,Medium,SemiBold,Bold}.ttf`, `en` + `ru`, лицензия SIL OFL 1.1 в `assets/fonts/OFL-GolosText.txt`, регистрация в `pubspec.yaml` и `LicenseRegistry`, без `google_fonts`) и откалиброванная десктопная иерархия в `AppTheme.light()`.
 * **Linux-идентификаторы и пути:** заданы в `openspec/platforms/linux_flutter.md` (`ru.itwk.desks` / `.dev`, `BINARY_NAME = desks`, каталоги XDG Data/State и ключ GNOME Keyring).
 * **База данных:** `drift` (с нативным `libsqlite3.so` из Native Assets hook `sqlite3`), путь через `path_provider` (`<applicationSupport>/app.db`) и `path`.
 * **State management:** `flutter_bloc` + `bloc_concurrency` (`sequential()` для последовательной обработки перемещений в `BoardDetailBloc`) + `bloc_test`.
@@ -139,6 +140,8 @@ openspec/
 ### Структура папок
 
 ```text
+assets/
+└── fonts/                     # GolosText-{Regular,Medium,SemiBold,Bold}.ttf (static) + OFL-GolosText.txt
 lib/
 ├── main.dart
 ├── app.dart                   # DesksApp (AppReloadHost, MultiRepositoryProvider, AuthBloc, MaterialApp.router)
@@ -150,7 +153,7 @@ lib/
 │   ├── logging/               # AppLogger (ротация в XDG state и редактирование секретов)
 │   ├── platform/              # IExternalUrlLauncher, IDirectoryPicker, IBackupFilePicker, MethodChannelDesktopPlatform
 │   ├── router/                # GoRouter, редирект по AuthBloc, fallback неизвестных маршрутов
-│   └── theme/
+│   └── theme/                 # AppTheme.light() (GolosText, десктопная типографика) и registerLicenses()
 ├── features/
 │   ├── auth/
 │   │   ├── domain/

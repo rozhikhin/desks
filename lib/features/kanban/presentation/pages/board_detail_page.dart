@@ -125,10 +125,15 @@ class _BoardDetailScaffold extends StatelessWidget {
         final foreground = background == null
             ? null
             : foregroundOnBoardColor(background);
+        final titleTextStyle = foreground == null
+            ? null
+            : Theme.of(context).appBarTheme.titleTextStyle
+                  ?.copyWith(color: foreground);
         return Scaffold(
           appBar: AppBar(
             backgroundColor: background,
             foregroundColor: foreground,
+            titleTextStyle: titleTextStyle,
             leading: IconButton(
               tooltip: 'К доскам',
               onPressed: () => context.go('/boards'),

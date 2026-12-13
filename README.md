@@ -1,6 +1,6 @@
 # Desks (Ubuntu Desktop / Flutter)
 
-Локальный офлайн-канбан для Ubuntu 22.04 / 24.04 LTS (x64) на Flutter с локальной базой SQLite (`drift`) и хранением сессии в GNOME Keyring (`flutter_secure_storage`).
+Локальный офлайн-канбан для Ubuntu 22.04 / 24.04 LTS (x64) на Flutter с локальной базой SQLite (`drift`), хранением сессии в GNOME Keyring (`flutter_secure_storage`) и встроенным офлайн-шрифтом **Golos Text** (кириллица и латиница).
 
 ## Документация
 
@@ -64,7 +64,7 @@ flutter run -d linux
 Полная проверка перед слиянием в `main`:
 
 ```bash
-dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test
+dart format --output=none --set-exit-if-changed --line-length 80 lib test integration_test tool
 dart analyze
 flutter test --coverage
 dbus-run-session -- flutter test -d linux integration_test/

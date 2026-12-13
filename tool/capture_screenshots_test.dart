@@ -92,6 +92,25 @@ final class _InMemorySessionStorage implements ISessionStorage {
 }
 
 Future<void> _loadRealFonts() async {
+  final golosLoader = FontLoader('GolosText');
+  const golosFontPaths = <String>[
+    'assets/fonts/GolosText-Regular.ttf',
+    'assets/fonts/GolosText-Medium.ttf',
+    'assets/fonts/GolosText-SemiBold.ttf',
+    'assets/fonts/GolosText-Bold.ttf',
+  ];
+  for (final fontPath in golosFontPaths) {
+    final file = File(fontPath);
+    if (!file.existsSync()) {
+      throw StateError('Missing bundled font asset: $fontPath');
+    }
+    final bytes = await file.readAsBytes();
+    golosLoader.addFont(
+      Future<ByteData>.syncValue(ByteData.sublistView(bytes)),
+    );
+  }
+  await golosLoader.load();
+
   final robotoLoader = FontLoader('Roboto');
   final textFontPaths = <String>[
     '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
@@ -415,7 +434,7 @@ void main() {
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listDone.id,
-      title: 'Собрать пакет desks_1.3.0_amd64.deb',
+      title: 'Собрать пакет desks_1.3.1_amd64.deb',
       description:
           'Проверить установку через apt, ярлык в меню приложений и '
           'контрольную сумму .sha256.',
