@@ -41,7 +41,7 @@ final class UserPreferencesCubit extends Cubit<UserPreferencesState> {
       return;
     }
     _sub = _service.watchPreferences(_userId).listen((either) {
-      if (isClosed) {
+      if (isClosed || state.isSaving) {
         return;
       }
       either.match(

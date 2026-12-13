@@ -182,6 +182,25 @@ void main() {
       expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
       expect(find.text('Старая'), findsOneWidget);
     });
+
+    testWidgets(
+      'ошибка настроек показывается на /boards, не скрывая доски пользователя',
+      (tester) async {
+        final harness = _BoardsHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showBoards(tester, [_sampleBoard()]);
+
+        harness.preferences.add(const Left(SettingsFailure.databaseFailure()));
+        await tester.pump();
+
+        expect(
+          find.text('Не удалось сохранить или прочитать настройки'),
+          findsOneWidget,
+        );
+        expect(find.text('Старая'), findsOneWidget);
+      },
+    );
   });
 
   group('openspec/specs/kanban/boards.md — Requirement: Создание', () {

@@ -1,3 +1,4 @@
+import 'package:desks/core/streams/paired_streams.dart';
 import 'package:desks/features/kanban/application/today_board_service.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/today_board.dart';
@@ -30,71 +31,52 @@ final class TodayBoardBloc extends Bloc<TodayBoardEvent, TodayBoardState> {
     }
     _watching = true;
 
-    var boardLoaded = false;
-    var prefsLoaded = false;
-    var latestDisabled = false;
-    TodayBoard? latestBoard;
-    KanbanFailure? latestFailure;
-
-    return Future.wait<void>([
-      emit.onEach<Either<KanbanFailure, TodayBoard>>(
+    return emit.forEach<
+      PairedStreamUpdate<
+        Either<KanbanFailure, TodayBoard>,
+        Either<SettingsFailure, UserPreferences>
+      >
+    >(
+      watchPairedStreams(
         _todayBoardService.watchTodayBoard(event.ownerId),
-        onData: (snapshot) {
-          boardLoaded = true;
-          snapshot.match(
-            (failure) {
-              latestFailure = failure;
-            },
-            (board) {
-              latestBoard = board;
-              latestFailure = null;
-            },
-          );
-          if (!prefsLoaded) {
-            return;
-          }
-          emit(
-            state.copyWith(
-              isLoading: false,
-              isDisabled: latestDisabled,
-              board: latestBoard,
-              loadFailure: latestFailure,
-            ),
-          );
-        },
-      ),
-      emit.onEach<Either<SettingsFailure, UserPreferences>>(
         _preferencesService.watchPreferences(event.ownerId),
-        onData: (either) {
-          prefsLoaded = true;
-          latestDisabled = either.match(
-            (_) => true,
-            (prefs) => !prefs.showTodayBoard,
-          );
-          if (latestDisabled) {
-            emit(
-              state.copyWith(
-                isLoading: false,
-                isDisabled: true,
-                board: latestBoard,
-                loadFailure: latestFailure,
-              ),
-            );
-            return;
-          }
-          if (!boardLoaded) {
-            return;
-          }
-          emit(
-            state.copyWith(
-              isLoading: false,
-              isDisabled: false,
-              board: latestBoard,
-              loadFailure: latestFailure,
-            ),
-          );
-        },
+        emitSecondEarly: (either) =>
+            either.match((_) => true, (prefs) => !prefs.showTodayBoard),
       ),
-    ]);
+      onData: (update) => switch (update) {
+        PairedInitial(:final first, :final second) => _applyPreferences(
+          _applyBoard(state, first),
+          second,
+        ),
+        PairedFirstUpdate(:final value) => _applyBoard(state, value),
+        PairedSecondUpdate(:final value) => _applyPreferences(state, value),
+      },
+    );
+  }
+
+  TodayBoardState _applyBoard(
+    TodayBoardState current,
+    Either<KanbanFailure, TodayBoard> snapshot,
+  ) {
+    return snapshot.match(
+      (failure) => current.copyWith(isLoading: false, loadFailure: failure),
+      (board) =>
+          current.copyWith(isLoading: false, board: board, loadFailure: null),
+    );
+  }
+
+  TodayBoardState _applyPreferences(
+    TodayBoardState current,
+    Either<SettingsFailure, UserPreferences> either,
+  ) {
+    return either.match(
+      (failure) =>
+          current.copyWith(isLoading: false, preferencesFailure: failure),
+      (prefs) => current.copyWith(
+        isLoading: false,
+        isDisabled: !prefs.showTodayBoard,
+        preferencesFailure: null,
+      ),
+    );
   }
 }

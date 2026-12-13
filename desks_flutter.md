@@ -98,7 +98,7 @@ openspec/
 * `logout()` -> `Future<Either<AuthFailure, Unit>>`
 * `dispose()` -> `Future<void>` (закрывает `sessionChanges` при сбросе DI)
 
-`BoardsService`:
+`BoardsService` + `UserPreferencesService` / `TodayBoardService` (в `BoardsBloc` и `TodayBoardBloc` потоки объединяются через чистый хелпер `watchPairedStreams`, а ошибка чтения настроек отображается в UI через `SettingsFailure` без молчаливого редиректа с `/boards/today`); в `KanbanDao.watchTodaySnapshot` предварительно отбираются колонки по `TodayBoardRules.isInProgressListTitle` и читаются только их карточки (`findCardsByListIds`):
 
 * `watchBoards(UniqueId ownerId)` -> `Stream<Either<KanbanFailure, List<Board>>>` (возвращает только реальные пользовательские доски без виртуальной «Сегодня»)
 * `createBoard({required UniqueId ownerId, required String title, required String colorHex})` -> `Future<Either<KanbanFailure, Board>>` (вставляет в начало с `targetIndex = 0`)
@@ -166,6 +166,7 @@ lib/
 │   ├── logging/               # AppLogger (ротация в XDG state и редактирование секретов)
 │   ├── platform/              # IExternalUrlLauncher, IDirectoryPicker, IBackupFilePicker, MethodChannelDesktopPlatform
 │   ├── router/                # GoRouter, редирект по AuthBloc, /boards/today, fallback неизвестных маршрутов
+│   ├── streams/               # watchPairedStreams (синхронизация первого снимка двух потоков для BLoC)
 │   └── theme/                 # AppTheme.light() (GolosText, десктопная типографика) и registerLicenses()
 ├── features/
 │   ├── auth/

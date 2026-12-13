@@ -20,13 +20,6 @@ class UserPreferencesService {
     return _repository.watch(userId);
   }
 
-  /// Loads preferences for [userId].
-  Future<Either<SettingsFailure, UserPreferences>> loadPreferences(
-    UniqueId userId,
-  ) {
-    return _repository.load(userId);
-  }
-
   /// Persists the «Формировать список Сегодня» setting for [userId].
   Future<Either<SettingsFailure, Unit>> setShowTodayBoard({
     required UniqueId userId,

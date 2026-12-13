@@ -1,5 +1,6 @@
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/core/streams/paired_streams.dart';
 import 'package:desks/features/kanban/application/boards_service.dart';
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
@@ -14,9 +15,9 @@ import 'package:fpdart/fpdart.dart';
 /// Board list and DnD ordering coordinator for `/boards`.
 ///
 /// [BoardsStarted] stays on the default concurrent transformer so
-/// `emit.onEach` does not block reorder events. [BoardsReorderRequested] uses
-/// `sequential()`, so each calculation sees the board order left by the
-/// previous one.
+/// `emit.forEach` with [watchPairedStreams] does not block reorder events.
+/// [BoardsReorderRequested] uses `sequential()`, so each calculation sees the
+/// board order left by the previous one.
 final class BoardsBloc extends Bloc<BoardsEvent, BoardsState> {
   /// Collaborates with [BoardsService] and [UserPreferencesService].
   new(this._service, this._preferencesService) : super(const BoardsState()) {
@@ -41,74 +42,60 @@ final class BoardsBloc extends Bloc<BoardsEvent, BoardsState> {
     _watching = true;
     _ownerId = event.ownerId;
 
-    var boardsLoaded = false;
-    var prefsLoaded = false;
-    var latestBoards = state.boards;
-    KanbanFailure? latestLoadFailure;
-    var latestShowToday = state.showTodayBoard;
-
-    return Future.wait<void>([
-      emit.onEach<Either<KanbanFailure, List<Board>>>(
+    return emit.forEach<
+      PairedStreamUpdate<
+        Either<KanbanFailure, List<Board>>,
+        Either<SettingsFailure, UserPreferences>
+      >
+    >(
+      watchPairedStreams(
         _service.watchBoards(event.ownerId),
-        onData: (snapshot) {
-          boardsLoaded = true;
-          snapshot.match(
-            (failure) {
-              latestLoadFailure = failure;
-            },
-            (boards) {
-              latestLoadFailure = null;
-              if (_orderDepth > 0) {
-                _watchedDuringOrder = boards;
-              } else {
-                latestBoards = boards;
-              }
-            },
-          );
-          if (!prefsLoaded) {
-            return;
-          }
-          if (_orderDepth > 0) {
-            emit(
-              state.copyWith(
-                isLoading: false,
-                showTodayBoard: latestShowToday,
-                loadFailure: latestLoadFailure,
-              ),
-            );
-            return;
-          }
-          emit(
-            state.copyWith(
-              isLoading: false,
-              boards: latestBoards,
-              showTodayBoard: latestShowToday,
-              loadFailure: latestLoadFailure,
-            ),
-          );
-        },
-      ),
-      emit.onEach<Either<SettingsFailure, UserPreferences>>(
         _preferencesService.watchPreferences(event.ownerId),
-        onData: (either) {
-          prefsLoaded = true;
-          either.match((_) {}, (prefs) {
-            latestShowToday = prefs.showTodayBoard;
-          });
-          if (!boardsLoaded) {
-            return;
-          }
-          emit(
-            state.copyWith(
-              isLoading: false,
-              boards: state.isLoading ? latestBoards : state.boards,
-              showTodayBoard: latestShowToday,
-              loadFailure: latestLoadFailure,
-            ),
-          );
-        },
       ),
-    ]);
+      onData: (update) => switch (update) {
+        PairedInitial(:final first, :final second) => _applyPreferences(
+          _applyBoards(state, first),
+          second,
+        ),
+        PairedFirstUpdate(:final value) => _applyBoards(state, value),
+        PairedSecondUpdate(:final value) => _applyPreferences(state, value),
+      },
+    );
+  }
+
+  BoardsState _applyBoards(
+    BoardsState current,
+    Either<KanbanFailure, List<Board>> snapshot,
+  ) {
+    return snapshot.match(
+      (failure) => current.copyWith(isLoading: false, loadFailure: failure),
+      (boards) {
+        if (_orderDepth > 0) {
+          _watchedDuringOrder = boards;
+          return current.copyWith(isLoading: false, loadFailure: null);
+        }
+        return current.copyWith(
+          isLoading: false,
+          boards: boards,
+          loadFailure: null,
+        );
+      },
+    );
+  }
+
+  BoardsState _applyPreferences(
+    BoardsState current,
+    Either<SettingsFailure, UserPreferences> either,
+  ) {
+    return either.match(
+      (failure) =>
+          current.copyWith(isLoading: false, preferencesFailure: failure),
+      (prefs) => current.copyWith(
+        isLoading: false,
+        showTodayBoard: prefs.showTodayBoard,
+        preferencesFailure: null,
+      ),
+    );
   }
 
   void _onReorderFailureCleared(

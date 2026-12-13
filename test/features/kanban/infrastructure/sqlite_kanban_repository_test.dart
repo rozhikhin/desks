@@ -12,6 +12,7 @@ import 'package:desks/features/kanban/domain/card_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
+import 'package:desks/features/kanban/domain/today_board.dart';
 import 'package:desks/features/kanban/infrastructure/kanban_dao.dart';
 import 'package:desks/features/kanban/infrastructure/sqlite_kanban_repository.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -4347,6 +4348,38 @@ void main() {
 
       await repository.deleteBoard(ownerId: _owner, boardId: second.id);
       expect(_requireRight(await events.next()).isEmpty, isTrue);
+    });
+
+    test('KanbanDao.findCardsByListIds и watchTodaySnapshot не читают карточки '
+        'других колонок', () async {
+      final dao = database.kanbanDao;
+      expect(await dao.findCardsByListIds(const <String>[]), isEmpty);
+
+      final work = await _createBoard(colorHex: '#0079BF');
+      final todo = await _createList(boardId: work.id);
+      final inProgress = await _createList(boardId: work.id, title: 'В работе');
+      await _createCard(
+        boardId: work.id,
+        listId: todo.id,
+        title: 'Посторонняя задача',
+      );
+      await _createCard(
+        boardId: work.id,
+        listId: inProgress.id,
+        title: 'Целевая задача',
+      );
+
+      final subset = await dao.findCardsByListIds([inProgress.id.getOrCrash()]);
+      expect(subset.map((c) => c.title).toList(), ['Целевая задача']);
+
+      final snapshot = await dao
+          .watchTodaySnapshot(
+            _owner.getOrCrash(),
+            matchesListTitle: TodayBoardRules.isInProgressListTitle,
+          )
+          .first;
+      expect(snapshot.lists.map((l) => l.title).toList(), ['В работе']);
+      expect(snapshot.cards.map((c) => c.title).toList(), ['Целевая задача']);
     });
   });
 }

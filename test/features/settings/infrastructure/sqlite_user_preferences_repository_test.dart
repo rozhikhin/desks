@@ -40,12 +40,6 @@ void main() {
       test('Scenario: Настройка «Формировать список Сегодня» по умолчанию '
           'выключена — returns defaults when no row exists', () async {
         expect(
-          await repository.load(_user1),
-          const Right<SettingsFailure, UserPreferences>(
-            UserPreferences.defaults,
-          ),
-        );
-        expect(
           await repository.watch(_user1).first,
           const Right<SettingsFailure, UserPreferences>(
             UserPreferences.defaults,
@@ -79,13 +73,13 @@ void main() {
         );
 
         expect(
-          await repository.load(_user1),
+          await repository.watch(_user1).first,
           const Right<SettingsFailure, UserPreferences>(
             UserPreferences(showTodayBoard: true),
           ),
         );
         expect(
-          await repository.load(_user2),
+          await repository.watch(_user2).first,
           const Right<SettingsFailure, UserPreferences>(
             UserPreferences.defaults,
           ),
@@ -108,12 +102,6 @@ void main() {
         await database.customSelect('SELECT 1').get();
         await database.close();
 
-        expect(
-          await repository.load(_user1),
-          const Left<SettingsFailure, UserPreferences>(
-            SettingsFailure.databaseFailure(),
-          ),
-        );
         expect(
           await repository.setShowTodayBoard(userId: _user1, enabled: true),
           const Left<SettingsFailure, Unit>(SettingsFailure.databaseFailure()),

@@ -16,12 +16,15 @@ abstract final class TodayBoardRules {
   /// Canonical Russian title of columns aggregated into «Сегодня».
   static const String inProgressListTitle = 'В работе';
 
+  static final String _normalizedInProgressTitle = inProgressListTitle
+      .toLowerCase();
+
   /// Matches column titles equal to «В работе» case-insensitively after trim.
   ///
   /// Evaluated in Dart because SQLite `LOWER()` / `COLLATE NOCASE` only fold
   /// ASCII and do not fold Cyrillic characters.
   static bool isInProgressListTitle(String title) {
-    return title.trim().toLowerCase() == 'в работе';
+    return title.trim().toLowerCase() == _normalizedInProgressTitle;
   }
 }
 

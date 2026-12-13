@@ -19,6 +19,7 @@ import 'package:desks/features/kanban/presentation/widgets/create_board_dialog.d
 import 'package:desks/features/kanban/presentation/widgets/kanban_dialogs.dart';
 import 'package:desks/features/kanban/presentation/widgets/kanban_menu_items.dart';
 import 'package:desks/features/settings/application/user_preferences_service.dart';
+import 'package:desks/features/settings/presentation/settings_failure_mapper.dart';
 import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -86,6 +87,16 @@ class _BoardsView extends StatelessWidget {
           body: Column(
             children: [
               const _LogoutFailureText(),
+              if (state.preferencesFailure != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Text(
+                    mapSettingsFailureToMessage(state.preferencesFailure!),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
               if (state.loadFailure != null && state.boards.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),

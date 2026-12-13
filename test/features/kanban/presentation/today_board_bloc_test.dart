@@ -117,7 +117,33 @@ void main() {
     );
 
     blocTest<TodayBoardBloc, TodayBoardState>(
-      'ошибка настроек переводит в isDisabled: true',
+      'ошибка настроек сохраняет isDisabled, выставляет preferencesFailure и '
+      'очищается при восстановлении потока',
+      setUp: () {
+        when(() => preferencesService.watchPreferences(_ownerId)).thenAnswer(
+          (_) => Stream.fromIterable([
+            const Left(SettingsFailure.databaseFailure()),
+            const Right(UserPreferences(showTodayBoard: true)),
+          ]),
+        );
+        when(
+          () => todayService.watchTodayBoard(_ownerId),
+        ).thenAnswer((_) => Stream.value(const Right(TodayBoard(columns: []))));
+      },
+      build: () => TodayBoardBloc(todayService, preferencesService),
+      act: (bloc) => bloc.add(const TodayBoardEvent.started(_ownerId)),
+      expect: () => [
+        const TodayBoardState(
+          isLoading: false,
+          board: TodayBoard(columns: []),
+          preferencesFailure: SettingsFailure.databaseFailure(),
+        ),
+        const TodayBoardState(isLoading: false, board: TodayBoard(columns: [])),
+      ],
+    );
+
+    blocTest<TodayBoardBloc, TodayBoardState>(
+      'ошибка настроек до загрузки доски сразу снимает загрузку без редиректа',
       setUp: () {
         when(() => preferencesService.watchPreferences(_ownerId)).thenAnswer(
           (_) => Stream.value(const Left(SettingsFailure.databaseFailure())),
@@ -128,7 +154,51 @@ void main() {
       },
       build: () => TodayBoardBloc(todayService, preferencesService),
       act: (bloc) => bloc.add(const TodayBoardEvent.started(_ownerId)),
-      expect: () => [const TodayBoardState(isLoading: false, isDisabled: true)],
+      expect: () => [
+        const TodayBoardState(
+          isLoading: false,
+          preferencesFailure: SettingsFailure.databaseFailure(),
+        ),
+      ],
+    );
+
+    blocTest<TodayBoardBloc, TodayBoardState>(
+      'ошибка настроек после загрузки доски не меняет isDisabled и сохраняет '
+      'доску',
+      setUp: () {
+        when(() => preferencesService.watchPreferences(_ownerId)).thenAnswer(
+          (_) => Stream.fromIterable([
+            const Right(UserPreferences(showTodayBoard: true)),
+            const Left(SettingsFailure.databaseFailure()),
+          ]),
+        );
+        when(() => todayService.watchTodayBoard(_ownerId)).thenAnswer(
+          (_) => Stream.value(
+            Right(
+              TodayBoard(
+                columns: [TodayBoardColumn(board: _board, cards: const [])],
+              ),
+            ),
+          ),
+        );
+      },
+      build: () => TodayBoardBloc(todayService, preferencesService),
+      act: (bloc) => bloc.add(const TodayBoardEvent.started(_ownerId)),
+      expect: () => [
+        TodayBoardState(
+          isLoading: false,
+          board: TodayBoard(
+            columns: [TodayBoardColumn(board: _board, cards: const [])],
+          ),
+        ),
+        TodayBoardState(
+          isLoading: false,
+          board: TodayBoard(
+            columns: [TodayBoardColumn(board: _board, cards: const [])],
+          ),
+          preferencesFailure: const SettingsFailure.databaseFailure(),
+        ),
+      ],
     );
   });
 }

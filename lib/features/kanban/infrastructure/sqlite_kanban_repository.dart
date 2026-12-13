@@ -89,7 +89,10 @@ final class SqliteKanbanRepository implements IKanbanRepository {
   Stream<Either<KanbanFailure, TodayBoard>> watchTodayBoard(UniqueId ownerId) {
     return _guardStream(
       _kanbanDao
-          .watchTodaySnapshot(ownerId.getOrCrash())
+          .watchTodaySnapshot(
+            ownerId.getOrCrash(),
+            matchesListTitle: TodayBoardRules.isInProgressListTitle,
+          )
           .map(
             (snapshot) => Right<KanbanFailure, TodayBoard>(_toToday(snapshot)),
           ),

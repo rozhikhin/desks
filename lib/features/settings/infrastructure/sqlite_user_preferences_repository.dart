@@ -49,20 +49,6 @@ final class SqliteUserPreferencesRepository
   }
 
   @override
-  Future<Either<SettingsFailure, UserPreferences>> load(UniqueId userId) async {
-    try {
-      final row = await _settingsDao.loadUserSettings(userId.getOrCrash());
-      if (row == null) {
-        return const Right(UserPreferences.defaults);
-      }
-      return Right(UserPreferences(showTodayBoard: row.showTodayBoard));
-    } on Object catch (error, stackTrace) {
-      _logger.error('Failed to load user preferences', error, stackTrace);
-      return const Left(SettingsFailure.databaseFailure());
-    }
-  }
-
-  @override
   Future<Either<SettingsFailure, Unit>> setShowTodayBoard({
     required UniqueId userId,
     required bool enabled,

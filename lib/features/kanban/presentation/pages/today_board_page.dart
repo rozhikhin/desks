@@ -14,6 +14,7 @@ import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/card_preview_dialog.dart';
 import 'package:desks/features/kanban/presentation/widgets/today_board_columns.dart';
 import 'package:desks/features/settings/application/user_preferences_service.dart';
+import 'package:desks/features/settings/presentation/settings_failure_mapper.dart';
 import 'package:desks/features/settings/presentation/widgets/app_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -140,24 +141,38 @@ class _TodayBoardScaffold extends StatelessWidget {
             return const SizedBox.shrink();
           }
           final board = state.board;
-          if (state.isLoading && board == null && state.loadFailure == null) {
+          final loadFailure = state.loadFailure;
+          final preferencesFailure = state.preferencesFailure;
+          if (state.isLoading &&
+              board == null &&
+              loadFailure == null &&
+              preferencesFailure == null) {
             return const Center(child: CircularProgressIndicator());
           }
+          final failureMessages = <String>[
+            if (preferencesFailure != null)
+              mapSettingsFailureToMessage(preferencesFailure),
+            if (loadFailure != null) mapKanbanFailureToMessage(loadFailure),
+          ];
           if (board == null) {
-            final failure = state.loadFailure;
-            if (failure == null) {
+            if (failureMessages.isEmpty) {
               return const SizedBox.shrink();
             }
-            return Center(child: Text(mapKanbanFailureToMessage(failure)));
+            return Center(
+              child: Text(
+                failureMessages.join('\n'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            );
           }
-          final failure = state.loadFailure;
           return Column(
             children: [
-              if (failure != null)
+              if (failureMessages.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: Text(
-                    mapKanbanFailureToMessage(failure),
+                    failureMessages.join('\n'),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),

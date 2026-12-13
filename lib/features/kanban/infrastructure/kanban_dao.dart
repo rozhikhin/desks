@@ -208,20 +208,28 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     return query.get();
   }
 
-  /// Cards on boards owned by [ownerId], joined through `board_lists` and
-  /// `boards`, ordered `cards.position ASC, cards.id ASC`.
-  Future<List<Card>> findCardsByOwner(String ownerId) {
-    final query =
-        select(cards).join([
-            innerJoin(boardLists, boardLists.id.equalsExp(cards.listId)),
-            innerJoin(boards, boards.id.equalsExp(boardLists.boardId)),
-          ])
-          ..where(boards.ownerId.equals(ownerId))
-          ..orderBy([
-            OrderingTerm(expression: cards.position),
-            OrderingTerm(expression: cards.id),
-          ]);
-    return query.map((row) => row.readTable(cards)).get();
+  /// Cards belonging to any column in [listIds], `position ASC, id ASC`.
+  ///
+  /// Queries in chunks of 500 to stay comfortably under SQLite's bind-parameter
+  /// limit (`SQLITE_MAX_VARIABLE_NUMBER`).
+  Future<List<Card>> findCardsByListIds(List<String> listIds) async {
+    if (listIds.isEmpty) {
+      return const <Card>[];
+    }
+    const chunkSize = 500;
+    final result = <Card>[];
+    for (var start = 0; start < listIds.length; start += chunkSize) {
+      final end = (start + chunkSize).clamp(0, listIds.length);
+      final chunk = listIds.sublist(start, end);
+      final query = select(cards)
+        ..where((row) => row.listId.isIn(chunk))
+        ..orderBy([
+          (row) => OrderingTerm(expression: row.position),
+          (row) => OrderingTerm(expression: row.id),
+        ]);
+      result.addAll(await query.get());
+    }
+    return result;
   }
 
   /// Cards on [boardId], joined through `board_lists`.
@@ -346,30 +354,48 @@ class KanbanDao extends DatabaseAccessor<AppDatabase> with _$KanbanDaoMixin {
     );
   }
 
-  /// Reactive snapshot of all boards, columns, and cards owned by [ownerId].
-  Stream<KanbanTodaySnapshot> watchTodaySnapshot(String ownerId) {
+  /// Reactive snapshot of boards, matching columns, and their cards for
+  /// [ownerId].
+  ///
+  /// Only cards belonging to lists accepted by [matchesListTitle] are queried
+  /// from `cards`, avoiding loading unrelated cards across all user boards.
+  Stream<KanbanTodaySnapshot> watchTodaySnapshot(
+    String ownerId, {
+    required bool Function(String title) matchesListTitle,
+  }) {
     return customSelect(
       'SELECT 1',
       readsFrom: {boards, boardLists, cards},
     ).watch().asyncMap((_) {
-      return transaction(() => _readTodaySnapshot(ownerId));
+      return transaction(
+        () => _readTodaySnapshot(ownerId, matchesListTitle: matchesListTitle),
+      );
     });
   }
 
-  Future<KanbanTodaySnapshot> _readTodaySnapshot(String ownerId) async {
+  Future<KanbanTodaySnapshot> _readTodaySnapshot(
+    String ownerId, {
+    required bool Function(String title) matchesListTitle,
+  }) async {
     final ownerBoards = await findBoardsByOwner(ownerId);
     if (ownerBoards.isEmpty) {
       return KanbanTodaySnapshot.empty;
     }
     final ownerLists = await findListsByOwner(ownerId);
-    if (ownerLists.isEmpty) {
+    final activeLists = [
+      for (final list in ownerLists)
+        if (matchesListTitle(list.title)) list,
+    ];
+    if (activeLists.isEmpty) {
       return KanbanTodaySnapshot.empty;
     }
-    final ownerCards = await findCardsByOwner(ownerId);
+    final activeCards = await findCardsByListIds([
+      for (final list in activeLists) list.id,
+    ]);
     return KanbanTodaySnapshot(
       boards: ownerBoards,
-      lists: ownerLists,
-      cards: ownerCards,
+      lists: activeLists,
+      cards: activeCards,
     );
   }
 }

@@ -395,18 +395,31 @@ void main() {
     );
 
     blocTest<BoardsBloc, BoardsState>(
-      'ошибка watchPreferences не блокирует загрузку досок',
+      'ошибка watchPreferences выставляет preferencesFailure, не блокирует '
+      'загрузку досок и очищается при восстановлении',
       setUp: () {
         when(() => service.watchBoards(_ownerId))
             .thenAnswer((_) => Stream.value(Right([_board('A', id: _boardA)])));
         when(() => preferencesService.watchPreferences(_ownerId)).thenAnswer(
-          (_) => Stream.value(const Left(SettingsFailure.databaseFailure())),
+          (_) => Stream.fromIterable([
+            const Left(SettingsFailure.databaseFailure()),
+            const Right(UserPreferences(showTodayBoard: true)),
+          ]),
         );
       },
       build: () => BoardsBloc(service, preferencesService),
       act: (bloc) => bloc.add(const BoardsEvent.started(_ownerId)),
       expect: () => [
-        BoardsState(isLoading: false, boards: [_board('A', id: _boardA)]),
+        BoardsState(
+          isLoading: false,
+          boards: [_board('A', id: _boardA)],
+          preferencesFailure: const SettingsFailure.databaseFailure(),
+        ),
+        BoardsState(
+          isLoading: false,
+          boards: [_board('A', id: _boardA)],
+          showTodayBoard: true,
+        ),
       ],
     );
 

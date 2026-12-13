@@ -112,5 +112,47 @@ void main() {
         ),
       ],
     );
+
+    blocTest<UserPreferencesCubit, UserPreferencesState>(
+      'игнорирует события потока со старым значением пока идёт сохранение',
+      setUp: () {
+        final controller =
+            StreamController<Either<SettingsFailure, UserPreferences>>();
+        final gate = Completer<Either<SettingsFailure, Unit>>();
+        when(() => service.watchPreferences(_userId))
+            .thenAnswer((_) => controller.stream);
+        when(() => service.setShowTodayBoard(userId: _userId, enabled: true))
+            .thenAnswer((_) => gate.future);
+
+        Future<void>.delayed(Duration.zero, () async {
+          controller.add(const Right(UserPreferences.defaults));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          // Stale snapshot arrives while isSaving == true.
+          controller.add(const Right(UserPreferences.defaults));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          gate.complete(const Right(unit));
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          controller.add(const Right(UserPreferences(showTodayBoard: true)));
+          await controller.close();
+        });
+      },
+      build: () =>
+          UserPreferencesCubit(preferencesService: service, userId: _userId),
+      act: (cubit) async {
+        cubit.start();
+        await cubit.stream.first;
+        await cubit.toggleShowTodayBoard(true);
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      },
+      expect: () => [
+        const UserPreferencesState(isLoading: false),
+        const UserPreferencesState(
+          isLoading: false,
+          showTodayBoard: true,
+          isSaving: true,
+        ),
+        const UserPreferencesState(isLoading: false, showTodayBoard: true),
+      ],
+    );
   });
 }

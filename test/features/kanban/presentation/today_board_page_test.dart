@@ -232,6 +232,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('boards_root'), findsOneWidget);
     });
+
+    testWidgets(
+      'ошибка настроек показывает сообщение и не редиректит на /boards',
+      (tester) async {
+        final harness = _TodayHarness();
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.showToday(tester, const TodayBoard(columns: []));
+
+        harness.preferencesStream.add(
+          const Left(SettingsFailure.databaseFailure()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Не удалось сохранить или прочитать настройки'),
+          findsOneWidget,
+        );
+        expect(find.text('На сегодня нет задач в работе'), findsOneWidget);
+        expect(find.text('boards_root'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'ошибка настроек при старте показывает сообщение на пустом экране без '
+      'редиректа',
+      (tester) async {
+        final harness = _TodayHarness(emitInitialPreferences: false);
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+
+        harness.preferencesStream.add(
+          const Left(SettingsFailure.databaseFailure()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Не удалось сохранить или прочитать настройки'),
+          findsOneWidget,
+        );
+        expect(find.text('boards_root'), findsNothing);
+      },
+    );
   });
 }
 
@@ -270,7 +313,7 @@ KanbanCard _card({
 }
 
 final class _TodayHarness {
-  new({bool initialShowTodayBoard = true}) {
+  new({bool initialShowTodayBoard = true, bool emitInitialPreferences = true}) {
     authService = _MockAuthService();
     when(() => authService.sessionChanges)
         .thenAnswer((_) => const Stream<SessionChange>.empty());
@@ -282,9 +325,11 @@ final class _TodayHarness {
     preferencesStream =
         StreamController<Either<SettingsFailure, UserPreferences>>.broadcast(
           onListen: () {
-            preferencesStream.add(
-              Right(UserPreferences(showTodayBoard: initialShowTodayBoard)),
-            );
+            if (emitInitialPreferences) {
+              preferencesStream.add(
+                Right(UserPreferences(showTodayBoard: initialShowTodayBoard)),
+              );
+            }
           },
         );
     when(() => todayBoardService.watchTodayBoard(any()))

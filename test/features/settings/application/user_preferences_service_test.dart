@@ -24,31 +24,21 @@ void main() {
       service = UserPreferencesService(repository);
     });
 
-    test(
-      'delegates watchPreferences, loadPreferences, and setShowTodayBoard',
-      () async {
-        const prefs = UserPreferences(showTodayBoard: true);
-        when(() => repository.watch(_userId))
-            .thenAnswer((_) => Stream.value(const Right(prefs)));
-        when(() => repository.load(_userId))
-            .thenAnswer((_) async => const Right(prefs));
-        when(
-          () => repository.setShowTodayBoard(userId: _userId, enabled: false),
-        ).thenAnswer((_) async => const Right(unit));
+    test('delegates watchPreferences and setShowTodayBoard', () async {
+      const prefs = UserPreferences(showTodayBoard: true);
+      when(() => repository.watch(_userId))
+          .thenAnswer((_) => Stream.value(const Right(prefs)));
+      when(() => repository.setShowTodayBoard(userId: _userId, enabled: false))
+          .thenAnswer((_) async => const Right(unit));
 
-        expect(
-          await service.watchPreferences(_userId).first,
-          const Right<SettingsFailure, UserPreferences>(prefs),
-        );
-        expect(
-          await service.loadPreferences(_userId),
-          const Right<SettingsFailure, UserPreferences>(prefs),
-        );
-        expect(
-          await service.setShowTodayBoard(userId: _userId, enabled: false),
-          const Right<SettingsFailure, Unit>(unit),
-        );
-      },
-    );
+      expect(
+        await service.watchPreferences(_userId).first,
+        const Right<SettingsFailure, UserPreferences>(prefs),
+      );
+      expect(
+        await service.setShowTodayBoard(userId: _userId, enabled: false),
+        const Right<SettingsFailure, Unit>(unit),
+      );
+    });
   });
 }

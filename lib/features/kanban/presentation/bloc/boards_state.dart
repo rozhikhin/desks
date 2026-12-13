@@ -1,5 +1,6 @@
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/settings/domain/settings_failure.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'boards_state.freezed.dart';
@@ -16,5 +17,6 @@ sealed class BoardsState with _$BoardsState {
     @Default(false) bool showTodayBoard,
     KanbanFailure? loadFailure,
     KanbanFailure? reorderFailure,
+    SettingsFailure? preferencesFailure,
   }) = _BoardsState;
 }
