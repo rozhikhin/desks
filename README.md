@@ -37,7 +37,7 @@
 * [openspec/fixtures/](openspec/fixtures/) — кросс-стековые JSON-фикстуры для валидации и `ordering`.
 * [openspec/platforms/linux_flutter.md](openspec/platforms/linux_flutter.md) — профиль текущей десктопной платформы (Ubuntu / Flutter / SQLite / GNOME Keyring).
 * [openspec/platforms/web_symfony.md](openspec/platforms/web_symfony.md) — профиль целевой веб-платформы (PHP Symfony / Doctrine / PostgreSQL / Turbo).
-* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–6 (`T-01…T-31`) с командами проверки и шпаргалкой по сложным узлам.
+* [openspec/tasks.md](openspec/tasks.md) — разбивка Этапов 0–7 (`T-01…T-36`) с командами проверки и шпаргалкой по сложным узлам.
 * [openspec/changes/](openspec/changes/) — зафиксированные изменения контрактов (change proposals).
 * [openspec/roadmap.md](openspec/roadmap.md) — запланированные Post-MVP инициативы (не действующий контракт).
 * [desks_flutter.md](desks_flutter.md) — архитектура (DDD), контракты слоёв, схема БД, Style Guide, стратегия TDD и поэтапный план реализации (Этапы 0–4).
