@@ -120,7 +120,7 @@ def generate_architecture_diagram() -> Path:
             [
                 ("Маршруты (GoRouter)", "/splash, /login, /register,\n/boards, /boards/today,\n/boards/:boardId, /settings"),
                 ("State Management", "AuthBloc, BoardsBloc (seq),\nBoardDetailBloc, CardCheck-\nlistCubit, TodayBoardBloc"),
-                ("UI и маппинг ошибок", "Меню, EditCard (чек-лист),\nCardChecklistBadge, Card-\nTransfer/PreviewDialog"),
+                ("UI и маппинг ошибок", "Меню, Create/EditCard,\nCardChecklistSection,\nCardTransfer/PreviewDialog"),
             ],
         ),
         (
@@ -132,7 +132,7 @@ def generate_architecture_diagram() -> Path:
             "2. Application Layer (Use-Case Services)",
             [
                 ("AuthService", "register, login, logout,\ngetCurrentUser,\nsessionChanges"),
-                ("Kanban Services", "BoardsService, BoardDetail-\nService (+чеклисты, copy),\nTodayBoardService"),
+                ("Kanban Services", "BoardsService, BoardDetail-\nService (+чек-лист DnD),\nTodayBoardService"),
                 ("Settings Services", "BackupService (manual/start/\nrestore), UserPreferences-\nService (watch, setToday)"),
             ],
         ),
@@ -144,7 +144,7 @@ def generate_architecture_diagram() -> Path:
             "#166534",
             "3. Domain Layer (Pure Dart — без Flutter и SQLite; fpdart + freezed)",
             [
-                ("Entities & Aggregates", "User, Board, List, Card,\nChecklistItem/Progress,\nTodayBoard, Backup/Prefs"),
+                ("Entities & Aggregates", "User, Board, List, Card,\nChecklistItem/Draft/Progress,\nTodayBoard, Backup/Prefs"),
                 ("Value Objects & Policy", "UniqueId, Email, Password,\nTitles (+ChecklistItem),\nPosition, TodayBoardRules"),
                 ("Ports & Failures", "IAuth/IKanban/IUserPrefs/\nIBackup*, Auth/Kanban/\nBackup/SettingsFailure"),
             ],

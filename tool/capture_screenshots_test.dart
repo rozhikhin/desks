@@ -272,7 +272,7 @@ void main() {
     // 4. Create board dialog with full 8-color palette
     await tester.tap(find.text('Создайте первую доску'));
     await _settleFrames(tester);
-    await tester.enterText(find.byType(TextField).first, 'Релиз v1.6');
+    await tester.enterText(find.byType(TextField).first, 'Релиз v1.7');
     await _settleFrames(tester);
     expect(find.text('Создать доску'), findsOneWidget);
     await _capture(tester, boundaryKey, '04-create-board-dialog.png');
@@ -315,7 +315,7 @@ void main() {
     await pause();
     final b1 = (await boardsService.createBoard(
       ownerId: user.id,
-      title: 'Релиз v1.6',
+      title: 'Релиз v1.7',
       colorHex: '#0079BF',
     )).getOrElse((l) => throw StateError('$l'));
     await pause();
@@ -326,7 +326,7 @@ void main() {
     // 5. Populated boards grid (/boards)
     await _setSurface(tester, width: 1120, height: 640);
     await _settleFrames(tester, 10);
-    expect(find.text('Релиз v1.6'), findsOneWidget);
+    expect(find.text('Релиз v1.7'), findsOneWidget);
     await _capture(tester, boundaryKey, '05-boards-grid.png');
 
     // 6. Empty board (/boards/:boardId)
@@ -485,7 +485,7 @@ void main() {
       ownerId: user.id,
       boardId: primaryBoard.id,
       listId: listDone.id,
-      title: 'Собрать пакет desks_1.6.0_amd64.deb',
+      title: 'Собрать пакет desks_1.7.0_amd64.deb',
       description:
           'Проверить установку через apt, ярлык в меню приложений и '
           'контрольную сумму .sha256.',
@@ -532,7 +532,8 @@ void main() {
     expect(find.text('Готово'), findsOneWidget);
     await _capture(tester, boundaryKey, '07-board-kanban.png');
 
-    // 8. Create card dialog
+    // 8. Create card dialog (with immediate checklist creation)
+    await _setSurface(tester, width: 1180, height: 740);
     await tester.tap(find.text('Добавить карточку').first);
     await _settleFrames(tester);
     final createFields = find.byType(TextField);
@@ -543,7 +544,26 @@ void main() {
       'Хранить последние 5 копий в выбранной папке.',
     );
     await _settleFrames(tester);
+    for (final draftItem in <String>[
+      'Выбрать каталог резервных копий',
+      'Включить автобэкап при запуске',
+      'Проверить восстановление из копии',
+    ]) {
+      await tester.enterText(
+        find.byKey(const Key('checklist-add-field')),
+        draftItem,
+      );
+      await tester.tap(find.byKey(const Key('checklist-add-button')));
+      await _settleFrames(tester);
+    }
+    await tester.tap(
+      find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Checkbox))
+          .first,
+    );
+    await _settleFrames(tester);
     expect(find.text('Новая карточка'), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
     await _capture(tester, boundaryKey, '08-create-card-dialog.png');
 
     await tester.tap(find.text('Отмена'));
@@ -773,7 +793,7 @@ void main() {
       find.byKey(const ValueKey<String>('today-board-tile')),
       findsOneWidget,
     );
-    expect(find.text('Релиз v1.6'), findsOneWidget);
+    expect(find.text('Релиз v1.7'), findsOneWidget);
     await _capture(tester, boundaryKey, '24-boards-with-today.png');
 
     // 16d. Virtual «Сегодня» board screen (/boards/today)
@@ -781,7 +801,7 @@ void main() {
     sl<GoRouter>().go('/boards/today');
     await _settleFrames(tester, 10);
     expect(find.text('Сегодня'), findsOneWidget);
-    expect(find.text('Релиз v1.6'), findsOneWidget);
+    expect(find.text('Релиз v1.7'), findsOneWidget);
     expect(find.text('Домашние дела'), findsOneWidget);
     expect(find.text('Книги и обучение'), findsOneWidget);
     expect(find.byTooltip('Действия с карточкой'), findsNothing);
