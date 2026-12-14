@@ -123,14 +123,16 @@
   3. Вычислить новую позицию (и при зазоре `< 0.001` — перенумерацию соседей с шагом `1024.0`, затем пересчёт новой позиции).
   4. Записать обновлённые позиции. При любом сбое транзакция целиком откатывается.
 
-### `createCard(ownerId: UUID, boardId: UUID, listId: UUID, title: string, description: string) -> KanbanCard | KanbanFailure`
+### `createCard(ownerId: UUID, boardId: UUID, listId: UUID, title: string, description: string, checklistItems: List<{title: string, isCompleted: bool}> = []) -> KanbanCard | KanbanFailure`
 * **Валидация (порядок до обращения к хранилищу):**
-  1. `title` -> `emptyTitle` / `titleTooLong` (ошибка заголовка выигрывает у слишком длинного описания).
+  1. `title` -> `emptyTitle` / `titleTooLong` (ошибка заголовка выигрывает у слишком длинного описания и ошибок чек-листа).
   2. `description` после `trim` длиной `0..2000` (внутренние переводы строк сохраняются) -> иначе `descriptionTooLong`.
+  3. Каждый элемент `checklistItems` по порядку: `item.title` после `trim` длиной `1..200` -> иначе `emptyChecklistItemTitle` / `checklistItemTitleTooLong`.
 * **Действие (одна ACID-транзакция):**
   1. Проверить владение `boardId` и принадлежность `listId` к `boardId`.
   2. Прочитать актуальные позиции карточек в `listId` (`ORDER BY position ASC, id ASC`), рассчитать `append` (с перенумерацией при зазоре `< 0.001`).
   3. Вставить карточку (`id`: UUID v4, `list_id: listId`, `title`, `description`, `position`, `created_at`: UTC мс).
+  4. Для каждого элемента `checklistItems` (с индексом `i = 0..n-1`) в той же транзакции вставить строку `card_checklist_items` (`id`: новый UUID v4, `card_id`: созданный `id` карточки, нормализованный `title`, `is_completed`: `item.isCompleted`, `position`: `1024.0 * (i + 1)`).
 
 ### `updateCard(ownerId: UUID, boardId: UUID, cardId: UUID, title: string, description: string) -> Unit | KanbanFailure`
 * **Валидация:** `title` -> `emptyTitle` / `titleTooLong`, затем `description` -> `descriptionTooLong`.
@@ -186,6 +188,12 @@
 * **Действие (одна ACID-транзакция):**
   1. Проверить `boardId` (`boardNotFound`), `cardId` на доске (`cardNotFound`) и `itemId` на карточке (`checklistItemNotFound`).
   2. Физически удалить пункт `itemId`. Позиции оставшихся пунктов чек-листа не пересчитываются.
+
+### `reorderChecklistItems(ownerId: UUID, boardId: UUID, cardId: UUID, itemId: UUID, targetIndex: int) -> Unit | KanbanFailure`
+* **Действие (одна ACID-транзакция):**
+  1. Проверить `boardId` (`boardNotFound`), `cardId` на доске (`cardNotFound`) и `itemId` на карточке (`checklistItemNotFound`).
+  2. Прочитать актуальные пункты `card_checklist_items` для `cardId` (`ORDER BY position ASC, id ASC`). Если `targetIndex == sourceIndex` -> вернуть `Unit` без записи в БД (no-op).
+  3. Исключить `itemId`, проверить `0 <= targetIndex <= neighbors.length` (выход за диапазон отклоняется с откатом транзакции), вычислить новую позицию через [ordering.md](kanban/ordering.md) (с перенумерацией соседей при зазоре `< 0.001`) и записать обновлённые позиции.
 
 ---
 

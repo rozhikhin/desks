@@ -418,6 +418,81 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2/2'), findsOneWidget);
     });
+
+    testWidgets('CardPreviewDialog ограничивает ширину <= 50% экрана при '
+        'длинном заголовке, переносит слова и остаётся read-only с '
+        'компактными строками чек-листа', (tester) async {
+      final harness = _TodayHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+
+      final work = _board(
+        id: _boardWorkId,
+        title: 'Очень длинное название доски для проверки переноса',
+        colorHex: '#0079BF',
+        position: 1024,
+      );
+      final longTitle = 'А' * 100;
+      final longItem1 = 'Первый пункт ${'слово ' * 15}';
+      final longItem2 = 'Второй_${'x' * 80}';
+      final card = _card(
+        id: _card1Id,
+        listId: _listWorkId,
+        title: longTitle,
+        description: 'Очень длинное описание ${'текст ' * 20}',
+        checklistItems: [
+          _checklistItem(
+            '123e4567-e89b-42d3-a456-426614174201',
+            _card1Id,
+            longItem1,
+            isCompleted: true,
+            position: 1024,
+          ),
+          _checklistItem(
+            '123e4567-e89b-42d3-a456-426614174202',
+            _card1Id,
+            longItem2,
+            isCompleted: false,
+            position: 2048,
+          ),
+        ],
+      );
+
+      await harness.showToday(
+        tester,
+        TodayBoard(
+          columns: [
+            TodayBoardColumn(board: work, cards: [card]),
+          ],
+        ),
+      );
+
+      for (final width in const [800.0, 1280.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 800));
+        await tester.pump();
+        await tester.tap(find.text(longTitle));
+        await tester.pumpAndSettle();
+
+        final dialogSize = tester.getSize(
+          find
+              .descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(dialogSize.width, lessThanOrEqualTo(width * 0.5 + 0.1));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Draggable<Object>), findsNothing);
+        expect(find.byIcon(Icons.drag_indicator), findsNothing);
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+
+        await tester.tap(find.text('Закрыть'));
+        await tester.pumpAndSettle();
+      }
+      await tester.binding.setSurfaceSize(null);
+    });
   });
 }
 

@@ -14,10 +14,14 @@ import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/domain/list_title.dart';
 import 'package:fpdart/fpdart.dart';
 
+/// Unvalidated checklist item input when creating a new card.
+typedef ChecklistItemInput = ({String title, bool isCompleted});
+
 /// Open-board reads and column and card changes.
 ///
 /// Not `final`: presentation tests implement it with mocktail.
-/// Every operation is implemented, including [reorderLists] and [moveCard].
+/// Every operation is implemented, including [reorderLists], [moveCard], and
+/// [reorderChecklistItems].
 class BoardDetailService {
   /// The only collaborator is [IKanbanRepository].
   new(this._repository);
@@ -153,19 +157,19 @@ class BoardDetailService {
     );
   }
 
-  /// Validates [title], then [description], then
-  /// [IKanbanRepository.createCard].
+  /// Validates [title], then [description], then each entry in
+  /// [checklistItems], then [IKanbanRepository.createCard].
   ///
-  /// Title failures win over a description that is also too long.
-  /// [ValueFailure.exceedingLength] on the description is
-  /// [KanbanFailure.descriptionTooLong]. Validation failures return
-  /// without calling the repository.
+  /// Title failures win over a description or checklist item that is invalid;
+  /// description failures win over invalid checklist items. Validation
+  /// failures return without calling the repository.
   Future<Either<KanbanFailure, KanbanCard>> createCard({
     required UniqueId ownerId,
     required UniqueId boardId,
     required UniqueId listId,
     required String title,
     required String description,
+    List<ChecklistItemInput> checklistItems = const <ChecklistItemInput>[],
   }) {
     final cardTitle = CardTitle(title);
     final titleFailure = failureForTitle(cardTitle.value);
@@ -183,12 +187,27 @@ class BoardDetailService {
       );
     }
 
+    final drafts = <ChecklistItemDraft>[];
+    for (final item in checklistItems) {
+      final itemTitle = ChecklistItemTitle(item.title);
+      final itemFailure = failureForChecklistItemTitle(itemTitle.value);
+      if (itemFailure != null) {
+        return Future<Either<KanbanFailure, KanbanCard>>.syncValue(
+          Left(itemFailure),
+        );
+      }
+      drafts.add(
+        ChecklistItemDraft(title: itemTitle, isCompleted: item.isCompleted),
+      );
+    }
+
     return _repository.createCard(
       ownerId: ownerId,
       boardId: boardId,
       listId: listId,
       title: cardTitle,
       description: cardDescription,
+      checklistItems: drafts,
     );
   }
 
@@ -403,6 +422,25 @@ class BoardDetailService {
       boardId: boardId,
       cardId: cardId,
       itemId: itemId,
+    );
+  }
+
+  /// Forwards [IKanbanRepository.reorderChecklistItems].
+  ///
+  /// [targetIndex] is the insertion index among the other checklist items.
+  Future<Either<KanbanFailure, Unit>> reorderChecklistItems({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required int targetIndex,
+  }) {
+    return _repository.reorderChecklistItems(
+      ownerId: ownerId,
+      boardId: boardId,
+      cardId: cardId,
+      itemId: itemId,
+      targetIndex: targetIndex,
     );
   }
 }

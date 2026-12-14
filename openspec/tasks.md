@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (54 / 54)
+## Прогресс (59 / 59)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -69,6 +69,11 @@
 - [x] `T-52` — Presentation (`CardChecklistBadge`, `CardChecklistCubit`, `EditCardDialog`, `CardPreviewDialog`, `BoardDetailPage`) и widget-тесты
 - [x] `T-53` — Сквозной E2E `integration_test` для вложенных чек-листов (`v1.6.0`)
 - [x] `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
+- [x] `T-55` — Change proposal и синхронизация OpenSpec для чек-листов при создании карточки, DnD пунктов, компактного шага и макета диалогов (`v1.7.0`)
+- [x] `T-56` — Версия `1.7.0+11`, Domain, Infrastructure и Application (`ChecklistItemDraft`, атомарный `createCard` с чек-листом, `reorderChecklistItems`)
+- [x] `T-57` — Presentation (`CardChecklistSection`, `CardChecklistCubit.draft()` / `reorderItem`, `CreateCardDialog`, `EditCardDialog`, `CardPreviewDialog`, `cardDialogMaxWidth` ≤ 50%, автоперенос слов) и widget-тесты
+- [x] `T-58` — Сквозной E2E `integration_test` для создания с чек-листом, DnD пунктов и ширины диалога (`v1.7.0`)
+- [x] `T-59` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.7.0`
 
 ---
 
@@ -480,4 +485,23 @@
 * **Сделать:** добавить сквозной сценарий в `integration_test/app_test.dart` (создание карточки, добавление/отметка/снятие/редактирование/удаление пунктов, проверка `TextDecoration.lineThrough` и прогресса на плитке и в диалоге на лету, `/boards/today` и read-only превью, копирование и перенос карточки, перезапуск приложения).
 
 ### `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
+* **Сделать:** обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` и выполнить `./tool/build_docs.sh --with-screenshots`.
+
+---
+
+## Этап 11. Чек-лист при создании карточки, DnD пунктов и макет диалогов (`v1.7.0`)
+
+### `T-55` — Change proposal и синхронизация OpenSpec (`v1.7.0`)
+* **Сделать:** оформить `openspec/changes/checklist-create-reorder-and-dialog-layout.md` и синхронизировать `openspec/specs/{use_cases}.md`, `openspec/specs/kanban/{cards,boards,ordering}.md`, `openspec/platforms/{linux_flutter,web_symfony}.md`.
+
+### `T-56` — Версия `1.7.0+11`, Domain, Infrastructure и Application (`ChecklistItemDraft`, `createCard` с чек-листом, `reorderChecklistItems`)
+* **Сделать:** поднять версию до `1.7.0+11` при неизменной `schemaVersion = 6`, добавить `ChecklistItemDraft`, `ChecklistItemInput`, расширить `createCard` (атомарно в одной SQLite-транзакции с валидацией до транзакции) и реализовать `reorderChecklistItems` (с `PositionCalculator`, `< 0.001` перенумерацией, no-op и защитой от IDOR) в `IKanbanRepository`, `SqliteKanbanRepository` и `BoardDetailService`, покрыв тестами.
+
+### `T-57` — Presentation (`CardChecklistSection`, `CreateCardDialog`, `EditCardDialog`, `CardPreviewDialog`) и widget-тесты
+* **Сделать:** вынести компактный переиспользуемый `CardChecklistSection` (шаг `2 px`, `Checkbox` `shrinkWrap`, кнопки `26×26`, ручка DnD `Icons.drag_indicator` + полосы вставки, автоперенос слов), расширить `CardChecklistCubit` (`draft()`, `reorderItem`), перевести `CreateCardDialog` на `Dialog`, ограничить ширину диалогов карточки `<= 50%` ширины экрана (`cardDialogMaxWidth`), настроить автоперенос в полях без `\n` по `Enter` в заголовке и покрыть cubit/widget-тестами.
+
+### `T-58` — Сквозной E2E `integration_test` (`v1.7.0`)
+* **Сделать:** расширить E2E-сценарий в `integration_test/app_test.dart` (создание карточки сразу с чек-листом и локальной перестановкой, DnD пунктов в `EditCardDialog`, ширина диалогов `<= 50%`, read-only порядок на `/boards/today`, перезапуск приложения).
+
+### `T-59` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.7.0`
 * **Сделать:** обновить `desks_flutter.md`, `CHANGELOG.md`, `README.md`, `docs/README.md`, `linux/packaging/deb.md`, руководства пользователя и разработчика (`.md` + `.pdf`), `tool/generate_diagrams.py`, `tool/capture_screenshots_test.dart` и выполнить `./tool/build_docs.sh --with-screenshots`.

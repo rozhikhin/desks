@@ -490,13 +490,18 @@ void _openCreateCardDialog(
     showDialog<bool>(
       context: context,
       builder: (_) => CreateCardDialog(
-        onSubmit: ({required title, required description}) =>
-            detailService.createCard(
+        onSubmit:
+            ({
+              required title,
+              required description,
+              checklistItems = const <ChecklistItemInput>[],
+            }) => detailService.createCard(
               ownerId: ownerId,
               boardId: boardId,
               listId: listId,
               title: title,
               description: description,
+              checklistItems: checklistItems,
             ),
       ),
     ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
@@ -590,6 +595,18 @@ void _openEditCardDialog(
           _clearMoveFailureOnSuccess(bloc, res.isRight());
           return res;
         },
+        onReorderChecklistItem:
+            ({required itemId, required targetIndex}) async {
+              final res = await detailService.reorderChecklistItems(
+                ownerId: ownerId,
+                boardId: boardId,
+                cardId: card.id,
+                itemId: itemId,
+                targetIndex: targetIndex,
+              );
+              _clearMoveFailureOnSuccess(bloc, res.isRight());
+              return res;
+            },
       ),
     ).then((succeeded) => _clearMoveFailureOnSuccess(bloc, succeeded)),
   );

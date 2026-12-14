@@ -282,4 +282,265 @@ as Position,
 
 }
 
+/// @nodoc
+mixin _$ChecklistItemDraft {
+
+ ChecklistItemTitle get title; bool get isCompleted;
+/// Create a copy of ChecklistItemDraft
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ChecklistItemDraftCopyWith<ChecklistItemDraft> get copyWith => _$ChecklistItemDraftCopyWithImpl<ChecklistItemDraft>(this as ChecklistItemDraft, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as ChecklistItemDraft;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChecklistItemDraft&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.isCompleted, _this.isCompleted) || other.isCompleted == _this.isCompleted));
+}
+
+
+@override
+int get hashCode {
+  final _this = this as ChecklistItemDraft;
+  return Object.hash(runtimeType,_this.title,_this.isCompleted);
+}
+
+@override
+String toString() {
+  final _this = this as ChecklistItemDraft;
+  return 'ChecklistItemDraft(title: ${_this.title}, isCompleted: ${_this.isCompleted})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ChecklistItemDraftCopyWith<$Res>  {
+  factory $ChecklistItemDraftCopyWith(ChecklistItemDraft value, $Res Function(ChecklistItemDraft) _then) = _$ChecklistItemDraftCopyWithImpl;
+@useResult
+$Res call({
+ ChecklistItemTitle title, bool isCompleted
+});
+
+
+
+
+}
+/// @nodoc
+class _$ChecklistItemDraftCopyWithImpl<$Res>
+    implements $ChecklistItemDraftCopyWith<$Res> {
+  _$ChecklistItemDraftCopyWithImpl(this._self, this._then);
+
+  final ChecklistItemDraft _self;
+  final $Res Function(ChecklistItemDraft) _then;
+
+/// Create a copy of ChecklistItemDraft
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? title = null,Object? isCompleted = null,}) {
+  return _then(ChecklistItemDraft(
+title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as ChecklistItemTitle,isCompleted: null == isCompleted ? _self.isCompleted : isCompleted // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ChecklistItemDraft].
+extension ChecklistItemDraftPatterns on ChecklistItemDraft {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ChecklistItemDraft value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ChecklistItemDraft() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ChecklistItemDraft value)  $default,){
+final _that = this;
+switch (_that) {
+case _ChecklistItemDraft():
+return $default(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ChecklistItemDraft value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ChecklistItemDraft() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( ChecklistItemTitle title,  bool isCompleted)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ChecklistItemDraft() when $default != null:
+return $default(_that.title,_that.isCompleted);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( ChecklistItemTitle title,  bool isCompleted)  $default,) {final _that = this;
+switch (_that) {
+case _ChecklistItemDraft():
+return $default(_that.title,_that.isCompleted);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( ChecklistItemTitle title,  bool isCompleted)?  $default,) {final _that = this;
+switch (_that) {
+case _ChecklistItemDraft() when $default != null:
+return $default(_that.title,_that.isCompleted);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class _ChecklistItemDraft implements ChecklistItemDraft {
+  const _ChecklistItemDraft({required this.title, this.isCompleted = false});
+  
+
+@override final  ChecklistItemTitle title;
+@override@JsonKey() final  bool isCompleted;
+
+/// Create a copy of ChecklistItemDraft
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ChecklistItemDraftCopyWith<_ChecklistItemDraft> get copyWith => __$ChecklistItemDraftCopyWithImpl<_ChecklistItemDraft>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChecklistItemDraft&&(identical(other.title, title) || other.title == title)&&(identical(other.isCompleted, isCompleted) || other.isCompleted == isCompleted));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,title,isCompleted);
+}
+
+@override
+String toString() {
+    return 'ChecklistItemDraft(title: $title, isCompleted: $isCompleted)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ChecklistItemDraftCopyWith<$Res> implements $ChecklistItemDraftCopyWith<$Res> {
+  factory _$ChecklistItemDraftCopyWith(_ChecklistItemDraft value, $Res Function(_ChecklistItemDraft) _then) = __$ChecklistItemDraftCopyWithImpl;
+@override @useResult
+$Res call({
+ ChecklistItemTitle title, bool isCompleted
+});
+
+
+
+
+}
+/// @nodoc
+class __$ChecklistItemDraftCopyWithImpl<$Res>
+    implements _$ChecklistItemDraftCopyWith<$Res> {
+  __$ChecklistItemDraftCopyWithImpl(this._self, this._then);
+
+  final _ChecklistItemDraft _self;
+  final $Res Function(_ChecklistItemDraft) _then;
+
+/// Create a copy of ChecklistItemDraft
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? title = null,Object? isCompleted = null,}) {
+  return _then(_ChecklistItemDraft(
+title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as ChecklistItemTitle,isCompleted: null == isCompleted ? _self.isCompleted : isCompleted // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+
+}
+
 // dart format on

@@ -19,6 +19,9 @@ const _item1Id = UniqueId.fromTrustedString(
 const _item2Id = UniqueId.fromTrustedString(
   '123e4567-e89b-42d3-a456-426614174011',
 );
+const _item3Id = UniqueId.fromTrustedString(
+  '123e4567-e89b-42d3-a456-426614174012',
+);
 
 ChecklistItem _item(
   UniqueId id,
@@ -48,6 +51,8 @@ void main() {
         onUpdateTitle: ({required itemId, required title}) async =>
             const Right(unit),
         onDelete: (_) async => const Right(unit),
+        onReorder: ({required itemId, required targetIndex}) async =>
+            const Right(unit),
       ),
       act: (cubit) async {
         expect(await cubit.addItem('  Сборка  '), isTrue);
@@ -92,6 +97,8 @@ void main() {
             const Left(KanbanFailure.checklistItemTitleTooLong()),
         onDelete: (_) async =>
             const Left(KanbanFailure.checklistItemNotFound()),
+        onReorder: ({required itemId, required targetIndex}) async =>
+            const Left(KanbanFailure.databaseFailure()),
       ),
       act: (cubit) async {
         expect(await cubit.addItem('   '), isFalse);
@@ -152,6 +159,8 @@ void main() {
         onUpdateTitle: ({required itemId, required title}) async =>
             const Right(unit),
         onDelete: (_) async => const Right(unit),
+        onReorder: ({required itemId, required targetIndex}) async =>
+            const Right(unit),
       );
       addTearDown(cubit.close);
 
@@ -194,6 +203,8 @@ void main() {
         onUpdateTitle: ({required itemId, required title}) async =>
             const Right(unit),
         onDelete: (_) async => const Right(unit),
+        onReorder: ({required itemId, required targetIndex}) async =>
+            const Right(unit),
       );
       addTearDown(cubit.close);
 
@@ -209,6 +220,168 @@ void main() {
       expect(await cubit.toggleItem(_item1Id, isCompleted: true), isFalse);
       expect(await cubit.updateItemTitle(_item1Id, 'Новое'), isFalse);
       expect(await cubit.deleteItem(_item1Id), isFalse);
+      expect(await cubit.reorderItem(_item1Id, 0), isFalse);
+    });
+
+    blocTest<CardChecklistCubit, CardChecklistState>(
+      'reorderItem применяет оптимистичный порядок при успехе и откатывает '
+      'при ошибке с failure',
+      build: () {
+        var failNext = false;
+        return CardChecklistCubit(
+          initialItems: [
+            _item(_item1Id, 'A'),
+            _item(_item2Id, 'B', position: 2048),
+            _item(_item3Id, 'C', position: 3072),
+          ],
+          onAdd: (_) async => const Left(KanbanFailure.databaseFailure()),
+          onToggle: ({required itemId, required isCompleted}) async =>
+              const Right(unit),
+          onUpdateTitle: ({required itemId, required title}) async =>
+              const Right(unit),
+          onDelete: (_) async => const Right(unit),
+          onReorder: ({required itemId, required targetIndex}) async {
+            if (failNext) {
+              return const Left(KanbanFailure.databaseFailure());
+            }
+            failNext = true;
+            return const Right(unit);
+          },
+        );
+      },
+      act: (cubit) async {
+        // No-op & out of range do not emit or call callback.
+        expect(await cubit.reorderItem(_item1Id, 0), isFalse);
+        expect(await cubit.reorderItem(_item1Id, 3), isFalse);
+        // Valid move C -> 0 succeeds.
+        expect(await cubit.reorderItem(_item3Id, 0), isTrue);
+        // Next move A -> 0 fails and rolls back to [C, A, B].
+        expect(await cubit.reorderItem(_item1Id, 0), isFalse);
+      },
+      expect: () => [
+        CardChecklistState(
+          items: [
+            _item(_item3Id, 'C', position: 3072),
+            _item(_item1Id, 'A'),
+            _item(_item2Id, 'B', position: 2048),
+          ],
+          isMutating: true,
+        ),
+        CardChecklistState(
+          items: [
+            _item(_item3Id, 'C', position: 3072),
+            _item(_item1Id, 'A'),
+            _item(_item2Id, 'B', position: 2048),
+          ],
+        ),
+        CardChecklistState(
+          items: [
+            _item(_item1Id, 'A'),
+            _item(_item3Id, 'C', position: 3072),
+            _item(_item2Id, 'B', position: 2048),
+          ],
+          isMutating: true,
+        ),
+        CardChecklistState(
+          items: [
+            _item(_item3Id, 'C', position: 3072),
+            _item(_item1Id, 'A'),
+            _item(_item2Id, 'B', position: 2048),
+          ],
+          failure: const KanbanFailure.databaseFailure(),
+        ),
+      ],
+    );
+
+    test('reorderItem откатывает items при исключении и блокирует параллельные '
+        'мутации', () async {
+      final gate = Completer<Either<KanbanFailure, Unit>>();
+      var calls = 0;
+      final cubit = CardChecklistCubit(
+        initialItems: [
+          _item(_item1Id, 'A'),
+          _item(_item2Id, 'B', position: 2048),
+        ],
+        onAdd: (_) async => const Left(KanbanFailure.databaseFailure()),
+        onToggle: ({required itemId, required isCompleted}) async =>
+            const Right(unit),
+        onUpdateTitle: ({required itemId, required title}) async =>
+            const Right(unit),
+        onDelete: (_) async => const Right(unit),
+        onReorder: ({required itemId, required targetIndex}) {
+          calls++;
+          if (calls == 1) {
+            return gate.future;
+          }
+          throw StateError('reorder failed');
+        },
+      );
+      addTearDown(cubit.close);
+
+      final first = cubit.reorderItem(_item2Id, 0);
+      expect(cubit.state.isMutating, isTrue);
+      expect(cubit.state.items.map((e) => e.id).toList(), [_item2Id, _item1Id]);
+      expect(await cubit.reorderItem(_item1Id, 0), isFalse);
+      cubit.syncItems([_item(_item1Id, 'A')]);
+      expect(calls, 1);
+
+      gate.complete(const Right(unit));
+      expect(await first, isTrue);
+      expect(cubit.state.isMutating, isFalse);
+
+      await expectLater(cubit.reorderItem(_item1Id, 0), throwsStateError);
+      expect(cubit.state.isMutating, isFalse);
+      expect(cubit.state.items.map((e) => e.id).toList(), [_item2Id, _item1Id]);
+    });
+
+    test('CardChecklistCubit.draft поддерживает полный цикл черновика и '
+        'валидацию без SQLite', () async {
+      final cubit = CardChecklistCubit.draft();
+      addTearDown(cubit.close);
+
+      expect(await cubit.addItem('   '), isFalse);
+      expect(
+        cubit.state.failure,
+        const KanbanFailure.emptyChecklistItemTitle(),
+      );
+
+      expect(await cubit.addItem('а' * 201), isFalse);
+      expect(
+        cubit.state.failure,
+        const KanbanFailure.checklistItemTitleTooLong(),
+      );
+
+      expect(await cubit.addItem('  Сборка  '), isTrue);
+      expect(await cubit.addItem('Тесты'), isTrue);
+      expect(await cubit.addItem('PDF'), isTrue);
+      expect(cubit.state.items.map((e) => e.title.getOrCrash()).toList(), [
+        'Сборка',
+        'Тесты',
+        'PDF',
+      ]);
+
+      final firstId = cubit.state.items[0].id;
+      final thirdId = cubit.state.items[2].id;
+
+      expect(await cubit.toggleItem(firstId, isCompleted: true), isTrue);
+      expect(cubit.state.progress.label, '1/3');
+
+      expect(await cubit.updateItemTitle(thirdId, '  '), isFalse);
+      expect(
+        cubit.state.failure,
+        const KanbanFailure.emptyChecklistItemTitle(),
+      );
+
+      expect(await cubit.updateItemTitle(thirdId, ' Обновить PDF '), isTrue);
+      expect(await cubit.reorderItem(thirdId, 0), isTrue);
+      expect(cubit.state.items.map((e) => e.title.getOrCrash()).toList(), [
+        'Обновить PDF',
+        'Сборка',
+        'Тесты',
+      ]);
+
+      expect(await cubit.deleteItem(firstId), isTrue);
+      expect(cubit.state.progress.label, '0/2');
     });
   });
 }

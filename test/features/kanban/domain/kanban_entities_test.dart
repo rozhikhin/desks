@@ -187,6 +187,12 @@ void main() {
         withChecklist.checklistProgress,
         const ChecklistProgress(completedCount: 1, totalCount: 1),
       );
+
+      final draft = ChecklistItemDraft(
+        title: ChecklistItemTitle.fromTrustedString('Черновик'),
+      );
+      expect(draft.isCompleted, isFalse);
+      expect(draft.copyWith(isCompleted: true).isCompleted, isTrue);
     });
   });
 

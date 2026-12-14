@@ -1254,6 +1254,208 @@ void main() {
         findsOneWidget,
       );
     }, timeout: const Timeout(Duration(minutes: 3)));
+
+    testWidgets('v1.7.0 E2E: чек-лист при создании карточки, DnD пунктов в '
+        'SQLite, ширина диалогов <= 50% и порядок после перезапуска', (
+      tester,
+    ) async {
+      await launch(tester);
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      await openRegister(tester);
+      await submitRegister(
+        tester,
+        email: 'checklist_dnd@example.com',
+        password: _password,
+      );
+      await pumpUntilFound(
+        tester,
+        textWidget('У вас пока нет досок'),
+        timeout: _authTimeout,
+      );
+
+      // Enable Today board.
+      await tapFinder(tester, find.byKey(const Key('app_menu_button')));
+      await pumpUntilFound(tester, textWidget('Настройки'));
+      await tapText(tester, 'Настройки');
+      await pumpUntilFound(tester, find.byType(SettingsPage));
+      final todaySwitch = find.byKey(const Key('today_board_switch'));
+      await pumpUntilFound(tester, todaySwitch);
+      await tapFinder(tester, todaySwitch);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapFinder(tester, find.byTooltip('Назад'));
+      await pumpUntilFound(tester, find.byType(BoardsPage));
+
+      // Create board & 'В работе' column.
+      await createBoard(tester, title: 'Релиз 1.7', colorLabel: 'Синий');
+      await openBoard(tester, 'Релиз 1.7');
+      await createList(tester, 'В работе');
+
+      // 1. CreateCardDialog with immediate checklist, toggle & local DnD.
+      await tapText(tester, 'Добавить карточку');
+      await pumpUntilFound(tester, textWidget('Новая карточка'));
+
+      final createSurface = find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(createSurface).width, lessThanOrEqualTo(640.1));
+
+      await enterLabeled(tester, 'Название', 'Собрать релиз');
+      await enterLabeled(tester, 'Описание', 'Детальный чек-лист');
+
+      final addField = find.byKey(const Key('checklist-add-field'));
+      final addButton = find.byKey(const Key('checklist-add-button'));
+      for (final label in const ['Шаг А', 'Шаг Б', 'Шаг В']) {
+        await tapFinder(tester, addField);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.enterText(addField, label);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tapFinder(tester, addButton);
+        await pumpUntilFound(tester, textWidget(label));
+      }
+
+      await tapFinder(tester, find.byType(Checkbox).at(0));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('dialog-checklist-progress')))
+            .data,
+        '1/3',
+      );
+      expect(
+        tester.widget<Text>(textWidget('Шаг А')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+
+      // Drag 'Шаг В' (index 2) before 'Шаг Б' (slot 1) locally.
+      final handles = find.byTooltip('Переместить пункт');
+      await tester.ensureVisible(handles.at(2));
+      final draftDrag = await tester.startGesture(
+        tester.getCenter(handles.at(2)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await draftDrag.moveTo(
+        tester.getCenter(find.byKey(checklistItemSlotKey(1))),
+      );
+      await tester.pump();
+      expect(find.byKey(checklistInsertionIndicatorKey), findsOneWidget);
+      await draftDrag.up();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(
+        tester.getTopLeft(textWidget('Шаг В')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг Б')).dy),
+      );
+
+      await tapText(tester, 'Создать');
+      await pumpUntilFound(tester, textWidget('Собрать релиз'));
+      final tileBadgeFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.key.toString().contains('card-checklist-badge-'),
+      );
+      await pumpUntilExists(tester, tileBadgeFinder);
+      expect(
+        find.descendant(of: tileBadgeFinder, matching: textWidget('1/3')),
+        findsOneWidget,
+      );
+
+      // 2. Open EditCardDialog -> verify width <= 50%, saved order, then drag
+      // 'Шаг Б' (index 2) before 'Шаг А' (slot 0) to persist in SQLite.
+      await tapText(tester, 'Собрать релиз');
+      await pumpUntilFound(tester, textWidget('Редактировать карточку'));
+      final editSurface = find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(editSurface).width, lessThanOrEqualTo(640.1));
+      expect(
+        tester.getTopLeft(textWidget('Шаг В')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг Б')).dy),
+      );
+
+      final editHandles = find.byTooltip('Переместить пункт');
+      await tester.ensureVisible(editHandles.at(2));
+      final persistDrag = await tester.startGesture(
+        tester.getCenter(editHandles.at(2)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await persistDrag.moveTo(
+        tester.getCenter(find.byKey(checklistItemSlotKey(0))),
+      );
+      await tester.pump();
+      expect(find.byKey(checklistInsertionIndicatorKey), findsOneWidget);
+      await persistDrag.up();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        tester.getTopLeft(textWidget('Шаг Б')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг А')).dy),
+      );
+      expect(
+        tester.getTopLeft(textWidget('Шаг А')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг В')).dy),
+      );
+
+      await tapText(tester, 'Отмена');
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 3. Check /boards/today CardPreviewDialog width <= 50%, order & RO.
+      await tapFinder(tester, find.byTooltip('К доскам'));
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('today-board-tile')),
+      );
+      await tapFinder(
+        tester,
+        find.byKey(const ValueKey<String>('today-board-tile')),
+      );
+      await pumpUntilFound(tester, find.byType(TodayBoardPage));
+      await tapText(tester, 'Собрать релиз');
+      await pumpUntilFound(
+        tester,
+        find.byKey(const Key('preview-checklist-progress')),
+      );
+
+      final previewSurface = find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(previewSurface).width, lessThanOrEqualTo(640.1));
+      expect(find.byIcon(Icons.drag_indicator), findsNothing);
+      expect(find.byType(Checkbox), findsNothing);
+      expect(
+        tester.getTopLeft(textWidget('Шаг Б')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг А')).dy),
+      );
+      expect(
+        tester.getTopLeft(textWidget('Шаг А')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг В')).dy),
+      );
+      await tapText(tester, 'Закрыть');
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 4. Restart app -> verify reordered checklist persisted in SQLite.
+      await restart(tester);
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      await pumpUntilFound(tester, textWidget('Релиз 1.7'));
+      await openBoard(tester, 'Релиз 1.7');
+      await pumpUntilFound(tester, textWidget('Собрать релиз'));
+      await tapText(tester, 'Собрать релиз');
+      await pumpUntilFound(tester, textWidget('Шаг Б'));
+
+      expect(
+        tester.getTopLeft(textWidget('Шаг Б')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг А')).dy),
+      );
+      expect(
+        tester.getTopLeft(textWidget('Шаг А')).dy,
+        lessThan(tester.getTopLeft(textWidget('Шаг В')).dy),
+      );
+      expect(
+        tester.widget<Text>(textWidget('Шаг А')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
 

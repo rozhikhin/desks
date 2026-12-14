@@ -1716,6 +1716,166 @@ void main() {
         const Right<KanbanFailure, Unit>(unit),
       );
     });
+
+    test('createCard с чек-листом: порядок валидации (title > description > '
+        'checklistItems) и передача черновиков', () async {
+      final invalidChecklistRes = await service.createCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: '   ',
+        description: 'а' * 2001,
+        checklistItems: const [(title: '   ', isCompleted: false)],
+      );
+      expect(
+        invalidChecklistRes,
+        const Left<KanbanFailure, KanbanCard>(KanbanFailure.emptyTitle()),
+      );
+
+      final descPriorityRes = await service.createCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: 'Задача',
+        description: 'а' * 2001,
+        checklistItems: const [(title: '   ', isCompleted: false)],
+      );
+      expect(
+        descPriorityRes,
+        const Left<KanbanFailure, KanbanCard>(
+          KanbanFailure.descriptionTooLong(),
+        ),
+      );
+
+      final emptyItemRes = await service.createCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: 'Задача',
+        description: '',
+        checklistItems: const [
+          (title: 'Валидный', isCompleted: true),
+          (title: '   ', isCompleted: false),
+        ],
+      );
+      expect(
+        emptyItemRes,
+        const Left<KanbanFailure, KanbanCard>(
+          KanbanFailure.emptyChecklistItemTitle(),
+        ),
+      );
+
+      final longItemRes = await service.createCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: 'Задача',
+        description: '',
+        checklistItems: [(title: ' ${'а' * 201} ', isCompleted: false)],
+      );
+      expect(
+        longItemRes,
+        const Left<KanbanFailure, KanbanCard>(
+          KanbanFailure.checklistItemTitleTooLong(),
+        ),
+      );
+      verifyZeroInteractions(repository);
+
+      final created = _card(title: 'Задача');
+      when(
+        () => repository.createCard(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          listId: _listId,
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+          checklistItems: any(named: 'checklistItems'),
+        ),
+      ).thenAnswer((_) async => Right(created));
+
+      final ok = await service.createCard(
+        ownerId: _ownerId,
+        boardId: _boardId,
+        listId: _listId,
+        title: 'Задача',
+        description: 'Описание',
+        checklistItems: const [
+          (title: '  Первый  ', isCompleted: true),
+          (title: 'Второй', isCompleted: false),
+        ],
+      );
+      expect(ok, Right<KanbanFailure, KanbanCard>(created));
+      final captured =
+          verify(
+                () => repository.createCard(
+                  ownerId: _ownerId,
+                  boardId: _boardId,
+                  listId: _listId,
+                  title: any(named: 'title'),
+                  description: any(named: 'description'),
+                  checklistItems: captureAny(named: 'checklistItems'),
+                ),
+              ).captured.single
+              as List<ChecklistItemDraft>;
+      expect(captured, [
+        ChecklistItemDraft(
+          title: ChecklistItemTitle('Первый'),
+          isCompleted: true,
+        ),
+        ChecklistItemDraft(title: ChecklistItemTitle('Второй')),
+      ]);
+    });
+
+    test('reorderChecklistItems форвардит вызов и ошибки', () async {
+      when(
+        () => repository.reorderChecklistItems(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          targetIndex: 1,
+        ),
+      ).thenAnswer((_) async => const Right(unit));
+
+      expect(
+        await service.reorderChecklistItems(
+          ownerId: _ownerId,
+          boardId: _boardId,
+          cardId: _cardId,
+          itemId: itemId,
+          targetIndex: 1,
+        ),
+        const Right<KanbanFailure, Unit>(unit),
+      );
+
+      for (final failure in const <KanbanFailure>[
+        KanbanFailure.boardNotFound(),
+        KanbanFailure.cardNotFound(),
+        KanbanFailure.checklistItemNotFound(),
+        KanbanFailure.databaseFailure(),
+      ]) {
+        when(
+          () => repository.reorderChecklistItems(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            cardId: _cardId,
+            itemId: itemId,
+            targetIndex: 0,
+          ),
+        ).thenAnswer((_) async => Left(failure));
+
+        expect(
+          await service.reorderChecklistItems(
+            ownerId: _ownerId,
+            boardId: _boardId,
+            cardId: _cardId,
+            itemId: itemId,
+            targetIndex: 0,
+          ),
+          Left<KanbanFailure, Unit>(failure),
+        );
+      }
+    });
   });
 }
 

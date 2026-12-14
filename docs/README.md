@@ -6,7 +6,7 @@
 
 | Платформа | Статус | Руководство пользователя | Руководство разработчика | Скриншоты |
 | --- | --- | --- | --- | --- |
-| **Linux — `.deb`** (Ubuntu 22.04 / 24.04 LTS, `x64`, Flutter Desktop) | **Актуально (`v1.6.0`)** | [Markdown](user/linux-deb/user-guide.md) / [PDF](user/linux-deb/user-guide.pdf) | [Markdown](developer/linux-deb/developer-guide.md) / [PDF](developer/linux-deb/developer-guide.pdf) | [screenshots/linux-deb/](screenshots/linux-deb/) |
+| **Linux — `.deb`** (Ubuntu 22.04 / 24.04 LTS, `x64`, Flutter Desktop) | **Актуально (`v1.7.0`)** | [Markdown](user/linux-deb/user-guide.md) / [PDF](user/linux-deb/user-guide.pdf) | [Markdown](developer/linux-deb/developer-guide.md) / [PDF](developer/linux-deb/developer-guide.pdf) | [screenshots/linux-deb/](screenshots/linux-deb/) |
 | Будущие платформы (Web Symfony, Windows, macOS, др. форматы Linux) | *Планируется* | `user/<platform>/user-guide.{md,pdf}` | `developer/<platform>/developer-guide.{md,pdf}` | `screenshots/<platform>/` |
 
 ## Связанные источники в репозитории

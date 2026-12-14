@@ -1,7 +1,7 @@
 # Desks — Руководство разработчика
 
 **Платформа:** Linux Desktop (`.deb` — Ubuntu 22.04 / 24.04 LTS, `x64`, Flutter Linux)  
-**Актуальная версия приложения:** `1.6.0+10` (схема БД: `schemaVersion = 6`)  
+**Актуальная версия приложения:** `1.7.0+11` (схема БД: `schemaVersion = 6`)  
 **SDK:** Flutter `>=3.50.0 <4.0.0`, Dart `^3.14.0`
 
 ---
@@ -91,7 +91,7 @@ flutter run -d linux
 │   ├── screenshots/linux-deb/  # Реальные скриншоты Flutter UI (Linux .deb)
 │   ├── user/linux-deb/         # Руководство пользователя (.md и .pdf)
 │   └── developer/linux-deb/    # Руководство разработчика (.md и .pdf)
-├── drift_schemas/              # Эталонные снимки схемы БД (drift_schema_v1.json .. v5.json)
+├── drift_schemas/              # Эталонные снимки схемы БД (drift_schema_v1.json .. v6.json)
 ├── assets/
 │   └── fonts/                  # GolosText-{Regular,Medium,SemiBold,Bold}.ttf (static) + OFL-GolosText.txt
 ├── lib/
@@ -99,7 +99,7 @@ flutter run -d linux
 │   ├── app.dart                # DesksApp (AppReloadHost, Providers, AuthBloc, MaterialApp.router)
 │   ├── core/
 │   │   ├── config/             # AppInfo (версия из pubspec.yaml, GitHub URL документации)
-│   │   ├── database/           # AppDatabase (v5), tables, DatabaseBootstrap, AppReloadController, FatalErrorApp
+│   │   ├── database/           # AppDatabase (v6), tables, DatabaseBootstrap, AppReloadController, FatalErrorApp
 │   │   ├── di/                 # injection.dart (ручная регистрация GetIt)
 │   │   ├── domain/             # UniqueId, ValueObject, Failure, ValueFailure
 │   │   ├── logging/            # AppLogger (ротация и редактирование секретов)
@@ -122,19 +122,19 @@ flutter run -d linux
 
 1. **`domain/` (чистый Dart):** запрещены импорты `package:flutter/...`, `dart:io` и `drift`. Разрешены `fpdart` и `freezed`.
    * **Value Objects:** `UniqueId`, `EmailAddress`, `Password`, `BoardTitle`, `ListTitle`, `CardTitle`, `CardDescription`, `ChecklistItemTitle` (`trim`, `1..200`), `BoardColor`, `Position` (`isFinite && > 0`), `BackupDirectoryPath` (абсолютный путь Linux `1..4096`), `BackupFilePath` (`1..4096`), `RetentionDays` (`1..3650`, default `30`).
-   * **Сущности и политики:** `User`, `Board`, `BoardList`, `KanbanCard` (со списком `ChecklistItem` и производным `ChecklistProgress`), `ChecklistItem`, `ChecklistProgress`, `BoardDetail`, `BoardWithLists`, `TodayBoard`, `TodayBoardColumn`, `UserPreferences`, `BackupSettings`, `BackupResult`, `RestoreResult`, `PositionCalculator`, `TodayBoardRules`, `BackupFilenamePolicy`.
+   * **Сущности и политики:** `User`, `Board`, `BoardList`, `KanbanCard` (со списком `ChecklistItem` и производным `ChecklistProgress`), `ChecklistItem`, `ChecklistItemDraft`, `ChecklistProgress`, `BoardDetail`, `BoardWithLists`, `TodayBoard`, `TodayBoardColumn`, `UserPreferences`, `BackupSettings`, `BackupResult`, `RestoreResult`, `PositionCalculator`, `TodayBoardRules`, `BackupFilenamePolicy`.
    * **Порты и ошибки:** `IAuthRepository`, `IKanbanRepository`, `IUserPreferencesRepository`, `IBackupSettingsRepository`, `IBackupExecutor`, `IBackupRestorer` (включая `UnconfiguredBackupRestorer`), `AuthFailure`, `KanbanFailure`, `SettingsFailure`, `BackupFailure`.
 2. **`application/` (связные сервисы, без импортов `infrastructure/`):**
    * `AuthService` — `register`, `login`, `getCurrentUser`, `logout`, `dispose`, broadcast-поток `sessionChanges`, сериализация операций с сессией.
    * `BoardsService` — `watchBoards`, `createBoard`, `renameBoard`, `updateBoardColor`, `deleteBoard`, `reorderBoards` (только реальные доски).
-   * `BoardDetailService` — `watchBoard`, `listBoardsWithLists`, `createList`, `renameList`, `updateListColor`, `deleteList`, `reorderLists`, `createCard`, `updateCard`, `updateCardColor`, `deleteCard`, `moveCard`, `moveCardToBoard`, `copyCard` (клонирует пункты чек-листа в одной транзакции), `addChecklistItem`, `toggleChecklistItem`, `updateChecklistItemTitle`, `deleteChecklistItem`.
+   * `BoardDetailService` — `watchBoard`, `listBoardsWithLists`, `createList`, `renameList`, `updateListColor`, `deleteList`, `reorderLists`, `createCard` (включая опциональный список черновых пунктов `ChecklistItemInput` в одной SQLite-транзакции), `updateCard`, `updateCardColor`, `deleteCard`, `moveCard`, `moveCardToBoard`, `copyCard` (клонирует пункты чек-листа в одной транзакции), `addChecklistItem`, `toggleChecklistItem`, `updateChecklistItemTitle`, `deleteChecklistItem`, `reorderChecklistItems`.
    * `TodayBoardService` — `watchTodayBoard` (реактивная read-only проекция карточек «В работе» по реальным доскам владельца, включая `checklistItems` / `checklistProgress`).
    * `UserPreferencesService` — `watchPreferences`, `setShowTodayBoard`.
    * `BackupService` — `loadSettings`, `saveSettings`, `runManualBackup`, `runStartupBackupIfEnabled`, `validateRestoreFilePath`, `restoreFromBackup`, `statusStream` (`BackupRunStatus`), взаимное исключение операций (`isRunning` / `isRestoring`), `dispose`.
 3. **`infrastructure/`:** `AppDatabase`, `DatabaseBootstrap`, `AppReloadController` (независим от feature-модулей: принимает колбэки из `createAppReloadController` в `injection.dart`), `UsersDao`, `KanbanDao` (`watchBoardSnapshot` и `watchTodaySnapshot` включают `cardChecklistItems` в `readsFrom` и пакетно загружают пункты через чанкованный `findChecklistItemsByCardIds`), `SettingsDao`, `PasswordHasher`, `SecureSessionStorage`, `SqliteAuthRepository`, `SqliteKanbanRepository`, `SqliteUserPreferencesRepository`, `SqliteBackupSettingsRepository`, `SqliteBackupExecutor` (SQLite Online Backup API + `PRAGMA quick_check` + retention cleanup в `Isolate.run`), `SqliteBackupRestorer` (проверка схемы/триггеров/FK и жёстких ссылок `dev:inode` в `Isolate.run`, фоновая миграция `v1..v5 → v6` через `NativeDatabase.createInBackground`, защитная копия `pre-restore` строго в `readOnly` или побайтово с sidecar-файлами, блокировка `FileLock.exclusive` и атомарный swap с откатом), `MethodChannelDesktopPlatform`. Все исключения SQLite, ФС и `libsecret` перехватываются и переводятся в типизированные `Failure`.
 4. **`presentation/`:**
    * `AuthBloc`, `LoginFormCubit`, `RegisterFormCubit`.
-   * `BoardsBloc` (`sequential()` + `watchPairedStreams` с `UserPreferencesService`), `BoardDetailBloc` (`sequential()`), `CardChecklistCubit` (мгновенное автосохранение операций чек-листа внутри `EditCardDialog`), `TodayBoardBloc` (`watchPairedStreams`), `TodayBoardPage` (выводит `SettingsFailure` без молчаливого редиректа), `TodayBoardColumns`, `CardChecklistBadge`, `ChecklistProgressHeader`, `EditCardDialog`, `CardPreviewDialog` (read-only чек-лист на «Сегодня»), `DialogActionCubit`, `ColorPickerDialog`, `CardTransferDialog`.
+   * `BoardsBloc` (`sequential()` + `watchPairedStreams` с `UserPreferencesService`), `BoardDetailBloc` (`sequential()`), `CardChecklistCubit` (локальный черновик `CardChecklistCubit.draft()` в `CreateCardDialog` и мгновенное автосохранение + DnD-перестановка `reorderItem` в `EditCardDialog`), `CardChecklistSection` (общая компактная секция чек-листа со стабильным деревом строк, ручками DnD `Icons.drag_indicator` слева от чекбокса и минимальным шагом строк), `CardFormDialogScaffold` (общий каркас `CreateCardDialog` / `EditCardDialog` с `Scrollbar`, вертикальной автопрокруткой длинных чек-листов при DnD и закреплённым баннером ошибок карточки над кнопками действий), `TodayBoardBloc` (`watchPairedStreams`), `TodayBoardPage` (выводит `SettingsFailure` без молчаливого редиректа), `TodayBoardColumns`, `CardChecklistBadge`, `ChecklistProgressHeader`, `CreateCardDialog`, `EditCardDialog`, `CardPreviewDialog` (read-only чек-лист на «Сегодня» с компактными строками), `cardDialogMaxWidth` (`<= 50%` ширины экрана при `>= 640 px` + автоперенос слов в полях и строках чек-листа), `DialogActionCubit`, `ColorPickerDialog`, `CardTransferDialog`.
    * `UserPreferencesCubit`, `BackupSettingsCubit`, `SettingsPage`, `RestoreConfirmDialog`, `FatalRestoreCard`, `AppMenuButton`, `AboutAppDialog`, `DesksApp` (`AppReloadHost`), `DatabaseFatalErrorApp` (с опциональным `restoreSectionBuilder` без циклических импортов).
    * `GoRouter` (`lib/core/router/app_router.dart`): маршруты `/splash`, `/login`, `/register`, `/boards`, `/boards/today` (строго перед `/boards/:boardId`), `/boards/:boardId`, `/settings` (защищённый) с валидацией UUID `boardId` и fallback неизвестных путей.
    * Мапперы `auth_failure_mapper.dart`, `kanban_failure_mapper.dart`, `settings_failure_mapper.dart` и `backup_failure_mapper.dart`: переводят `Failure` 1-в-1 в русские строки из `openspec/specs/`. UI **никогда** не парсит тексты исключений, не ставит `TextField.maxLength` и не выполняет побочных эффектов в `build()`.
@@ -214,8 +214,8 @@ flutter run -d linux
   * В начало → `first / 2.0`.
   * Между соседями → `(left + right) / 2.0`.
 * **Перенумерация:** если кандидат не конечен, `<= 0` или расстояние до левого/правого соседа `< 0.001` (в частности, при вставке в начало, когда `first < 0.002`), в **той же SQLite-транзакции** все элементы контейнера (кроме перемещаемого) перенумеровываются с шагом `1024.0` (`1024.0, 2048.0, 3072.0, ...`) в порядке `position ASC, id ASC`, после чего позиция перемещаемого элемента пересчитывается по новой сетке.
-* **Транзакционность и очередь:** `reorderBoards`, `reorderLists` и `moveCard` принимают целочисленный `targetIndex` (никогда не предвычисленный `position` из UI); `moveCardToBoard` и `copyCard` атомарно рассчитывают позицию вставки в конец целевой колонки. В `BoardsBloc` и `BoardDetailBloc` события перестановки обрабатываются трансформером `sequential()`, а параллельные обновления потоков `watchBoards`/`watchBoard` корректно согласуются с оптимистичным состоянием и откатом при ошибке.
-* **Единая матрица владения:** чужая/отсутствующая доска → `boardNotFound`; колонка другой доски → `listNotFound`; карточка другой доски → `cardNotFound`.
+* **Транзакционность и очередь:** `reorderBoards`, `reorderLists`, `moveCard` и `reorderChecklistItems` принимают целочисленный `targetIndex` (никогда не предвычисленный `position` из UI); `createCard` (при непустом `checklistItems` — шагом `1024.0, 2048.0, ...` в одной транзакции с созданием карточки), `moveCardToBoard`, `copyCard` и `addChecklistItem` также вычисляют позиции внутри SQLite-транзакции. В `BoardsBloc` и `BoardDetailBloc` события перестановки обрабатываются трансформером `sequential()`, а в `CardChecklistCubit` операции чек-листа (включая `reorderItem`) сериализуются через `isMutating`, синхронизируются с потоком `watchBoard` / `CardPreviewDialog` и выполняют откат при `databaseFailure`; для длинных чек-листов в `CardFormDialogScaffold` работает вертикальная автопрокрутка у краёв области прокрутки во время перетаскивания.
+* **Единая матрица владения:** чужая/отсутствующая доска → `boardNotFound`; колонка другой доски → `listNotFound`; карточка другой доски → `cardNotFound`; пункт чек-листа другой карточки/доски → `checklistItemNotFound`.
 
 ### Аутентификация, криптография и сессии
 
@@ -304,7 +304,7 @@ dbus-run-session -- flutter test -d linux integration_test/
 
 Что делает `tool/build_deb.sh`:
 
-1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.6.0`).
+1. Извлекает семантическую версию из `pubspec.yaml` (например, `1.7.0`).
 2. Запускает `flutter build linux --release --dart-define="DESKS_APP_VERSION=${VERSION}"` (если не передан `--skip-build`) и проверяет наличие `desks` и `lib/libsqlite3.so`.
 3. Автоматически вычисляет минимально требуемую версию `libc6 (>= ...)` через `readelf -V` по ELF-бинарникам.
 4. Генерирует `DEBIAN/control`, `DEBIAN/postinst`, `DEBIAN/postrm`, ярлык `/usr/share/applications/ru.itwk.desks.desktop` и включает иконки `ru.itwk.desks.svg` и `ru.itwk.desks.png`.
@@ -315,19 +315,19 @@ dbus-run-session -- flutter test -d linux integration_test/
 ### Git-workflow и публикация релизов
 
 1. Каждая новая версия разрабатывается в отдельной ветке от `main` (`feat/<name>`, `fix/<name>`, `release/<version>`).
-2. Перед релизом обновите версию в `pubspec.yaml` (например, `1.6.0+10`), заполните секцию в `CHANGELOG.md` (дата, изменения, заметки о `schemaVersion`), обновите всю документацию (`.md`, скриншоты при изменении UI и `.pdf`) и пройдите полный прогон проверок.
+2. Перед релизом обновите версию в `pubspec.yaml` (например, `1.7.0+11`), заполните секцию в `CHANGELOG.md` (дата, изменения, заметки о `schemaVersion`), обновите всю документацию (`.md`, скриншоты при изменении UI и `.pdf`) и пройдите полный прогон проверок.
 3. После слияния в `main` создайте аннотированный git-тег и опубликуйте релиз (готовые `.deb` **никогда не коммитятся в git**):
 
 ```bash
 git checkout main
-git tag -a "v1.6.0" -m "Release 1.6.0"
-git push origin "v1.6.0"
+git tag -a "v1.7.0" -m "Release 1.7.0"
+git push origin "v1.7.0"
 
 ./tool/build_deb.sh
-gh release create "v1.6.0" \
-  build/deb/desks_1.6.0_amd64.deb \
-  build/deb/desks_1.6.0_amd64.deb.sha256 \
-  --title "Desks v1.6.0" \
+gh release create "v1.7.0" \
+  build/deb/desks_1.7.0_amd64.deb \
+  build/deb/desks_1.7.0_amd64.deb.sha256 \
+  --title "Desks v1.7.0" \
   --notes-file RELEASE_NOTES.md
 ```
 

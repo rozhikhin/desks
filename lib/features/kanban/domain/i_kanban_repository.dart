@@ -16,10 +16,10 @@ import 'package:fpdart/fpdart.dart';
 
 /// Persistence for boards, columns, and cards.
 ///
-/// Methods take domain value objects. [reorderBoards], [reorderLists], and
-/// [moveCard] take `targetIndex` in the container without the dragged item: the
-/// implementation reads neighbors, renumbers when the gap is below
-/// `0.001`, and writes in one SQLite transaction.
+/// Methods take domain value objects. [reorderBoards], [reorderLists],
+/// [moveCard], and [reorderChecklistItems] take `targetIndex` in the container
+/// without the dragged item: the implementation reads neighbors, renumbers
+/// when the gap is below `0.001`, and writes in one SQLite transaction.
 ///
 /// Ownership: a missing or foreign board is [KanbanFailure.boardNotFound];
 /// a missing column or a column from another board is
@@ -120,13 +120,15 @@ abstract interface class IKanbanRepository {
     required int targetIndex,
   });
 
-  /// Appends a card to [listId] on the board owned by [ownerId].
+  /// Appends a card to [listId] on the board owned by [ownerId], optionally
+  /// inserting initial [checklistItems] in the same transaction.
   Future<Either<KanbanFailure, KanbanCard>> createCard({
     required UniqueId ownerId,
     required UniqueId boardId,
     required UniqueId listId,
     required CardTitle title,
     required CardDescription description,
+    List<ChecklistItemDraft> checklistItems = const <ChecklistItemDraft>[],
   });
 
   /// Changes the title and description. Position, column, color, and time stay.
@@ -215,5 +217,15 @@ abstract interface class IKanbanRepository {
     required UniqueId boardId,
     required UniqueId cardId,
     required UniqueId itemId,
+  });
+
+  /// Moves checklist item [itemId] to [targetIndex] among the other items of
+  /// [cardId] on [boardId].
+  Future<Either<KanbanFailure, Unit>> reorderChecklistItems({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required int targetIndex,
   });
 }
