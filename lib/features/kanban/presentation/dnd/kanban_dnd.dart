@@ -106,6 +106,33 @@ ValueKey<String> cardChecklistBadgeKey(String cardId) {
   return ValueKey<String>('card-checklist-badge-$cardId');
 }
 
+/// Checklist item payload for a drag inside `CardChecklistSection`.
+final class ChecklistItemDragData {
+  /// [itemId] is the item being reordered from [sourceIndex] in the full list.
+  const new({required this.itemId, required this.sourceIndex});
+
+  /// Checklist item identity.
+  final UniqueId itemId;
+
+  /// Index in the full checklist at gesture start.
+  final int sourceIndex;
+}
+
+/// Shown only while a pointer is over an accepted checklist insertion slot.
+const checklistInsertionIndicatorKey = ValueKey<String>(
+  'checklist-insertion-indicator',
+);
+
+/// Drag handle key for checklist item [itemId].
+ValueKey<String> checklistItemHandleKey(String itemId) {
+  return ValueKey<String>('checklist-item-handle-$itemId');
+}
+
+/// Drop slot key before checklist item [slotIndex] in the full list.
+ValueKey<String> checklistItemSlotKey(int slotIndex) {
+  return ValueKey<String>('checklist-item-slot-$slotIndex');
+}
+
 /// Insertion index in the container that does not include the dragged item.
 ///
 /// For the same container, a slot after the source shifts left by one because

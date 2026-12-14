@@ -1,10 +1,13 @@
 import 'package:desks/core/domain/unique_id.dart';
+import 'package:desks/features/kanban/application/kanban_validation.dart';
 import 'package:desks/features/kanban/domain/checklist_item.dart';
 import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/checklist_progress.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
+import 'package:desks/features/kanban/domain/position.dart';
+import 'package:desks/features/kanban/domain/position_calculator.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fpdart/fpdart.dart' show Either, Unit;
+import 'package:fpdart/fpdart.dart' show Either, Left, Right, Unit, unit;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'card_checklist_cubit.freezed.dart';
@@ -31,6 +34,14 @@ typedef UpdateChecklistItemTitleCallback =
 typedef DeleteChecklistItemCallback =
     Future<Either<KanbanFailure, Unit>> Function(UniqueId itemId);
 
+/// Callback moving checklist item [itemId] to [targetIndex] among the other
+/// items of the card.
+typedef ReorderChecklistItemCallback =
+    Future<Either<KanbanFailure, Unit>> Function({
+      required UniqueId itemId,
+      required int targetIndex,
+    });
+
 /// Ephemeral checklist state inside an open `EditCardDialog`.
 @freezed
 sealed class CardChecklistState with _$CardChecklistState {
@@ -47,20 +58,61 @@ sealed class CardChecklistState with _$CardChecklistState {
   ChecklistProgress get progress => ChecklistProgress.fromItems(items);
 }
 
-/// Manages instant-save checklist mutations inside `EditCardDialog`.
+/// Manages checklist mutations inside `EditCardDialog` (SQLite auto-save) and
+/// `CreateCardDialog` (local draft).
 final class CardChecklistCubit extends Cubit<CardChecklistState> {
-  /// Seeds the cubit with [initialItems] and repository-backed callbacks.
+  /// Seeds the cubit with [initialItems] and persistence-backed callbacks.
   new({
     required List<ChecklistItem> initialItems,
     required this.onAdd,
     required this.onToggle,
     required this.onUpdateTitle,
     required this.onDelete,
+    required this.onReorder,
   }) : super(
          CardChecklistState(
            items: List<ChecklistItem>.unmodifiable(initialItems),
          ),
        );
+
+  /// In-memory draft cubit used in `CreateCardDialog` before the card exists
+  /// in SQLite, applying the same domain validation rules.
+  factory draft({List<ChecklistItem> initialItems = const <ChecklistItem>[]}) {
+    final draftCardId = UniqueId();
+    var nextPosition = PositionCalculator.step * (initialItems.length + 1);
+    return CardChecklistCubit(
+      initialItems: initialItems,
+      onAdd: (title) async {
+        final itemTitle = ChecklistItemTitle(title);
+        final failure = failureForChecklistItemTitle(itemTitle.value);
+        if (failure != null) {
+          return Left(failure);
+        }
+        final item = ChecklistItem(
+          id: UniqueId(),
+          cardId: draftCardId,
+          title: itemTitle,
+          isCompleted: false,
+          position: Position.fromTrustedDouble(nextPosition),
+        );
+        nextPosition += PositionCalculator.step;
+        return Right(item);
+      },
+      onToggle: ({required itemId, required isCompleted}) async =>
+          const Right(unit),
+      onUpdateTitle: ({required itemId, required title}) async {
+        final itemTitle = ChecklistItemTitle(title);
+        final failure = failureForChecklistItemTitle(itemTitle.value);
+        if (failure != null) {
+          return Left(failure);
+        }
+        return const Right(unit);
+      },
+      onDelete: (_) async => const Right(unit),
+      onReorder: ({required itemId, required targetIndex}) async =>
+          const Right(unit),
+    );
+  }
 
   /// Persists a newly added checklist item.
   final AddChecklistItemCallback onAdd;
@@ -73,6 +125,9 @@ final class CardChecklistCubit extends Cubit<CardChecklistState> {
 
   /// Persists deletion of an existing item.
   final DeleteChecklistItemCallback onDelete;
+
+  /// Persists reordering of an existing item.
+  final ReorderChecklistItemCallback onReorder;
 
   /// Replaces items from an external board snapshot while idle.
   void syncItems(List<ChecklistItem> nextItems) {
@@ -97,7 +152,8 @@ final class CardChecklistCubit extends Cubit<CardChecklistState> {
     });
   }
 
-  /// Toggles [itemId] completion and updates local state immediately on success.
+  /// Toggles [itemId] completion and updates local state immediately on
+  /// success.
   Future<bool> toggleItem(UniqueId itemId, {required bool isCompleted}) {
     return _runMutation<Unit>(
       () => onToggle(itemId: itemId, isCompleted: isCompleted),
@@ -137,6 +193,66 @@ final class CardChecklistCubit extends Cubit<CardChecklistState> {
           if (item.id != itemId) item,
       ],
     );
+  }
+
+  /// Moves [itemId] to [targetIndex] among the remaining items.
+  ///
+  /// Applies the reordered list optimistically while awaiting [onReorder] and
+  /// rolls back to the previous list if [onReorder] fails or throws.
+  Future<bool> reorderItem(UniqueId itemId, int targetIndex) async {
+    if (isClosed || state.isMutating) {
+      return false;
+    }
+    final previousItems = state.items;
+    final sourceIndex = previousItems.indexWhere((item) => item.id == itemId);
+    if (sourceIndex < 0 ||
+        targetIndex < 0 ||
+        targetIndex >= previousItems.length ||
+        targetIndex == sourceIndex) {
+      return false;
+    }
+    final optimistic = [...previousItems];
+    final moved = optimistic.removeAt(sourceIndex);
+    optimistic.insert(targetIndex, moved);
+
+    emit(
+      state.copyWith(
+        items: List<ChecklistItem>.unmodifiable(optimistic),
+        isMutating: true,
+        failure: null,
+      ),
+    );
+    var settled = false;
+    final bool succeeded;
+    try {
+      final result = await onReorder(itemId: itemId, targetIndex: targetIndex);
+      settled = true;
+      succeeded = result.match(
+        (failure) {
+          if (!isClosed) {
+            emit(
+              state.copyWith(
+                items: previousItems,
+                isMutating: false,
+                failure: failure,
+              ),
+            );
+          }
+          return false;
+        },
+        (_) {
+          if (!isClosed) {
+            emit(state.copyWith(isMutating: false));
+          }
+          return true;
+        },
+      );
+    } finally {
+      if (!settled && !isClosed) {
+        emit(state.copyWith(items: previousItems, isMutating: false));
+      }
+    }
+    return succeeded;
   }
 
   Future<bool> _runMutation<T>(

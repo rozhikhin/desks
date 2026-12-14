@@ -13,7 +13,7 @@
 6. **Сверяйте установленные версии пакетов** (`freezed`, `drift`, `fpdart`, `go_router`) по `pubspec.lock`, а не по памяти.
 7. **Изменение контракта:** если по ходу реализации нужно отклониться от `openspec/specs/` или `openspec/project.md`, не меняйте контракт молча — сначала зафиксируйте предложение в `openspec/changes/`.
 
-## Прогресс (55 / 59)
+## Прогресс (58 / 59)
 
 - [x] `T-01` — Инициализация Flutter Linux-проекта и зависимостей
 - [x] `T-02` — Базовая структура папок, DI, тема и локализация
@@ -71,8 +71,8 @@
 - [x] `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
 - [x] `T-55` — Change proposal и синхронизация OpenSpec для чек-листов при создании карточки, DnD пунктов, компактного шага и макета диалогов (`v1.7.0`)
 - [x] `T-56` — Версия `1.7.0+11`, Domain, Infrastructure и Application (`ChecklistItemDraft`, атомарный `createCard` с чек-листом, `reorderChecklistItems`)
-- [ ] `T-57` — Presentation (`CardChecklistSection`, `CardChecklistCubit.draft()` / `reorderItem`, `CreateCardDialog`, `EditCardDialog`, `CardPreviewDialog`, `cardDialogMaxWidth` ≤ 50%, автоперенос слов) и widget-тесты
-- [ ] `T-58` — Сквозной E2E `integration_test` для создания с чек-листом, DnD пунктов и ширины диалога (`v1.7.0`)
+- [x] `T-57` — Presentation (`CardChecklistSection`, `CardChecklistCubit.draft()` / `reorderItem`, `CreateCardDialog`, `EditCardDialog`, `CardPreviewDialog`, `cardDialogMaxWidth` ≤ 50%, автоперенос слов) и widget-тесты
+- [x] `T-58` — Сквозной E2E `integration_test` для создания с чек-листом, DnD пунктов и ширины диалога (`v1.7.0`)
 - [ ] `T-59` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.7.0`
 
 ---

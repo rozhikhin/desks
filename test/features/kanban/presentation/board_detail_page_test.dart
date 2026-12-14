@@ -465,7 +465,7 @@ void main() {
         );
 
         await tester.enterText(fieldLabeled('Описание'), 'первая\nвторая');
-        await tester.tap(_dialogSubmit());
+        await tester.tap(_editDialogSubmit());
         await _frames(tester);
 
         expect(find.text('Новая карточка'), findsNothing);
@@ -492,7 +492,7 @@ void main() {
       await tester.tap(find.text('Добавить карточку'));
       await _frames(tester);
       await tester.enterText(fieldLabeled('Название'), 'Позвонить');
-      await tester.tap(_dialogSubmit());
+      await tester.tap(_editDialogSubmit());
       await tester.pump();
 
       verify(
@@ -551,11 +551,11 @@ void main() {
       await tester.tap(find.text('Добавить карточку'));
       await _frames(tester);
       await tester.enterText(fieldLabeled('Название'), 'Позвонить');
-      await tester.tap(_dialogSubmit());
+      await tester.tap(_editDialogSubmit());
       await tester.pump();
 
-      expect(_dialogButton(tester).onPressed, isNull);
-      await tester.tap(_dialogSubmit(), warnIfMissed: false);
+      expect(_editDialogButton(tester).onPressed, isNull);
+      await tester.tap(_editDialogSubmit(), warnIfMissed: false);
       await tester.pump();
 
       verify(
@@ -604,7 +604,7 @@ void main() {
         await tester.tap(find.text('Добавить карточку'));
         await _frames(tester);
         await tester.enterText(fieldLabeled('Название'), 'Позвонить');
-        await tester.tap(_dialogSubmit());
+        await tester.tap(_editDialogSubmit());
         await tester.pump();
 
         expect(find.text(entry.value), findsOneWidget);
@@ -634,7 +634,7 @@ void main() {
 
         await tester.tap(find.text('Добавить карточку'));
         await _frames(tester);
-        await tester.tap(_dialogSubmit());
+        await tester.tap(_editDialogSubmit());
         await tester.pump();
         expect(find.text('Название не может быть пустым'), findsOneWidget);
 
@@ -3648,6 +3648,381 @@ void main() {
         expect(find.text('Редактировать карточку'), findsNothing);
       },
     );
+
+    testWidgets('Scenario: Создание карточки сразу с чек-листом, отметкой, '
+        'перестановкой, inline-редактированием и отменой без записи в БД', (
+      tester,
+    ) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await _surface(tester, const Size(1280, 900));
+
+      when(
+        () => harness.detailService.createCard(
+          ownerId: _user.id,
+          boardId: _board(),
+          listId: const UniqueId.fromTrustedString(_listId),
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+          checklistItems: any(named: 'checklistItems'),
+        ),
+      ).thenAnswer((_) async => Right(_card(title: 'Релиз 1.7')));
+
+      await harness.pump(tester);
+      await harness.show(tester, _oneColumn());
+
+      // Open CreateCardDialog, add draft items, then cancel -> createCard
+      // NOT called.
+      await tester.tap(find.text('Добавить карточку'));
+      await _frames(tester);
+      await tester.enterText(
+        find.byKey(const Key('checklist-add-field')),
+        'Черновик 1',
+      );
+      await tester.tap(find.byKey(const Key('checklist-add-button')));
+      await _frames(tester);
+      expect(find.text('Черновик 1'), findsOneWidget);
+      expect(find.text('0/1'), findsOneWidget);
+
+      await tester.tap(find.text('Отмена'));
+      await _frames(tester);
+      expect(find.text('Новая карточка'), findsNothing);
+      verifyNever(
+        () => harness.detailService.createCard(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          listId: any(named: 'listId'),
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+          checklistItems: any(named: 'checklistItems'),
+        ),
+      );
+
+      // Reopen CreateCardDialog -> clean draft checklist.
+      await tester.tap(find.text('Добавить карточку'));
+      await _frames(tester);
+      expect(find.text('Черновик 1'), findsNothing);
+
+      await tester.enterText(fieldLabeled('Название'), 'Релиз 1.7');
+      await tester.enterText(fieldLabeled('Описание'), 'Описание релиза');
+
+      final addField = find.byKey(const Key('checklist-add-field'));
+      for (final label in const ['Сборка', 'Тесты', 'Релиз']) {
+        await tester.enterText(addField, label);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _frames(tester);
+      }
+      expect(find.text('0/3'), findsOneWidget);
+
+      // Check 'Сборка' -> strikethrough + live 1/3.
+      await tester.tap(find.text('Сборка'));
+      await _frames(tester);
+      expect(
+        tester.widget<Text>(find.text('Сборка')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      expect(find.text('1/3'), findsOneWidget);
+
+      // Drag 'Релиз' (index 2) before 'Тесты' (slot 1) -> order: Сборка,
+      // Релиз, Тесты.
+      final handles = find.byTooltip('Переместить пункт');
+      expect(handles, findsNWidgets(3));
+      await tester.ensureVisible(handles.at(2));
+      final from = tester.getCenter(handles.at(2));
+      final to = tester.getCenter(find.byKey(checklistItemSlotKey(1)));
+      final gesture = await _hoverDrag(tester, from: from, to: to);
+      await tester.pump();
+      expect(find.byKey(checklistInsertionIndicatorKey), findsOneWidget);
+      await gesture.up();
+      await _frames(tester);
+
+      expect(
+        tester.getTopLeft(find.text('Релиз')).dy,
+        lessThan(tester.getTopLeft(find.text('Тесты')).dy),
+      );
+
+      // Start inline edit on 'Тесты' -> Escape cancels inline edit only.
+      await tester.tap(find.byTooltip('Редактировать пункт').last);
+      await _frames(tester);
+      expect(
+        find.byKey(const Key('checklist-item-edit-field')),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+      expect(find.byKey(const Key('checklist-item-edit-field')), findsNothing);
+      expect(find.text('Новая карточка'), findsOneWidget);
+
+      // Start inline edit on 'Тесты', modify without pressing Enter, then
+      // put unsubmitted text in addField -> 'Создать' commits inline edit
+      // and ignores unsubmitted addField text.
+      await tester.tap(find.byTooltip('Редактировать пункт').last);
+      await _frames(tester);
+      await tester.enterText(
+        find.byKey(const Key('checklist-item-edit-field')),
+        'Прогнать тесты',
+      );
+      await tester.enterText(addField, 'Неотправленный текст');
+      await tester.tap(_editDialogSubmit());
+      await _frames(tester);
+
+      expect(find.text('Новая карточка'), findsNothing);
+      final captured =
+          verify(
+                () => harness.detailService.createCard(
+                  ownerId: _user.id,
+                  boardId: _board(),
+                  listId: const UniqueId.fromTrustedString(_listId),
+                  title: 'Релиз 1.7',
+                  description: 'Описание релиза',
+                  checklistItems: captureAny(named: 'checklistItems'),
+                ),
+              ).captured.single
+              as List<ChecklistItemInput>;
+      expect(captured, const [
+        (title: 'Сборка', isCompleted: true),
+        (title: 'Релиз', isCompleted: false),
+        (title: 'Прогнать тесты', isCompleted: false),
+      ]);
+    });
+
+    testWidgets('Scenario: Перестановка пунктов чек-листа перетаскиванием в '
+        'EditCardDialog — успех, no-op, откат при ошибке и блокировка при '
+        'inline-редактировании', (tester) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await _surface(tester, const Size(1280, 900));
+
+      final items = <ChecklistItem>[
+        makeItem(item1Id, 'A', position: 1024),
+        makeItem(item2Id, 'B', position: 2048),
+        makeItem(item3Id, 'C', position: 3072),
+      ];
+
+      var failNext = false;
+      when(
+        () => harness.detailService.reorderChecklistItems(
+          ownerId: _user.id,
+          boardId: _board(),
+          cardId: const UniqueId.fromTrustedString(_cardId),
+          itemId: any(named: 'itemId'),
+          targetIndex: any(named: 'targetIndex'),
+        ),
+      ).thenAnswer((invocation) async {
+        if (failNext) {
+          return const Left(KanbanFailure.databaseFailure());
+        }
+        final itemId = invocation.namedArguments[#itemId] as UniqueId;
+        final targetIndex = invocation.namedArguments[#targetIndex] as int;
+        final idx = items.indexWhere((e) => e.id == itemId);
+        final moved = items.removeAt(idx);
+        items.insert(targetIndex, moved);
+        harness.details.add(
+          Right(
+            detailWithCards([
+              _card(title: 'Позвонить', checklistItems: [...items]),
+            ]),
+          ),
+        );
+        return const Right(unit);
+      });
+
+      await harness.pump(tester);
+      await harness.show(
+        tester,
+        detailWithCards([
+          _card(title: 'Позвонить', checklistItems: [...items]),
+        ]),
+      );
+
+      await tester.tap(find.text('Позвонить'));
+      await _frames(tester);
+
+      // No-op drop of C (index 2) onto slot 2 does not show indicator or
+      // call service.
+      final noOpGesture = await _hoverDrag(
+        tester,
+        from: tester.getCenter(find.byKey(checklistItemHandleKey(item3Id))),
+        to: tester.getCenter(find.byKey(checklistItemSlotKey(2))),
+      );
+      expect(find.byKey(checklistInsertionIndicatorKey), findsNothing);
+      await noOpGesture.up();
+      await _frames(tester);
+      verifyNever(
+        () => harness.detailService.reorderChecklistItems(
+          ownerId: any(named: 'ownerId'),
+          boardId: any(named: 'boardId'),
+          cardId: any(named: 'cardId'),
+          itemId: any(named: 'itemId'),
+          targetIndex: any(named: 'targetIndex'),
+        ),
+      );
+
+      // Drag C (index 2) before A (slot 0) -> targetIndex = 0, order C, A, B.
+      final moveGesture = await _hoverDrag(
+        tester,
+        from: tester.getCenter(find.byKey(checklistItemHandleKey(item3Id))),
+        to: tester.getCenter(find.byKey(checklistItemSlotKey(0))),
+      );
+      expect(find.byKey(checklistInsertionIndicatorKey), findsOneWidget);
+      await moveGesture.up();
+      await _frames(tester);
+
+      verify(
+        () => harness.detailService.reorderChecklistItems(
+          ownerId: _user.id,
+          boardId: _board(),
+          cardId: const UniqueId.fromTrustedString(_cardId),
+          itemId: const UniqueId.fromTrustedString(item3Id),
+          targetIndex: 0,
+        ),
+      ).called(1);
+      _expectTopToBottom(tester, ['C', 'A', 'B']);
+
+      // Drag disabled during inline edit (maxSimultaneousDrags == 0).
+      await tester.tap(find.byTooltip('Редактировать пункт').first);
+      await _frames(tester);
+      final draggablesDuringEdit = tester
+          .widgetList<Draggable<ChecklistItemDragData>>(
+            find.byType(Draggable<ChecklistItemDragData>),
+          )
+          .toList();
+      expect(draggablesDuringEdit, isNotEmpty);
+      for (final draggable in draggablesDuringEdit) {
+        expect(draggable.maxSimultaneousDrags, 0);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _frames(tester);
+
+      // Failure on reorder rolls back UI order and shows error message.
+      failNext = true;
+      final failGesture = await _hoverDrag(
+        tester,
+        from: tester.getCenter(find.byKey(checklistItemHandleKey(item1Id))),
+        to: tester.getCenter(find.byKey(checklistItemSlotKey(0))),
+      );
+      await failGesture.up();
+      await _frames(tester);
+
+      expect(find.text('Не удалось сохранить изменения'), findsOneWidget);
+      _expectTopToBottom(tester, ['C', 'A', 'B']);
+    });
+
+    testWidgets(
+      'компактное расстояние между пунктами чек-листа в CreateCardDialog и '
+      'EditCardDialog без наложений и обрезания',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 900));
+
+        await harness.pump(tester);
+        await harness.show(
+          tester,
+          detailWithCards([
+            _card(
+              title: 'Позвонить',
+              checklistItems: [
+                makeItem(item1Id, 'Первый'),
+                makeItem(item2Id, 'Второй', position: 2048),
+              ],
+            ),
+          ]),
+        );
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+
+        final row1Rect = tester.getRect(
+          find.byKey(const ValueKey<String>('checklist-item-$item1Id')),
+        );
+        final row2Rect = tester.getRect(
+          find.byKey(const ValueKey<String>('checklist-item-$item2Id')),
+        );
+        expect(row1Rect.height, lessThanOrEqualTo(32));
+        expect(row2Rect.top - row1Rect.bottom, lessThanOrEqualTo(4));
+        expect(row2Rect.top, greaterThanOrEqualTo(row1Rect.bottom));
+      },
+    );
+
+    testWidgets('Scenario: Ограничение ширины диалога до половины экрана и '
+        'автоперенос слов без горизонтального переполнения и вставки '
+        r'\n по Enter', (tester) async {
+      final harness = _DetailHarness();
+      addTearDown(harness.dispose);
+      await harness.pump(tester);
+
+      const longWordTitle =
+          'ОченьДлинноеНазваниеКарточкиБезПробелов'
+          'КотороеДолжноПереноситьсяПоШиринеДиалогаИНеВызыватьПереполнение';
+      const longChecklistText =
+          'Длинный пункт чек-листа с большим количеством слов и '
+          'оченьдлиннымслитнымсловомдляпроверкиавтопереноса';
+
+      await harness.show(
+        tester,
+        detailWithCards([
+          _card(
+            title: longWordTitle,
+            description: 'Длинное описание ' * 10,
+            checklistItems: [makeItem(item1Id, longChecklistText)],
+          ),
+        ]),
+      );
+
+      for (final width in const [800.0, 1280.0]) {
+        await _surface(tester, Size(width, 800));
+
+        // Check CreateCardDialog width <= 50% and word wrap + Enter in title.
+        await tester.tap(find.text('Добавить карточку'));
+        await _frames(tester);
+        final createDialogSize = tester.getSize(
+          find
+              .descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(createDialogSize.width, lessThanOrEqualTo(width * 0.5 + 0.1));
+
+        await tester.enterText(fieldLabeled('Название'), longWordTitle);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _frames(tester);
+        final titleCtrl = tester
+            .widget<TextField>(fieldLabeled('Название'))
+            .controller!;
+        expect(titleCtrl.text.contains('\n'), isFalse);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+
+        // Check EditCardDialog width <= 50% and word wrap in
+        // title/description/checklist.
+        await tester.tap(find.text(longWordTitle));
+        await _frames(tester);
+        final editDialogSize = tester.getSize(
+          find
+              .descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(editDialogSize.width, lessThanOrEqualTo(width * 0.5 + 0.1));
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byTooltip('Редактировать пункт'));
+        await _frames(tester);
+        expect(tester.takeException(), isNull);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _frames(tester);
+
+        await tester.tap(find.text('Отмена'));
+        await _frames(tester);
+      }
+    });
   });
 }
 
@@ -3725,6 +4100,10 @@ Finder _editDialogSubmit() {
     of: find.byType(Dialog),
     matching: find.byType(FilledButton),
   );
+}
+
+FilledButton _editDialogButton(WidgetTester tester) {
+  return tester.widget<FilledButton>(_editDialogSubmit());
 }
 
 Finder _dialogSubmit() {

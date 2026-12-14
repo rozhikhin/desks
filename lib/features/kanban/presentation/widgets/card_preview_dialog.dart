@@ -1,13 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:desks/features/kanban/domain/board.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/presentation/board_palette.dart';
 import 'package:desks/features/kanban/presentation/widgets/card_checklist_badge.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_dialog_layout.dart';
 import 'package:flutter/material.dart';
 
 /// Read-only card preview dialog opened from the virtual «Сегодня» board.
 ///
 /// Allows reading full descriptions and navigating to the source board without
-/// exposing edit or delete actions.
+/// exposing edit, reorder, or delete actions. Width is capped at half the app
+/// window with word wrapping across title, description, and checklist items.
 class CardPreviewDialog extends StatelessWidget {
   /// [card] and [sourceBoard] supply the card details and origin board.
   const new({
@@ -33,11 +37,18 @@ class CardPreviewDialog extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final boardColor = colorFromBoardHex(sourceBoard.color.getOrCrash());
+    final maxWidth = cardDialogMaxWidth(context);
 
     return AlertDialog(
-      title: Text(card.title.getOrCrash()),
+      insetPadding: cardDialogInsetPadding,
+      constraints: BoxConstraints(
+        minWidth: math.min(280, maxWidth),
+        maxWidth: maxWidth,
+      ),
+      actionsOverflowButtonSpacing: 8,
+      title: Text(card.title.getOrCrash(), softWrap: true),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 460),
+        constraints: const BoxConstraints(maxHeight: 460),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -58,6 +69,7 @@ class CardPreviewDialog extends StatelessWidget {
                   Flexible(
                     child: Text(
                       'Доска: ${sourceBoard.title.getOrCrash()}',
+                      softWrap: true,
                       style: textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -84,10 +96,10 @@ class CardPreviewDialog extends StatelessWidget {
                   progressKey: const Key('preview-checklist-progress'),
                   progressBarKey: const Key('preview-checklist-progress-bar'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 for (final item in card.checklistItems)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 1.5),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -97,16 +109,17 @@ class CardPreviewDialog extends StatelessWidget {
                             item.isCompleted
                                 ? Icons.check_box
                                 : Icons.check_box_outline_blank,
-                            size: 18,
+                            size: 16,
                             color: item.isCompleted
                                 ? completedChecklistColor
                                 : colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             item.title.getOrCrash(),
+                            softWrap: true,
                             style: item.isCompleted
                                 ? textTheme.bodyMedium?.copyWith(
                                     decoration: TextDecoration.lineThrough,
