@@ -508,6 +508,7 @@ final class SqliteKanbanRepository implements IKanbanRepository {
     required UniqueId listId,
     required CardTitle title,
     required CardDescription description,
+    List<ChecklistItemDraft> checklistItems = const <ChecklistItemDraft>[],
   }) {
     return _guard(() {
       return _kanbanDao.transaction<Either<KanbanFailure, KanbanCard>>(
@@ -541,6 +542,31 @@ final class SqliteKanbanRepository implements IKanbanRepository {
               createdAt: createdAt.millisecondsSinceEpoch,
             ),
           );
+          final createdChecklist = <ChecklistItem>[];
+          for (final (index, draft) in checklistItems.indexed) {
+            final itemId = UniqueId();
+            final itemPosition = Position.fromTrustedDouble(
+              PositionCalculator.step * (index + 1),
+            );
+            await _kanbanDao.insertChecklistItem(
+              db.CardChecklistItemsCompanion.insert(
+                id: itemId.getOrCrash(),
+                cardId: id.getOrCrash(),
+                title: draft.title.getOrCrash(),
+                isCompleted: Value(draft.isCompleted),
+                position: itemPosition.getOrCrash(),
+              ),
+            );
+            createdChecklist.add(
+              ChecklistItem(
+                id: itemId,
+                cardId: id,
+                title: draft.title,
+                isCompleted: draft.isCompleted,
+                position: itemPosition,
+              ),
+            );
+          }
           return Right(
             KanbanCard(
               id: id,
@@ -549,6 +575,7 @@ final class SqliteKanbanRepository implements IKanbanRepository {
               description: description,
               position: position,
               createdAt: createdAt,
+              checklistItems: createdChecklist,
             ),
           );
         },
@@ -998,6 +1025,69 @@ final class SqliteKanbanRepository implements IKanbanRepository {
         }
 
         await _kanbanDao.deleteChecklistItem(itemId.getOrCrash());
+        return const Right(unit);
+      });
+    });
+  }
+
+  @override
+  Future<Either<KanbanFailure, Unit>> reorderChecklistItems({
+    required UniqueId ownerId,
+    required UniqueId boardId,
+    required UniqueId cardId,
+    required UniqueId itemId,
+    required int targetIndex,
+  }) {
+    return _guard(() {
+      return _kanbanDao.transaction<Either<KanbanFailure, Unit>>(() async {
+        final cardFailure = await _verifyCardOnOwnedBoard(
+          ownerId: ownerId,
+          boardId: boardId,
+          cardId: cardId,
+        );
+        if (cardFailure != null) {
+          return Left(cardFailure);
+        }
+
+        final rows = await _kanbanDao.findChecklistItemsByCard(
+          cardId.getOrCrash(),
+        );
+        final sourceIndex = rows.indexWhere(
+          (row) => row.id == itemId.getOrCrash(),
+        );
+        if (sourceIndex < 0) {
+          return const Left(KanbanFailure.checklistItemNotFound());
+        }
+        // Same index in the full list is a no-op: no UPDATE and no renumber.
+        if (targetIndex == sourceIndex) {
+          return const Right(unit);
+        }
+
+        final neighbors = [
+          for (final (index, row) in rows.indexed)
+            if (index != sourceIndex) row,
+        ];
+        final placement = _positions.calculate(
+          neighborPositions: [
+            for (final row in neighbors)
+              Position.fromTrustedDouble(row.position),
+          ],
+          targetIndex: targetIndex,
+        );
+        final renumbered = placement.renumberedNeighborPositions;
+        if (renumbered != null) {
+          for (final (index, row) in neighbors.indexed) {
+            await _kanbanDao.updateChecklistItemPosition(
+              itemId: row.id,
+              position: renumbered[index].getOrCrash(),
+            );
+          }
+        }
+
+        await _kanbanDao.updateChecklistItemPosition(
+          itemId: itemId.getOrCrash(),
+          position: placement.targetPosition.getOrCrash(),
+        );
         return const Right(unit);
       });
     });

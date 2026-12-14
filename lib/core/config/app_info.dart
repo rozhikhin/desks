@@ -10,7 +10,7 @@ abstract final class AppInfo {
   /// Semantic version synchronized with `pubspec.yaml`.
   static const String version = String.fromEnvironment(
     'DESKS_APP_VERSION',
-    defaultValue: '1.6.0',
+    defaultValue: '1.7.0',
   );
 
   /// Markdown user guide on GitHub.

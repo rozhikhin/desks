@@ -9,6 +9,7 @@ import 'package:desks/features/kanban/domain/board_list.dart';
 import 'package:desks/features/kanban/domain/board_title.dart';
 import 'package:desks/features/kanban/domain/card_description.dart';
 import 'package:desks/features/kanban/domain/card_title.dart';
+import 'package:desks/features/kanban/domain/checklist_item.dart';
 import 'package:desks/features/kanban/domain/checklist_item_title.dart';
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
@@ -4792,6 +4793,403 @@ void main() {
         '1/1',
       );
     });
+
+    test('Scenario: Создание карточки сразу с чек-листом — атомарность, '
+        'позиции 1024/2048/3072, статусы и откат при сбое', () async {
+      final board = await _createBoard();
+      final inProgress = await _createList(
+        boardId: board.id,
+        title: 'В работе',
+      );
+
+      final created = _requireRight(
+        await repository.createCard(
+          ownerId: _owner,
+          boardId: board.id,
+          listId: inProgress.id,
+          title: CardTitle('Релиз 1.7'),
+          description: CardDescription('Описание'),
+          checklistItems: [
+            ChecklistItemDraft(
+              title: ChecklistItemTitle('Сборка'),
+              isCompleted: true,
+            ),
+            ChecklistItemDraft(title: ChecklistItemTitle('Тесты')),
+            ChecklistItemDraft(
+              title: ChecklistItemTitle('PDF'),
+              isCompleted: true,
+            ),
+          ],
+        ),
+      );
+
+      expect(created.checklistItems, hasLength(3));
+      expect(
+        created.checklistItems
+            .map(
+              (e) => (
+                e.title.getOrCrash(),
+                e.isCompleted,
+                e.position.getOrCrash(),
+              ),
+            )
+            .toList(),
+        [
+          ('Сборка', true, 1024.0),
+          ('Тесты', false, 2048.0),
+          ('PDF', true, 3072.0),
+        ],
+      );
+      expect(created.checklistProgress.label, '2/3');
+      for (final item in created.checklistItems) {
+        _expectUuidV4(item.id.getOrCrash());
+        expect(item.cardId, created.id);
+      }
+
+      final detail = await _readDetail(board.id);
+      expect(
+        detail.lists.single.cards.single.checklistItems,
+        created.checklistItems,
+      );
+
+      final today = _requireRight(
+        await repository.watchTodayBoard(_owner).first,
+      );
+      expect(
+        today.columns.single.cards.single.checklistItems,
+        created.checklistItems,
+      );
+
+      // Atomic rollback: abort on the 2nd checklist insert -> card is also
+      // rolled back.
+      await database.customStatement(
+        'CREATE TABLE item_insert_tally (n INTEGER NOT NULL)',
+      );
+      await database.customStatement(
+        'INSERT INTO item_insert_tally (n) VALUES (0)',
+      );
+      await database.customStatement(
+        'CREATE TRIGGER abort_second_checklist_insert '
+        'BEFORE INSERT ON card_checklist_items '
+        'BEGIN '
+        'UPDATE item_insert_tally SET n = n + 1; '
+        'SELECT CASE '
+        'WHEN (SELECT n FROM item_insert_tally) >= 2 '
+        "THEN RAISE(ABORT, 'checklist insert failed') "
+        'END; '
+        'END',
+      );
+
+      final beforeDump = await _dump();
+      final failed = await repository.createCard(
+        ownerId: _owner,
+        boardId: board.id,
+        listId: inProgress.id,
+        title: CardTitle('Несохранённая'),
+        description: CardDescription(''),
+        checklistItems: [
+          ChecklistItemDraft(title: ChecklistItemTitle('Первый')),
+          ChecklistItemDraft(title: ChecklistItemTitle('Второй')),
+        ],
+      );
+      expect(
+        failed,
+        const Left<KanbanFailure, KanbanCard>(KanbanFailure.databaseFailure()),
+      );
+      expect(await _dump(), beforeDump);
+    });
+
+    test('Scenario: Перестановка пунктов чек-листа — начало/середина/конец, '
+        'перенумерация < 0.001, no-op, откат и защита от IDOR', () async {
+      final graph = await _seedGraph();
+      final card = await _createCard(
+        boardId: graph.ownBoard.id,
+        listId: graph.ownList.id,
+        title: 'Сортируемая',
+      );
+      final a = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('A'),
+        ),
+      );
+      final b = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('B'),
+        ),
+      );
+      final c = _requireRight(
+        await repository.addChecklistItem(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          title: ChecklistItemTitle('C'),
+        ),
+      );
+
+      // Move C before A (targetIndex = 0) -> 512.0, order C, A, B.
+      _expectUnit(
+        await repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: c.id,
+          targetIndex: 0,
+        ),
+      );
+      var rows = await database.kanbanDao.findChecklistItemsByCard(
+        card.id.getOrCrash(),
+      );
+      expect(
+        [for (final r in rows) (r.id, r.position)],
+        [
+          (c.id.getOrCrash(), 512.0),
+          (a.id.getOrCrash(), 1024.0),
+          (b.id.getOrCrash(), 2048.0),
+        ],
+      );
+
+      // Move C between A and B (targetIndex = 1 in [A, B]) -> 1536.0,
+      // order A, C, B.
+      _expectUnit(
+        await repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: c.id,
+          targetIndex: 1,
+        ),
+      );
+      rows = await database.kanbanDao.findChecklistItemsByCard(
+        card.id.getOrCrash(),
+      );
+      expect(
+        [for (final r in rows) (r.id, r.position)],
+        [
+          (a.id.getOrCrash(), 1024.0),
+          (c.id.getOrCrash(), 1536.0),
+          (b.id.getOrCrash(), 2048.0),
+        ],
+      );
+
+      // Move A to end (targetIndex = 2 in [C, B]) -> 3072.0, order C, B, A.
+      _expectUnit(
+        await repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: a.id,
+          targetIndex: 2,
+        ),
+      );
+      rows = await database.kanbanDao.findChecklistItemsByCard(
+        card.id.getOrCrash(),
+      );
+      expect(
+        [for (final r in rows) (r.id, r.position)],
+        [
+          (c.id.getOrCrash(), 1536.0),
+          (b.id.getOrCrash(), 2048.0),
+          (a.id.getOrCrash(), 3072.0),
+        ],
+      );
+
+      // Strict no-op when targetIndex == sourceIndex (no UPDATE allowed).
+      await _abortAnyUpdate('card_checklist_items');
+      _expectUnit(
+        await repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: b.id,
+          targetIndex: 1,
+        ),
+      );
+      await database.customStatement('DROP TRIGGER abort_any_update');
+
+      // Out of range targetIndex -> databaseFailure without DB changes.
+      await _expectUnchanged(
+        () => repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: c.id,
+          targetIndex: 5,
+        ),
+        const KanbanFailure.databaseFailure(),
+        reason: 'targetIndex out of range',
+      );
+
+      // Renumbering when first < 0.002 on prepend (C -> 0.001, A -> 0).
+      await database.kanbanDao.updateChecklistItemPosition(
+        itemId: c.id.getOrCrash(),
+        position: 0.001,
+      );
+      _expectUnit(
+        await repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: a.id,
+          targetIndex: 0,
+        ),
+      );
+      rows = await database.kanbanDao.findChecklistItemsByCard(
+        card.id.getOrCrash(),
+      );
+      expect(
+        [for (final r in rows) (r.id, r.position)],
+        [
+          (a.id.getOrCrash(), 512.0),
+          (c.id.getOrCrash(), 1024.0),
+          (b.id.getOrCrash(), 2048.0),
+        ],
+      );
+
+      // IDOR matrix.
+      const missingBoard = UniqueId.fromTrustedString(_missingBoard);
+      const foreignBoard = UniqueId.fromTrustedString(_boardForeign);
+      const missingCard = UniqueId.fromTrustedString(_missingCard);
+      const missingItem = UniqueId.fromTrustedString(
+        'dddddddd-dddd-4ddd-8ddd-dddddddd0fff',
+      );
+      await _expectUnchanged(
+        () => repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: foreignBoard,
+          cardId: card.id,
+          itemId: a.id,
+          targetIndex: 1,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'foreign board',
+      );
+      await _expectUnchanged(
+        () => repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: missingBoard,
+          cardId: card.id,
+          itemId: a.id,
+          targetIndex: 1,
+        ),
+        const KanbanFailure.boardNotFound(),
+        reason: 'missing board',
+      );
+      await _expectUnchanged(
+        () => repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: missingCard,
+          itemId: a.id,
+          targetIndex: 1,
+        ),
+        const KanbanFailure.cardNotFound(),
+        reason: 'missing card',
+      );
+      await _expectUnchanged(
+        () => repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: graph.ownCard.id,
+          itemId: a.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.checklistItemNotFound(),
+        reason: 'item on another card',
+      );
+      await _expectUnchanged(
+        () => repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: missingItem,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.checklistItemNotFound(),
+        reason: 'missing item',
+      );
+
+      // Transaction rollback when renumber fails mid-way.
+      await database.kanbanDao.updateChecklistItemPosition(
+        itemId: a.id.getOrCrash(),
+        position: 0.001,
+      );
+      await _abortOnSecondUpdate('card_checklist_items');
+      await _expectUnchanged(
+        () => repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: graph.ownBoard.id,
+          cardId: card.id,
+          itemId: b.id,
+          targetIndex: 0,
+        ),
+        const KanbanFailure.databaseFailure(),
+        reason: 'partial renumber rollback',
+      );
+    });
+
+    test('watchBoard и watchTodayBoard реактивно обновляются при '
+        'reorderChecklistItems', () async {
+      final board = await _createBoard();
+      final inProgress = await _createList(
+        boardId: board.id,
+        title: 'В работе',
+      );
+      final card = _requireRight(
+        await repository.createCard(
+          ownerId: _owner,
+          boardId: board.id,
+          listId: inProgress.id,
+          title: CardTitle('Реактивная сортировка'),
+          description: CardDescription(''),
+          checklistItems: [
+            ChecklistItemDraft(title: ChecklistItemTitle('Первый')),
+            ChecklistItemDraft(title: ChecklistItemTitle('Второй')),
+          ],
+        ),
+      );
+      final boardEvents = _Events(
+        repository.watchBoard(ownerId: _owner, boardId: board.id),
+      );
+      final todayEvents = _Events(repository.watchTodayBoard(_owner));
+      addTearDown(() async {
+        await boardEvents.close();
+        await todayEvents.close();
+      });
+
+      await boardEvents.next();
+      await todayEvents.next();
+
+      _expectUnit(
+        await repository.reorderChecklistItems(
+          ownerId: _owner,
+          boardId: board.id,
+          cardId: card.id,
+          itemId: card.checklistItems[1].id,
+          targetIndex: 0,
+        ),
+      );
+
+      final nextBoard = _requireRight(await boardEvents.next());
+      final nextToday = _requireRight(await todayEvents.next());
+      expect(
+        nextBoard.lists.single.cards.single.checklistItems
+            .map((e) => e.title.getOrCrash())
+            .toList(),
+        ['Второй', 'Первый'],
+      );
+      expect(
+        nextToday.columns.single.cards.single.checklistItems
+            .map((e) => e.title.getOrCrash())
+            .toList(),
+        ['Второй', 'Первый'],
+      );
+    });
   });
 }
 
@@ -4859,7 +5257,7 @@ Future<void> _expectCardPositions(
 
 Future<void> _abortAnyUpdate(String table) {
   final sqlTable = switch (table) {
-    'boards' || 'board_lists' || 'cards' => table,
+    'boards' || 'board_lists' || 'cards' || 'card_checklist_items' => table,
     _ => throw ArgumentError.value(table, 'table'),
   };
   return database.customStatement(
@@ -4870,7 +5268,7 @@ Future<void> _abortAnyUpdate(String table) {
 
 Future<void> _abortOnSecondUpdate(String table) async {
   final sqlTable = switch (table) {
-    'boards' || 'board_lists' || 'cards' => table,
+    'boards' || 'board_lists' || 'cards' || 'card_checklist_items' => table,
     _ => throw ArgumentError.value(table, 'table'),
   };
   await database.customStatement(

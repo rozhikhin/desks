@@ -17,3 +17,13 @@ sealed class ChecklistItem with _$ChecklistItem {
     required Position position,
   }) = _ChecklistItem;
 }
+
+/// Unpersisted checklist item supplied when creating a new card.
+@freezed
+sealed class ChecklistItemDraft with _$ChecklistItemDraft {
+  /// Validated [title] and initial completion state [isCompleted].
+  const factory({
+    required ChecklistItemTitle title,
+    @Default(false) bool isCompleted,
+  }) = _ChecklistItemDraft;
+}

@@ -70,7 +70,7 @@
 - [x] `T-53` — Сквозной E2E `integration_test` для вложенных чек-листов (`v1.6.0`)
 - [x] `T-54` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.6.0`
 - [x] `T-55` — Change proposal и синхронизация OpenSpec для чек-листов при создании карточки, DnD пунктов, компактного шага и макета диалогов (`v1.7.0`)
-- [ ] `T-56` — Версия `1.7.0+11`, Domain, Infrastructure и Application (`ChecklistItemDraft`, атомарный `createCard` с чек-листом, `reorderChecklistItems`)
+- [x] `T-56` — Версия `1.7.0+11`, Domain, Infrastructure и Application (`ChecklistItemDraft`, атомарный `createCard` с чек-листом, `reorderChecklistItems`)
 - [ ] `T-57` — Presentation (`CardChecklistSection`, `CardChecklistCubit.draft()` / `reorderItem`, `CreateCardDialog`, `EditCardDialog`, `CardPreviewDialog`, `cardDialogMaxWidth` ≤ 50%, автоперенос слов) и widget-тесты
 - [ ] `T-58` — Сквозной E2E `integration_test` для создания с чек-листом, DnD пунктов и ширины диалога (`v1.7.0`)
 - [ ] `T-59` — Синхронизация руководств, диаграмм, скриншотов, `CHANGELOG.md` и `.pdf` для `v1.7.0`
