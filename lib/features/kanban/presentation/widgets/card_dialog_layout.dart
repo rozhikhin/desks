@@ -26,17 +26,22 @@ double cardDialogMaxWidth(BuildContext context) {
 final TextInputFormatter singleLineNoNewlineFormatter =
     FilteringTextInputFormatter.deny(RegExp(r'[\r\n]'));
 
-/// Handles a plain `Enter` key press (without modifier keys) for soft-wrapping
-/// `TextField`s that use `maxLines > 1` without inserting `\n`.
+/// Handles a plain `Enter` key press (without modifier keys or active IME
+/// composition) for soft-wrapping `TextField`s that use `maxLines > 1`
+/// without inserting `\n`.
 KeyEventResult handleSingleLineEnterKeyEvent(
   KeyEvent event, {
   required VoidCallback onEnter,
+  TextEditingController? controller,
 }) {
   if (event is! KeyDownEvent) {
     return KeyEventResult.ignored;
   }
   if (event.logicalKey != LogicalKeyboardKey.enter &&
       event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+    return KeyEventResult.ignored;
+  }
+  if (controller != null && controller.value.isComposingRangeValid) {
     return KeyEventResult.ignored;
   }
   final keyboard = HardwareKeyboard.instance;

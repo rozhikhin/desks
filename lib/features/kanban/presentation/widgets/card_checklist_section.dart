@@ -23,6 +23,7 @@ class CardChecklistSection extends StatefulWidget {
   const new({
     required this.isCardSubmitting,
     required this.onEditingChanged,
+    this.onDragActiveChanged,
     super.key,
   });
 
@@ -31,6 +32,9 @@ class CardChecklistSection extends StatefulWidget {
 
   /// Notifies the enclosing dialog when inline editing starts or ends.
   final ValueChanged<bool> onEditingChanged;
+
+  /// Notifies the enclosing dialog when a checklist item drag starts or ends.
+  final ValueChanged<bool>? onDragActiveChanged;
 
   @override
   State<CardChecklistSection> createState() => CardChecklistSectionState();
@@ -44,6 +48,7 @@ class CardChecklistSectionState extends State<CardChecklistSection> {
   late final FocusNode _newItemFocusNode = FocusNode(
     onKeyEvent: (_, event) => handleSingleLineEnterKeyEvent(
       event,
+      controller: _newItemController,
       onEnter: () {
         final cubit = context.read<CardChecklistCubit>();
         if (!widget.isCardSubmitting && !cubit.state.isMutating) {
@@ -65,6 +70,7 @@ class CardChecklistSectionState extends State<CardChecklistSection> {
       }
       return handleSingleLineEnterKeyEvent(
         event,
+        controller: _editItemController,
         onEnter: () {
           final id = _editingItemId;
           if (!isBusy && id != null) {
@@ -83,6 +89,9 @@ class CardChecklistSectionState extends State<CardChecklistSection> {
 
   @override
   void dispose() {
+    if (_draggingItemId != null) {
+      widget.onDragActiveChanged?.call(false);
+    }
     _newItemController.dispose();
     _editItemController.dispose();
     _newItemFocusNode.dispose();
@@ -138,6 +147,7 @@ class CardChecklistSectionState extends State<CardChecklistSection> {
   }
 
   void _startInlineEdit(ChecklistItem item) {
+    _endDrag();
     context.read<CardChecklistCubit>().clearFailure();
     setState(() {
       _editingItemId = item.id;
@@ -188,10 +198,14 @@ class CardChecklistSectionState extends State<CardChecklistSection> {
     if (!mounted) {
       return;
     }
+    final wasDragging = _draggingItemId != null;
     setState(() {
       _draggingItemId = itemId;
       _hoveredHalfTargets.clear();
     });
+    if (!wasDragging) {
+      widget.onDragActiveChanged?.call(true);
+    }
   }
 
   void _endDrag() {
@@ -201,10 +215,14 @@ class CardChecklistSectionState extends State<CardChecklistSection> {
     if (_draggingItemId == null && _hoveredHalfTargets.isEmpty) {
       return;
     }
+    final wasDragging = _draggingItemId != null;
     setState(() {
       _draggingItemId = null;
       _hoveredHalfTargets.clear();
     });
+    if (wasDragging) {
+      widget.onDragActiveChanged?.call(false);
+    }
   }
 
   void _setHalfHover(int slotIndex, String source, {required bool active}) {
@@ -600,6 +618,7 @@ class _ChecklistItemRow extends StatelessWidget {
         ),
       ),
       onDragStarted: () => onDragStarted(itemId),
+      onDraggableCanceled: (_, _) => onDragEnded(),
       onDragEnd: (_) => onDragEnded(),
       child: MouseRegion(
         cursor: canDrag ? SystemMouseCursors.grab : SystemMouseCursors.basic,
@@ -659,35 +678,33 @@ class _ChecklistItemRow extends StatelessWidget {
     );
 
     final content = Opacity(opacity: isDragging ? 0.4 : 1, child: row);
-    if (!isAnyDragging) {
-      return content;
-    }
 
     return Stack(
       children: [
         content,
-        Positioned.fill(
-          child: Column(
-            children: [
-              Expanded(
-                child: _ChecklistHalfTarget(
-                  slotIndex: sourceIndex,
-                  hoverSource: '${itemId}_top',
-                  onHoverChanged: onHalfHoverChanged,
-                  onReorder: onReorder,
+        if (isAnyDragging)
+          Positioned.fill(
+            child: Column(
+              children: [
+                Expanded(
+                  child: _ChecklistHalfTarget(
+                    slotIndex: sourceIndex,
+                    hoverSource: '${itemId}_top',
+                    onHoverChanged: onHalfHoverChanged,
+                    onReorder: onReorder,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _ChecklistHalfTarget(
-                  slotIndex: sourceIndex + 1,
-                  hoverSource: '${itemId}_bottom',
-                  onHoverChanged: onHalfHoverChanged,
-                  onReorder: onReorder,
+                Expanded(
+                  child: _ChecklistHalfTarget(
+                    slotIndex: sourceIndex + 1,
+                    hoverSource: '${itemId}_bottom',
+                    onHoverChanged: onHalfHoverChanged,
+                    onReorder: onReorder,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
     );
   }

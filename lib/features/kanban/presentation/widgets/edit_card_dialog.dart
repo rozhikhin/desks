@@ -1,26 +1,16 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:desks/features/kanban/domain/kanban_card.dart';
 import 'package:desks/features/kanban/domain/kanban_failure.dart';
 import 'package:desks/features/kanban/presentation/cubit/card_checklist_cubit.dart';
 import 'package:desks/features/kanban/presentation/cubit/dialog_action_cubit.dart';
-import 'package:desks/features/kanban/presentation/kanban_failure_mapper.dart';
 import 'package:desks/features/kanban/presentation/widgets/card_checklist_section.dart';
 import 'package:desks/features/kanban/presentation/widgets/card_dialog_layout.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_form_dialog_scaffold.dart';
 import 'package:desks/features/kanban/presentation/widgets/kanban_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fpdart/fpdart.dart' show Either, Unit;
-
-const _dialogScrollDragDevices = <PointerDeviceKind>{
-  PointerDeviceKind.touch,
-  PointerDeviceKind.stylus,
-  PointerDeviceKind.invertedStylus,
-  PointerDeviceKind.trackpad,
-  PointerDeviceKind.unknown,
-};
 
 /// Dialog «Редактировать карточку».
 ///
@@ -90,6 +80,7 @@ class _EditCardDialogState extends State<EditCardDialog> {
   late final FocusNode _titleFocusNode = FocusNode(
     onKeyEvent: (_, event) => handleSingleLineEnterKeyEvent(
       event,
+      controller: _titleController,
       onEnter: _descriptionFocusNode.requestFocus,
     ),
   );
@@ -104,7 +95,6 @@ class _EditCardDialogState extends State<EditCardDialog> {
     onReorder: widget.onReorderChecklistItem,
   );
   StreamSubscription<KanbanCard?>? _cardSubscription;
-  var _isEditingChecklistItem = false;
 
   @override
   void initState() {
@@ -164,8 +154,6 @@ class _EditCardDialogState extends State<EditCardDialog> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final maxWidth = cardDialogMaxWidth(context);
 
     return MultiBlocProvider(
       providers: [
@@ -178,150 +166,61 @@ class _EditCardDialogState extends State<EditCardDialog> {
             builder: (context, checklistState) {
               final isBusy =
                   dialogState.isSubmitting || checklistState.isMutating;
-              final cardFailure = dialogState.failure;
-              final scrollBehavior = ScrollConfiguration.of(context)
-                  .copyWith(dragDevices: _dialogScrollDragDevices);
 
-              return PopScope(
-                canPop: !isBusy && !_isEditingChecklistItem,
-                onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop && !isBusy && _isEditingChecklistItem) {
-                    _checklistSectionKey.currentState?.cancelInlineEdit();
-                  }
-                },
-                child: Dialog(
-                  insetPadding: cardDialogInsetPadding,
-                  constraints: BoxConstraints(
-                    minWidth: math.min(280, maxWidth),
-                    maxWidth: maxWidth,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
+              return CardFormDialogScaffold(
+                dialogTitle: 'Редактировать карточку',
+                titleController: _titleController,
+                titleFocusNode: _titleFocusNode,
+                descriptionController: _descriptionController,
+                descriptionFocusNode: _descriptionFocusNode,
+                checklistSectionKey: _checklistSectionKey,
+                autofocusTitle: false,
+                descriptionMaxLines: 6,
+                isSubmitting: dialogState.isSubmitting,
+                isChecklistMutating: checklistState.isMutating,
+                cardFailure: dialogState.failure,
+                actions: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: isBusy
+                          ? null
+                          : () => unawaited(_openDeleteConfirm(context)),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.error,
+                      ),
+                      child: const Text('Удалить'),
+                    ),
+                    Row(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'Редактировать карточку',
-                          style: textTheme.headlineSmall,
-                          softWrap: true,
+                        TextButton(
+                          onPressed: isBusy
+                              ? null
+                              : () => Navigator.of(context).pop(false),
+                          child: const Text('Отмена'),
                         ),
-                        const SizedBox(height: 12),
-                        Flexible(
-                          child: ScrollConfiguration(
-                            behavior: scrollBehavior,
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const SizedBox(height: 4),
-                                  TextField(
-                                    controller: _titleController,
-                                    focusNode: _titleFocusNode,
-                                    enabled: !dialogState.isSubmitting,
-                                    readOnly: checklistState.isMutating,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Название',
-                                    ),
-                                    keyboardType: TextInputType.text,
-                                    textInputAction: TextInputAction.next,
-                                    minLines: 1,
-                                    maxLines: 3,
-                                    inputFormatters: [
-                                      singleLineNoNewlineFormatter,
-                                    ],
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: isBusy
+                              ? null
+                              : () => unawaited(_submit(context)),
+                          child: dialogState.isSubmitting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
                                   ),
-                                  const SizedBox(height: 12),
-                                  TextField(
-                                    controller: _descriptionController,
-                                    focusNode: _descriptionFocusNode,
-                                    enabled: !dialogState.isSubmitting,
-                                    readOnly: checklistState.isMutating,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Описание',
-                                    ),
-                                    keyboardType: TextInputType.multiline,
-                                    textInputAction: TextInputAction.newline,
-                                    minLines: 3,
-                                    maxLines: 6,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  const Divider(height: 1),
-                                  const SizedBox(height: 12),
-                                  CardChecklistSection(
-                                    key: _checklistSectionKey,
-                                    isCardSubmitting: dialogState.isSubmitting,
-                                    onEditingChanged: (editing) {
-                                      if (_isEditingChecklistItem != editing) {
-                                        setState(() {
-                                          _isEditingChecklistItem = editing;
-                                        });
-                                      }
-                                    },
-                                  ),
-                                  if (cardFailure != null) ...[
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      mapKanbanFailureToMessage(cardFailure),
-                                      style: TextStyle(
-                                        color: colorScheme.error,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: isBusy
-                                  ? null
-                                  : () =>
-                                        unawaited(_openDeleteConfirm(context)),
-                              style: TextButton.styleFrom(
-                                foregroundColor: colorScheme.error,
-                              ),
-                              child: const Text('Удалить'),
-                            ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TextButton(
-                                  onPressed: isBusy
-                                      ? null
-                                      : () => Navigator.of(context).pop(false),
-                                  child: const Text('Отмена'),
-                                ),
-                                const SizedBox(width: 8),
-                                FilledButton(
-                                  onPressed: isBusy
-                                      ? null
-                                      : () => unawaited(_submit(context)),
-                                  child: dialogState.isSubmitting
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Text('Сохранить'),
-                                ),
-                              ],
-                            ),
-                          ],
+                                )
+                              : const Text('Сохранить'),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
               );
             },

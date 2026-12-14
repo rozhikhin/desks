@@ -27,6 +27,8 @@ import 'package:desks/features/kanban/presentation/dnd/kanban_dnd.dart';
 import 'package:desks/features/kanban/presentation/pages/board_detail_page.dart';
 import 'package:desks/features/kanban/presentation/pages/boards_page.dart';
 import 'package:desks/features/kanban/presentation/widgets/card_checklist_badge.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_checklist_section.dart';
+import 'package:desks/features/kanban/presentation/widgets/card_dialog_layout.dart';
 import 'package:desks/features/settings/application/user_preferences_service.dart';
 import 'package:desks/features/settings/domain/user_preferences.dart';
 import 'package:flutter/material.dart';
@@ -3848,6 +3850,7 @@ void main() {
       expect(find.byKey(checklistInsertionIndicatorKey), findsNothing);
       await noOpGesture.up();
       await _frames(tester);
+      _expectChecklistDragIdle(tester, const [item1Id, item2Id, item3Id]);
       verifyNever(
         () => harness.detailService.reorderChecklistItems(
           ownerId: any(named: 'ownerId'),
@@ -4023,6 +4026,258 @@ void main() {
         await _frames(tester);
       }
     });
+
+    testWidgets(
+      'отмена перетаскивания пункта чек-листа вне списка сбрасывает '
+      'прозрачность, удаляет половинные DropTarget и сохраняет кликабельность',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 900));
+
+        final items = <ChecklistItem>[
+          makeItem(item1Id, 'Первый пункт', position: 1024),
+          makeItem(item2Id, 'Второй пункт', position: 2048),
+          makeItem(item3Id, 'Третий пункт', position: 3072),
+        ];
+
+        when(
+          () => harness.detailService.toggleChecklistItem(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: const UniqueId.fromTrustedString(item1Id),
+            isCompleted: true,
+          ),
+        ).thenAnswer((_) async => const Right(unit));
+
+        await harness.pump(tester);
+        await harness.show(
+          tester,
+          detailWithCards([_card(title: 'Позвонить', checklistItems: items)]),
+        );
+
+        await tester.tap(find.text('Позвонить'));
+        await _frames(tester);
+        _expectChecklistDragIdle(tester, const [item1Id, item2Id, item3Id]);
+
+        final cancelGesture = await _hoverDrag(
+          tester,
+          from: tester.getCenter(find.byKey(checklistItemHandleKey(item1Id))),
+          to: const Offset(10, 10),
+        );
+
+        expect(
+          tester
+              .widget<Opacity>(
+                find.descendant(
+                  of: find.byKey(
+                    const ValueKey<String>('checklist-item-$item1Id'),
+                  ),
+                  matching: find.byType(Opacity),
+                ),
+              )
+              .opacity,
+          0.4,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(CardChecklistSection),
+            matching: find.byType(DragTarget<ChecklistItemDragData>),
+          ),
+          findsNWidgets(10),
+        );
+
+        await cancelGesture.up();
+        await _frames(tester);
+
+        verifyNever(
+          () => harness.detailService.reorderChecklistItems(
+            ownerId: any(named: 'ownerId'),
+            boardId: any(named: 'boardId'),
+            cardId: any(named: 'cardId'),
+            itemId: any(named: 'itemId'),
+            targetIndex: any(named: 'targetIndex'),
+          ),
+        );
+        _expectChecklistDragIdle(tester, const [item1Id, item2Id, item3Id]);
+
+        // Row remains clickable once half-targets are cleared.
+        await tester.tap(find.text('Первый пункт'));
+        await _frames(tester);
+        verify(
+          () => harness.detailService.toggleChecklistItem(
+            ownerId: _user.id,
+            boardId: _board(),
+            cardId: const UniqueId.fromTrustedString(_cardId),
+            itemId: const UniqueId.fromTrustedString(item1Id),
+            isCompleted: true,
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'автопрокрутка длинного чек-листа при перетаскивании пункта к нижнему '
+      'краю области прокрутки диалога',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 600));
+
+        final longIds = <String>[
+          for (var i = 0; i < 20; i++)
+            '123e4567-e89b-42d3-a456-4266141742${i.toString().padLeft(2, '0')}',
+        ];
+        final longItems = <ChecklistItem>[
+          for (var i = 0; i < longIds.length; i++)
+            makeItem(
+              longIds[i],
+              'Длинный пункт ${i + 1}',
+              position: 1024.0 * (i + 1),
+            ),
+        ];
+
+        await harness.pump(tester);
+        await harness.show(
+          tester,
+          detailWithCards([
+            _card(title: 'Большая карточка', checklistItems: longItems),
+          ]),
+        );
+
+        await tester.tap(find.text('Большая карточка'));
+        await _frames(tester);
+
+        final scrollFinder = find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(SingleChildScrollView),
+        );
+        final scrollController = tester
+            .widget<SingleChildScrollView>(scrollFinder)
+            .controller!;
+        expect(scrollController.offset, 0);
+
+        final scrollRect = tester.getRect(scrollFinder);
+        final gesture = await _hoverDrag(
+          tester,
+          from: tester.getCenter(
+            find.byKey(checklistItemHandleKey(longIds.first)),
+          ),
+          to: Offset(scrollRect.center.dx, scrollRect.bottom - 12),
+        );
+        await tester.pump(const Duration(milliseconds: 240));
+
+        expect(scrollController.offset, greaterThan(0));
+
+        await gesture.moveTo(const Offset(10, 10));
+        await tester.pump();
+        await gesture.up();
+        await _frames(tester);
+        _expectChecklistDragIdle(tester, longIds);
+      },
+    );
+
+    testWidgets(
+      'ошибка создания карточки видна над кнопками действий при длинном '
+      'чек-листе без прокрутки вниз',
+      (tester) async {
+        final harness = _DetailHarness();
+        addTearDown(harness.dispose);
+        await _surface(tester, const Size(1280, 600));
+
+        when(
+          () => harness.detailService.createCard(
+            ownerId: _user.id,
+            boardId: _board(),
+            listId: const UniqueId.fromTrustedString(_listId),
+            title: '',
+            description: '',
+            checklistItems: any(named: 'checklistItems'),
+          ),
+        ).thenAnswer((_) async => const Left(KanbanFailure.emptyTitle()));
+
+        await harness.pump(tester);
+        await harness.show(tester, detailWithCards(const []));
+
+        await tester.tap(find.text('Добавить карточку'));
+        await _frames(tester);
+
+        final addField = find.byKey(const Key('checklist-add-field'));
+        final addButton = find.byKey(const Key('checklist-add-button'));
+        for (var i = 1; i <= 15; i++) {
+          await tester.enterText(addField, 'Пункт $i');
+          await tester.ensureVisible(addButton);
+          await tester.tap(addButton);
+          await _frames(tester);
+        }
+
+        final scrollFinder = find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(SingleChildScrollView),
+        );
+        final scrollController = tester
+            .widget<SingleChildScrollView>(scrollFinder)
+            .controller!;
+        expect(scrollController.position.maxScrollExtent, greaterThan(0));
+        scrollController.jumpTo(0);
+        await tester.pump();
+
+        await tester.tap(_editDialogSubmit());
+        await _frames(tester);
+
+        final errorFinder = find.byKey(const Key('card-dialog-error-text'));
+        expect(errorFinder, findsOneWidget);
+        expect(
+          tester.widget<Text>(errorFinder).data,
+          'Название не может быть пустым',
+        );
+
+        final dialogRect = tester.getRect(find.byType(Dialog).first);
+        final scrollRect = tester.getRect(scrollFinder);
+        final errorRect = tester.getRect(errorFinder);
+        expect(errorRect.top, greaterThanOrEqualTo(scrollRect.bottom));
+        expect(errorRect.bottom, lessThanOrEqualTo(dialogRect.bottom));
+      },
+    );
+
+    test(
+      'handleSingleLineEnterKeyEvent игнорирует Enter во время активного IME '
+      'composing и срабатывает после завершения ввода',
+      () {
+        final controller = TextEditingController.fromValue(
+          const TextEditingValue(
+            text: '日本',
+            composing: TextRange(start: 0, end: 2),
+          ),
+        );
+        addTearDown(controller.dispose);
+
+        var enterCount = 0;
+        const enterEvent = KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.enter,
+          logicalKey: LogicalKeyboardKey.enter,
+          timeStamp: Duration.zero,
+        );
+
+        final duringComposing = handleSingleLineEnterKeyEvent(
+          enterEvent,
+          controller: controller,
+          onEnter: () => enterCount++,
+        );
+        expect(duringComposing, KeyEventResult.ignored);
+        expect(enterCount, 0);
+
+        controller.value = const TextEditingValue(text: '日本');
+        final afterComposing = handleSingleLineEnterKeyEvent(
+          enterEvent,
+          controller: controller,
+          onEnter: () => enterCount++,
+        );
+        expect(afterComposing, KeyEventResult.handled);
+        expect(enterCount, 1);
+      },
+    );
   });
 }
 
@@ -4426,6 +4681,32 @@ void _expectLeftToRight(WidgetTester tester, List<String> titles) {
       tester.getTopLeft(find.text(titles[index - 1])).dx,
       lessThan(tester.getTopLeft(find.text(titles[index])).dx),
     );
+  }
+}
+
+void _expectChecklistDragIdle(WidgetTester tester, List<String> itemIds) {
+  expect(
+    find.descendant(
+      of: find.byType(CardChecklistSection),
+      matching: find.byKey(checklistInsertionIndicatorKey),
+    ),
+    findsNothing,
+  );
+  expect(
+    find.descendant(
+      of: find.byType(CardChecklistSection),
+      matching: find.byType(DragTarget<ChecklistItemDragData>),
+    ),
+    findsNWidgets(itemIds.length + 1),
+  );
+  for (final id in itemIds) {
+    final opacity = tester.widget<Opacity>(
+      find.descendant(
+        of: find.byKey(ValueKey<String>('checklist-item-$id')),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(opacity.opacity, 1.0);
   }
 }
 
